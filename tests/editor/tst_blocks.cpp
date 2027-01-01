@@ -132,6 +132,30 @@ private slots:
         QVERIFY(e.layout(1).available < 400);
         v.frame();
     }
+    void thePointerSaysWhatIsAButton()
+    {
+        View v("a\n- [ ] şəkər al\n\n> [!tip]- Başlıq\n> bir\n\n```\nkod\n```\nson");
+        auto &e = v.editor;
+        const auto shape = [&](QPointF p) {
+            QTest::mouseMove(&v.window, p.toPoint());
+            return static_cast<QQuickItem &>(e).cursor().shape();
+        };
+        const auto middle = [&](int line) { return e.cursorRect({ size_t(line), 0 }).center().y(); };
+        const double right = e.left() + e.pageWidth();
+        const auto &task = e.layout(1);
+        const auto box = task.marker.center() + e.cursorRect({ 1, 6 }).topLeft() - task.origin;
+        QCOMPARE(shape(box), Qt::PointingHandCursor);
+        QCOMPARE(shape(box + QPointF(60, 0)), Qt::IBeamCursor);
+        QCOMPARE(shape({ right - 18, middle(3) }), Qt::PointingHandCursor);
+        QCOMPARE(shape({ right - 120, middle(3) }), Qt::IBeamCursor);
+        QCOMPARE(shape({ right - 17, middle(6) }), Qt::PointingHandCursor);
+        // Where the signs show, the box is text again.
+        e.setCursor(1, 8);
+        e.ensurePolished();
+        QCOMPARE(shape(box), Qt::IBeamCursor);
+        // Pointing changes nothing.
+        QCOMPARE(v.note->line(1), "- [ ] şəkər al");
+    }
     void aCalloutFolds()
     {
         View v("a\n> [!tip]- Başlıq\n> bir\n> iki\nson");

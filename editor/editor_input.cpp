@@ -836,8 +836,11 @@ void Editor::mouseUngrabEvent()
 }
 void Editor::hoverMoveEvent(QHoverEvent *e)
 {
-    const bool link = !held && !linkAt(e->position(), e->modifiers().testFlag(Qt::ControlModifier)).target.isEmpty();
-    const auto shape = link ? Qt::PointingHandCursor : Qt::IBeamCursor;
+    const auto p = e->position();
+    const bool hand = !held
+        && (buttonAt(p) != Button::None
+            || !linkAt(p, e->modifiers().testFlag(Qt::ControlModifier)).target.isEmpty());
+    const auto shape = hand ? Qt::PointingHandCursor : Qt::IBeamCursor;
     if (QQuickItem::cursor().shape() != shape)
         QQuickItem::setCursor(QCursor(shape));
     e->ignore();

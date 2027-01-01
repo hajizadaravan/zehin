@@ -327,35 +327,48 @@ void Editor::paintBox(const LineLayout &l, const std::function<void(QRectF, QCol
     if (b.fold)
         image(chevron(l), drawIcon(closed(b) ? chevronRight : chevronDown, look->ink2, size));
 }
+// The button a block draws under this place.
+Editor::Button Editor::buttonAt(QPointF p)
+{
+    if (!doc)
+        return Button::None;
+    const int i = heights.at(p.y() + scroll - header);
+    auto &l = layout(i);
+    const QPointF at = p - QPointF(left(), y(i));
+    if (l.head() && l.block.fold && chevron(l).adjusted(-6, -6, 6, 6).contains(at))
+        return Button::Fold;
+    if (l.markers)
+        return Button::None;
+    if (l.block.kind == ZFence && l.block.first == uint32_t(i) && QRectF(pageWidth() - 32, 6, 30, 30).contains(at))
+        return Button::Copy;
+    if (l.block.kind == ZTask && l.marker.adjusted(-4, -4, 4, 4).contains(at))
+        return Button::Task;
+    return Button::None;
+}
 bool Editor::clickBlock(QPointF p)
 {
-    int i = heights.at(p.y() + scroll - header);
-    auto &l = layout(i);
-    if (l.head() && l.block.fold
-        && chevron(l).adjusted(-6, -6, 6, 6).contains(p - QPointF(left(), y(i)))) {
-        fold(i, !closed(l.block), true);
-        return true;
-    }
-    if (!l.markers && l.block.kind == ZFence && l.block.first == uint32_t(i)
-        && QRectF(left() + pageWidth() - 32, y(i) + 6, 30, 30).contains(p)) {
-        int last = i + int(l.block.count) - 1;
+    const auto button = buttonAt(p);
+    if (button == Button::None)
+        return false;
+    const int i = heights.at(p.y() + scroll - header);
+    const auto &block = layout(i).block;
+    if (button == Button::Fold) {
+        fold(i, !closed(block), true);
+    } else if (button == Button::Copy) {
+        int last = i + int(block.count) - 1;
         if (doc->block(last).kind == ZFence)
             --last;
         if (last > i)
             QGuiApplication::clipboard()->setText(doc->slice({ size_t(i + 1), 0 }, endOf(last)));
-        return true;
-    }
-    if (l.block.kind == ZTask && !l.markers
-        && l.marker.adjusted(-4, -4, 4, 4).contains(p - QPointF(left(), y(i)))) {
+    } else {
         doc->toggleTask(i);
         if (motion) {
             ticked = i;
             tick.setDuration(motion);
             tick.start();
         }
-        return true;
     }
-    return false;
+    return true;
 }
 // A box that fills from its middle, and then a check that is drawn into it.
 QImage Editor::taskIcon(const LineLayout &l, int line) const

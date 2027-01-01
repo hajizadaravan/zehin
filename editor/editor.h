@@ -254,6 +254,8 @@ private:
     void giveRoom();
     bool scrollCode(int line, double dx);
     QSGNode *paintBlock(QSGNode *, const LineLayout &, int);
+    enum class Button { None, Fold, Copy, Task };
+    Button buttonAt(QPointF);
     bool clickBlock(QPointF);
     Note *doc = nullptr;
     EditorStyle defaults;
