@@ -109,14 +109,13 @@ fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<S
     author.id = id.unwrap_or_else(unique);
     let mut out = String::new();
     if rule {
-        let file = m.dir.join("proposed.json");
-        let mut list: Vec<Proposal> = load(&file)?;
+        let mut list = page::proposals(m)?;
         if !list.iter().any(|p| p.author.id == author.id) {
             list.push(Proposal {
                 text: text.into(),
                 author,
             });
-            save(&file, &list)?;
+            page::propose(m, &list)?;
         }
         out += "Rule proposed for review.\n";
     } else if !nothing {

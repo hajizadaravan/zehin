@@ -336,3 +336,171 @@ fn what_a_killed_process_leaves_is_swept_up() {
     sweep(dir.path()).unwrap();
     assert!(!old.exists() && new.exists());
 }
+
+// A copy and a link are not moves, but what was held back must stay so.
+#[cfg(unix)]
+#[test]
+fn a_copied_or_linked_folder_keeps_what_was_held_back() {
+    for copy in [true, false] {
+        let base = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let (old, new) = (base.path().join("old"), base.path().join("new"));
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("A.md"), "mənim\n").unwrap();
+        fs::write(old.join("Rules.md"), "## Never\n- Silmək\n").unwrap();
+        drop(Memory::open(state.path(), &old).unwrap());
+        fs::write(old.join("A.md"), "mənim\nsaytdan\n").unwrap();
+        fs::write(old.join("Rules.md"), "- Silmək\n").unwrap();
+        let mut m = Memory::open(state.path(), &old).unwrap();
+        m.scan(&Observation::outside()).unwrap();
+        drop(m);
+        if copy {
+            fs::create_dir(&new).unwrap();
+            for name in ["A.md", "Rules.md"] {
+                fs::copy(old.join(name), new.join(name)).unwrap();
+            }
+        } else {
+            fs::rename(&old, &new).unwrap();
+            std::os::unix::fs::symlink(&new, &old).unwrap();
+        }
+        for folder in [&new, &old] {
+            let mut m = Memory::open(state.path(), folder).unwrap();
+            assert_eq!(names(&mut m, "A.md"), ["old", "outside"]);
+            let rules = m.accepted("Rules.md").unwrap();
+            assert_eq!(rules.as_deref(), Some("## Never\n- Silmək\n"));
+        }
+    }
+}
+
+#[test]
+fn the_first_sessions_after_a_move_wait_for_each_other() {
+    for _ in 0..5 {
+        let base = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let (old, new) = (base.path().join("old"), base.path().join("new"));
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("A.md"), "mənim\n").unwrap();
+        let mut m = Memory::open(state.path(), &old).unwrap();
+        m.write(entry("1", "agentin")).unwrap();
+        drop(m);
+        fs::rename(&old, &new).unwrap();
+        std::thread::scope(|s| {
+            for _ in 0..6 {
+                s.spawn(|| drop(Memory::open(state.path(), &new).unwrap()));
+            }
+        });
+        let mut m = Memory::open(state.path(), &new).unwrap();
+        assert_eq!(names(&mut m, "A.md"), ["old", "codex"]);
+    }
+}
+
+#[test]
+fn a_note_that_takes_a_deleted_notes_name_brings_its_own_authors() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let (a, b) = (root.path().join("A.md"), root.path().join("B.md"));
+    fs::write(&a, "köhnə\n").unwrap();
+    fs::write(&b, "yeni\n").unwrap();
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    fs::remove_file(&a).unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    fs::rename(&b, &a).unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    assert_eq!(names(&mut m, "A.md"), ["old"]);
+    // An entry for a note that is back before anybody looked.
+    let away = root.path().join("away");
+    fs::rename(&a, &away).unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    fs::rename(&away, &a).unwrap();
+    m.write(entry("1", "agentin")).unwrap();
+    assert_eq!(names(&mut m, "A.md"), ["old", "codex"]);
+}
+
+#[test]
+fn everything_typed_during_one_wait_is_signed() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let p = root.path().join("A.md");
+    for look in 0..3 {
+        fs::write(&p, "bir\n").unwrap();
+        let _ = fs::remove_dir_all(state.path().join("memory"));
+        let mut m = Memory::open(state.path(), root.path()).unwrap();
+        save(&state.path().join("memory/active.json"), &root.path()).unwrap();
+        let agent = Observation {
+            author: Author::named("codex"),
+            ..Observation::outside()
+        };
+        for (i, text) in ["bir\niki\n", "bir\niki\nüç\n"].into_iter().enumerate() {
+            let old = fs::read(&p).unwrap();
+            let saved = editor_save(state.path(), &p, Some(&old)).unwrap();
+            fs::write(&p, text).unwrap();
+            saved(text.as_bytes());
+            if look == i {
+                m.scan(&agent).unwrap();
+            }
+        }
+        drop(m);
+        let mut m = Memory::open(state.path(), root.path()).unwrap();
+        assert_eq!(names(&mut m, "A.md"), ["old", "you", "you"], "{look}");
+    }
+}
+
+#[test]
+fn an_entry_that_waits_follows_its_note_and_is_never_thrown_away() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let (a, b) = (root.path().join("A.md"), root.path().join("B.md"));
+    fs::write(&a, "bir\n").unwrap();
+    let dir = Memory::open(state.path(), root.path()).unwrap().dir;
+    let pending = dir.join("pending");
+    private(&pending).unwrap();
+    let waiting = serde_json::json!({"request":entry("1", "iki"),"time":1,"base":"bir\n","after":"bir\niki\n","expected":"bir\n","staged":"bir\niki\n"});
+    fs::write(pending.join(key("1")), waiting.to_string()).unwrap();
+    fs::write(pending.join("torn"), "{\"text\":\"qalsın").unwrap();
+    fs::rename(&a, &b).unwrap();
+    let m = Memory::open(state.path(), root.path()).unwrap();
+    assert!(m.waiting().unwrap().is_empty() && !a.exists());
+    assert_eq!(fs::read_to_string(&b).unwrap(), "bir\niki\n");
+    let kept = fs::read_dir(dir.join("damaged")).unwrap().next().unwrap();
+    let kept = fs::read_to_string(kept.unwrap().path()).unwrap();
+    assert!(kept.contains("qalsın"));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_same_trouble_is_reported_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("A.md"), "bir\n").unwrap();
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o555)).unwrap();
+    if fs::write(root.path().join("x"), "").is_ok() {
+        return; // The administrator may write anywhere.
+    }
+    m.write(entry("1", "iki")).unwrap_err();
+    let dir = m.dir.clone();
+    drop(m);
+    for _ in 0..4 {
+        drop(Memory::open(state.path(), root.path()).unwrap())
+    }
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    let errors = fs::read_to_string(dir.join("errors.jsonl")).unwrap();
+    assert_eq!(errors.lines().count(), 1, "{errors}");
+}
+
+#[test]
+fn a_note_that_was_made_again_outlives_the_list_of_deleted_ones() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let p = root.path().join("A.md");
+    fs::write(&p, "köhnə\n").unwrap();
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    fs::remove_file(&p).unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    m.write(entry("1", "yeni")).unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    let list = fs::read_to_string(m.dir.join("gone.json")).unwrap();
+    assert_eq!(list, "{}");
+    assert_eq!(names(&mut m, "A.md"), ["codex"]);
+}

@@ -165,10 +165,9 @@ impl Ask {
                 let id = p.author.id.clone();
                 let result = if yes { adopt(m, cwd, p) } else { Ok(()) };
                 if result.is_ok() || m.kept(&id) {
-                    let file = m.dir.join("proposed.json");
-                    let mut list: Vec<Proposal> = load(&file)?;
+                    let mut list = proposals(m)?;
                     list.retain(|q| q.author.id != id);
-                    save(&file, &list)?;
+                    propose(m, &list)?;
                 }
                 return result;
             }
@@ -177,13 +176,29 @@ impl Ask {
     }
 }
 
+/// Rules that agents proposed and nobody has answered yet.
+pub fn proposals(m: &Memory) -> io::Result<Vec<Proposal>> {
+    let file = m.dir.join("proposed.json");
+    match load(&file) {
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            m.aside(&file, &e)?;
+            Ok(vec![])
+        }
+        result => result,
+    }
+}
+
+pub fn propose(m: &Memory, list: &[Proposal]) -> io::Result<()> {
+    save(&m.dir.join("proposed.json"), &list)
+}
+
 // Write the rule into the note and into the accepted rules, each as it is.
 // Other changes in the note keep waiting.
 fn adopt(m: &mut Memory, cwd: &Path, p: Proposal) -> io::Result<()> {
     let note = m.roles.rules.first().cloned();
     let note = note.ok_or_else(|| invalid("No rules note configured"))?;
     let old = optional(fs::read_to_string(m.path(&note)?))?.unwrap_or_default();
-    let accepted = m.accepted(&note, &old)?.unwrap_or_default();
+    let accepted = m.accepted(&note)?.unwrap_or_default();
     let text = if !p.text.starts_with("- ") && rows(&old).any(|l| l.starts_with("- ")) {
         format!("- {}", p.text)
     } else {
@@ -312,12 +327,12 @@ impl Page {
     fn rules_of(&mut self, m: &Memory, name: &str, local: bool) {
         let read = || {
             let text = optional(fs::read_to_string(m.path(name)?))?.unwrap_or_default();
-            Ok((m.accepted(name, &text)?, text))
+            Ok((m.accepted(name)?, text))
         };
         let (accepted, text) = self.part(m, name, read());
         if self.trouble.iter().any(|t| t == name) {
             // What was accepted does not depend on the note.
-            let old = m.accepted(name, "").ok().flatten().unwrap_or_default();
+            let old = m.accepted(name).ok().flatten().unwrap_or_default();
             self.rules.extend(parse(&old, local, m));
             return;
         }
@@ -355,14 +370,16 @@ impl Page {
             if depth > 0 && depth <= under {
                 under = 0
             }
-            if depth > 0 || item.is_some_and(|n| indent <= n) {
+            // A list belongs to the sentence it follows.
+            let listed = listed(line);
+            if depth > 0 || item.is_some_and(|(n, leads)| indent <= n && !(leads && listed)) {
                 item = None
             }
             let strange = who.withheld() && !who.approved;
             if strange && depth > 0 && under == 0 {
                 under = depth
             } else if strange && item.is_none() {
-                item = Some(indent)
+                item = Some((indent, !listed))
             }
             if strange || !day && (under > 0 || item.is_some()) {
                 let held = self.held.entry(name.into()).or_default();
@@ -472,8 +489,7 @@ pub fn asks(m: &Memory, cwd: &Path) -> io::Result<Vec<Ask>> {
         let who = who.join(", ");
         asks.push(Ask::Change { change, who })
     }
-    let proposals: Vec<Proposal> = load(&m.dir.join("proposed.json"))?;
-    asks.extend(proposals.into_iter().map(Ask::Rule));
+    asks.extend(proposals(m)?.into_iter().map(Ask::Rule));
     Ok(asks)
 }
 
@@ -492,6 +508,12 @@ fn waiting(p: &mut Page, m: &Memory) {
         let open = lines.into_iter().filter(|l| unticked(l));
         p.waiting.extend(open.map(|l| format!("{l} ({day})")))
     }
+}
+fn listed(line: &str) -> bool {
+    let line = line.trim_start();
+    let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    line.starts_with(['-', '*', '+']) && line[1..].starts_with([' ', '\t'])
+        || rest.len() < line.len() && rest.starts_with(['.', ')'])
 }
 fn unticked(line: &str) -> bool {
     line.trim_start().starts_with("- [ ]")
@@ -546,8 +568,7 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
     }
     p.waiting
         .extend(project.iter().filter(|l| unticked(l)).cloned());
-    let proposals = load::<Vec<Proposal>>(&m.dir.join("proposed.json"));
-    let proposals = p.part(m, "proposed.json", proposals);
+    let proposals = p.part(m, "proposed.json", proposals(m));
     if !proposals.is_empty() {
         p.waiting.push(format!(
             "{} proposed rules. Run zehin approve.",

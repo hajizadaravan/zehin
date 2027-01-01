@@ -22,6 +22,8 @@ pub struct Memory {
     known: HashMap<String, u64>,
     // Notes that went away, and when. They may come back.
     gone: HashMap<String, (u64, i64)>,
+    // Old names whose files go once the lists are saved.
+    stale: Vec<String>,
 }
 
 pub struct Observation<'a> {
@@ -86,21 +88,19 @@ pub(super) fn last(path: &Path) -> Option<String> {
     text.trim_end().lines().last().map(str::to_owned)
 }
 
-// The notes folder may have been renamed or moved. Starting over would
-// make everything in it the owner's, also what was held back.
-fn moved_here(state: &Path, root: &Path, dir: &Path) -> io::Result<()> {
+// The notes folder may have been renamed, moved or copied. Starting over
+// would make everything in it the owner's, also what was held back.
+fn moved_here(state: &Path, root: &Path, dir: &Path, patience: Duration) -> io::Result<()> {
     if dir.join("ready").exists() {
         return Ok(());
     }
-    for entry in optional(fs::read_dir(state.join("memory")))?
-        .into_iter()
-        .flatten()
-    {
+    let mut twin: Option<(usize, PathBuf)> = None;
+    for entry in fs::read_dir(state.join("memory"))? {
         let old = entry?.path();
         let Ok(before) = load::<PathBuf>(&old.join("root.json")) else {
             continue;
         };
-        if old == dir || before.as_os_str().is_empty() || before.exists() {
+        if old == dir || before.as_os_str().is_empty() {
             continue;
         }
         let known: HashMap<String, u64> = load(&old.join("notes.json")).unwrap_or_default();
@@ -108,15 +108,42 @@ fn moved_here(state: &Path, root: &Path, dir: &Path) -> io::Result<()> {
             .iter()
             .filter(|(name, sum)| fs::read(root.join(name)).is_ok_and(|b| disk::key(&b) == **sum))
             .count();
-        if same > 0 && same * 2 >= known.len() {
+        // The old path may still lead here through a link.
+        let there = before.canonicalize().ok();
+        let linked = there.as_deref() == Some(root);
+        if !linked && (same == 0 || same * 2 < known.len()) {
+            continue;
+        }
+        if linked || there.is_none() {
             if dir.exists() {
                 fs::rename(dir, dir.with_extension(unique()))?
             }
             fs::rename(&old, dir)?;
             return save(&dir.join("root.json"), &root);
         }
+        if twin.as_ref().is_none_or(|(n, _)| same > *n) {
+            twin = Some((same, old))
+        }
     }
-    Ok(())
+    let Some((_, old)) = twin else { return Ok(()) };
+    let _lock = hold(&old.join("lock"), patience)?;
+    for name in ["seen", "who", "accepted"] {
+        private(&dir.join(name))?;
+        for entry in optional(fs::read_dir(old.join(name)))?
+            .into_iter()
+            .flatten()
+        {
+            let file = entry?;
+            if !hidden(&file.path()) {
+                fs::copy(file.path(), dir.join(name).join(file.file_name()))?;
+            }
+        }
+    }
+    save(&dir.join("root.json"), &root)?;
+    for name in ["gone.json", "roles.json", "projects.json", "notes.json"] {
+        optional(fs::copy(old.join(name), dir.join(name)))?;
+    }
+    save(&dir.join("ready"), &true)
 }
 
 // Wait for other sessions, but never longer than a hook may take.
@@ -175,7 +202,16 @@ impl Memory {
             return Err(invalid("Notes folder is missing"));
         }
         let dir = directory(state, &root);
-        moved_here(state, &root, &dir)?;
+        // Until the history is in place, others could take the folder for a
+        // new one.
+        let base = state.join("memory");
+        private(&base)?;
+        let _start = if dir.join("ready").exists() {
+            None
+        } else {
+            Some(hold(&base.join("lock"), patience)?)
+        };
+        moved_here(state, &root, &dir, patience)?;
         private(&dir)?;
         let lock = hold(&dir.join("lock"), patience)?;
         for name in ["seen", "who", "sessions", "steps", "accepted"] {
@@ -225,6 +261,7 @@ impl Memory {
             _lock: lock,
             known,
             gone: HashMap::new(),
+            stale: vec![],
         };
         m.gone = load(&m.dir.join("gone.json")).unwrap_or_default();
         if first {
@@ -255,6 +292,19 @@ impl Memory {
         Ok(m)
     }
 
+    /// Put a damaged file of our own away. It may hold somebody's words.
+    pub fn aside(&self, file: &Path, error: &dyn std::fmt::Display) -> io::Result<()> {
+        let dir = self.dir.join("damaged");
+        private(&dir)?;
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let to = dir.join(format!("{name}-{}", unique()));
+        report(
+            &self.dir,
+            &format!("Damaged, now {}: {error}", to.display()),
+        );
+        fs::rename(file, to)
+    }
+
     // One of our own files that cannot be read must not stop the rest.
     pub(super) fn ours(&self, path: &Path) -> Option<Vec<u8>> {
         fs::read(path)
@@ -282,23 +332,49 @@ impl Memory {
             }
         }
         list.sort();
-        for ((_, note, old, new), path) in list {
-            let seen = self.known.get(&note).copied();
-            let result = if seen == Some(disk::key(new.as_bytes())) {
-                self.claim(&note, &old, &new)
-            } else if seen.is_none() || seen == Some(disk::key(old.as_bytes())) {
-                self.before_typing(&note, &old)
-                    .and_then(|()| self.typed(&note, &old, &new))
-            } else {
-                // Others have written since. Guessing could sign their lines.
-                Ok(())
-            };
-            if let Err(e) = result {
+        // One after the other they are the steps of one text. The session
+        // that had the lock may have seen any of them.
+        let mut chains: Vec<(String, Vec<String>)> = vec![];
+        for (_, note, old, new) in list.iter().map(|(typed, _)| typed.clone()) {
+            match chains.iter_mut().rev().find(|(n, _)| *n == note) {
+                Some((_, texts)) if texts.last() == Some(&old) => texts.push(new),
+                _ => chains.push((note, vec![old, new])),
+            }
+        }
+        for (note, texts) in chains {
+            if let Err(e) = self.sign(&note, &texts) {
                 report(&self.dir, &e)
             }
+        }
+        for (_, path) in list {
             fs::remove_file(path)?
         }
         Ok(())
+    }
+
+    fn sign(&mut self, note: &str, texts: &[String]) -> io::Result<()> {
+        let (Some(first), Some(last)) = (texts.first(), texts.last()) else {
+            return Ok(());
+        };
+        let seen = self.known.get(note).copied();
+        let at = texts
+            .iter()
+            .rposition(|t| seen == Some(disk::key(t.as_bytes())));
+        let from = match at {
+            Some(0) => first,
+            Some(i) => {
+                self.claim(note, first, &texts[i])?;
+                &texts[i]
+            }
+            None if seen.is_none() => first,
+            // Others have written since. Guessing could sign their lines.
+            None => return Ok(()),
+        };
+        if from == last {
+            return Ok(());
+        }
+        self.before_typing(note, from)?;
+        self.typed(note, from, last)
     }
 
     // The session that had the lock has already seen the new text and could
@@ -311,7 +387,7 @@ impl Memory {
             .iter_mut()
             .zip(follow(old, &before, new, &you, None).authors)
         {
-            if mine == you && known.withheld() {
+            if mine == you {
                 *known = mine
             }
         }
@@ -321,25 +397,33 @@ impl Memory {
     }
 
     pub(super) fn before_typing(&mut self, note: &str, old: &str) -> io::Result<()> {
-        let sum = disk::key(old.as_bytes());
-        if !self.known.contains_key(note) {
-            let new = self.root.join(note).canonicalize().ok();
-            let from = self
-                .known
-                .iter()
-                .filter(|(_, k)| **k == sum)
-                .map(|(name, _)| name.clone())
-                .find(|name| {
-                    let path = self.root.join(name);
-                    !path.exists() || path.canonicalize().ok() == new
-                });
-            self.arrive(note, from)?
-        }
+        self.welcome(note, old)?;
         let mut by = Observation::outside();
         if fs::read_dir(self.dir.join("steps"))?.next().is_some() {
             by.author = Author::named("unknown");
         }
         self.record(note, old, &by)
+    }
+
+    /// A name that nobody has seen yet may belong to a note that had another
+    /// one, or that was away.
+    pub(super) fn welcome(&mut self, note: &str, text: &str) -> io::Result<()> {
+        if self.known.contains_key(note) {
+            return Ok(());
+        }
+        let sum = disk::key(text.as_bytes());
+        let new = self.root.join(note).canonicalize().ok();
+        let from = self
+            .known
+            .iter()
+            .filter(|(_, k)| **k == sum && !text.trim().is_empty())
+            .map(|(name, _)| name.clone())
+            .find(|name| {
+                let path = self.root.join(name);
+                !path.exists() || path.canonicalize().ok() == new
+            });
+        self.arrive(note, from)?;
+        self.flush()
     }
 
     pub(super) fn typed(&mut self, note: &str, old: &str, new: &str) -> io::Result<()> {
@@ -353,10 +437,10 @@ impl Memory {
         self.trust(note, old, new)
     }
 
-    // Rules the owner changes in the app stay accepted, unless somebody
-    // else's change was already in them.
+    // Rules the owner writes or changes in the app are accepted, unless
+    // somebody else's change was already in them.
     fn trust(&mut self, note: &str, old: &str, new: &str) -> io::Result<()> {
-        if self.roles.rule(note) && self.accepted(note, old)?.is_some_and(|a| alike(&a, old)) {
+        if self.roles.rule(note) && alike(&self.accepted(note)?.unwrap_or_default(), old) {
             self.accept(note, new)?
         }
         Ok(())
@@ -364,27 +448,18 @@ impl Memory {
 
     /// The rules as the owner last left them. Agents and other programs can
     /// change the note, and removing a heading is enough to turn a rule
-    /// around, so the page shows this text and not the note.
-    pub fn accepted(&self, note: &str, text: &str) -> io::Result<Option<String>> {
+    /// around, so the page shows this text and not the note. None: nobody has
+    /// accepted any. That a note has the right name does not make it rules.
+    pub fn accepted(&self, note: &str) -> io::Result<Option<String>> {
         let file = self.dir.join("accepted").join(key(note));
         match optional(fs::read_to_string(&file)) {
-            Ok(Some(text)) => return Ok(Some(text)),
-            Ok(None) => (),
             // Damaged. Ask for the rules again.
             Err(e) if e.kind() == io::ErrorKind::InvalidData => {
-                report(&self.dir, &format!("Accepted rules of {note}: {e}"));
-                fs::remove_file(file)?
+                self.aside(&file, &e)?;
+                Ok(None)
             }
-            Err(e) => return Err(e),
+            result => result,
         }
-        let mine = rows(text)
-            .zip(self.authors(note, text))
-            .all(|(line, who)| line.trim().is_empty() || who.owner() && !who.withheld());
-        if mine && !text.trim().is_empty() {
-            self.accept(note, text)?;
-            return Ok(Some(text.into()));
-        }
-        Ok(None)
     }
 
     pub fn accept(&self, note: &str, text: &str) -> io::Result<()> {
@@ -399,7 +474,7 @@ impl Memory {
         Ok(p)
     }
 
-    fn flush(&self) -> io::Result<()> {
+    fn flush(&mut self) -> io::Result<()> {
         cache(
             &self.dir.join("notes.json"),
             &serde_json::to_vec(&self.known)?,
@@ -407,7 +482,15 @@ impl Memory {
         cache(
             &self.dir.join("gone.json"),
             &serde_json::to_vec(&self.gone)?,
-        )
+        )?;
+        for note in std::mem::take(&mut self.stale) {
+            if !self.known.contains_key(&note) && !self.gone.contains_key(&note) {
+                for dir in ["seen", "who"] {
+                    optional(fs::remove_file(self.dir.join(dir).join(key(&note))))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn remember(&mut self, note: &str, text: &str, authors: &[Author]) -> io::Result<()> {
@@ -429,6 +512,7 @@ impl Memory {
         cache(&seen, text.as_bytes())?;
         cache(&who, &serde_json::to_vec(&runs)?)?;
         self.known.insert(note.into(), checksum);
+        self.gone.remove(note);
         Ok(())
     }
 
@@ -551,11 +635,19 @@ impl Memory {
     }
 
     // A note under another name, or one that was away for a while, keeps
-    // its authors.
+    // its authors. The caller saves the lists.
     fn arrive(&mut self, note: &str, from: Option<String>) -> io::Result<()> {
-        if let Some((sum, _)) = self.gone.remove(note) {
+        let sum = |m: &Self, name: &str| {
+            let away = || m.gone.get(name).map(|(sum, _)| *sum);
+            m.known.get(name).copied().or_else(away)
+        };
+        // Another note may have taken the name of a deleted one.
+        let other = from.as_ref().and_then(|from| sum(self, from));
+        if let Some((sum, _)) = self.gone.remove(note)
+            && other.is_none_or(|other| other == sum)
+        {
             self.known.insert(note.into(), sum);
-            return self.flush();
+            return Ok(());
         }
         let Some(from) = from else { return Ok(()) };
         if let Some((sum, _)) = self.gone.remove(&from) {
@@ -565,20 +657,30 @@ impl Memory {
         self.event(json!({"type":"rename","id":unique(),"time":now(),"note":note,"from":from}))?;
         self.remember(note, &text, &authors)?;
         self.known.remove(&from);
-        self.flush()?;
-        for dir in ["seen", "who"] {
-            optional(fs::remove_file(self.dir.join(dir).join(key(&from))))?;
+        // Under a name that holds no rules, or those of something else, they
+        // would be gone or apply elsewhere. There they stay with the old name.
+        let general = |name: &str| self.roles.rules.iter().any(|r| r == name);
+        let accepted = self.dir.join("accepted");
+        let (old, new) = (accepted.join(key(&from)), accepted.join(key(note)));
+        if self.roles.rule(note) && general(note) == general(&from) && !new.exists() {
+            optional(fs::rename(old, new))?;
         }
-        // Under a name that holds no rules they would be gone without a
-        // word. There they stay with the old name.
-        if self.roles.rule(note) {
-            let accepted = self.dir.join("accepted");
-            optional(fs::rename(
-                accepted.join(key(&from)),
-                accepted.join(key(note)),
-            ))?;
-        }
+        self.follow_entries(&from, note)?;
+        self.stale.push(from);
         Ok(())
+    }
+
+    /// The name a note has now, if it was renamed and nobody has looked yet.
+    pub(super) fn renamed(&self, note: &str) -> Option<String> {
+        let sum = self.known.get(note)?;
+        let vault = Vault::open(&self.root).ok()?;
+        vault
+            .entries()
+            .iter()
+            .filter(|e| !e.is_dir)
+            .filter_map(|e| Some(e.path.to_str()?.replace(std::path::MAIN_SEPARATOR, "/")))
+            .filter(|name| !self.known.contains_key(name))
+            .find(|name| fs::read(self.root.join(name)).is_ok_and(|b| disk::key(&b) == *sum))
     }
 
     fn leave(&mut self, note: &str) -> io::Result<()> {
@@ -614,6 +716,7 @@ impl Memory {
         name: &str,
         by: &Observation,
         missing: &mut HashSet<String>,
+        sums: &HashMap<u64, Vec<String>>,
         stamps: &mut HashMap<String, (Stamp, u64)>,
     ) -> io::Result<Option<bool>> {
         // A stamp alone is not enough: the editor or a direct command may
@@ -635,26 +738,25 @@ impl Memory {
             return Ok(None);
         }
         let sum = disk::key(text.as_bytes());
+        let mut new = false;
         if !self.known.contains_key(name) {
-            let from = (!text.trim().is_empty())
-                .then(|| {
-                    let away = self.gone.iter().filter(|(_, (k, _))| *k == sum);
-                    missing
-                        .iter()
-                        .find(|old| self.known.get(*old) == Some(&sum))
-                        .or_else(|| away.map(|(n, _)| n).next())
-                        .cloned()
-                })
-                .flatten();
+            let from = sums
+                .get(&sum)
+                .filter(|_| !text.trim().is_empty())
+                .into_iter()
+                .flatten()
+                .find(|old| missing.contains(*old) || self.gone.contains_key(*old))
+                .cloned();
             if let Some(from) = &from {
                 missing.remove(from);
                 stamps.remove(from);
             }
+            new = self.gone.contains_key(name) || from.is_some();
             if let Err(e) = self.arrive(name, from) {
                 report(&self.dir, &e)
             }
         }
-        let changed = self.observe(name, text, by, false)?;
+        let changed = self.observe(name, text, by, false)? || new;
         stamps.insert(name.to_owned(), (stamp, sum));
         Ok(Some(changed))
     }
@@ -682,9 +784,17 @@ impl Memory {
         for name in &names {
             missing.remove(name);
         }
+        // Where a note with this text may have come from.
+        let mut sums: HashMap<u64, Vec<String>> = HashMap::new();
+        for name in &missing {
+            sums.entry(self.known[name]).or_default().push(name.clone())
+        }
+        for (name, (sum, _)) in &self.gone {
+            sums.entry(*sum).or_default().push(name.clone())
+        }
         let mut faults = vec![];
         for name in names {
-            match self.look(&name, by, &mut missing, &mut stamps) {
+            match self.look(&name, by, &mut missing, &sums, &mut stamps) {
                 Ok(Some(new)) => {
                     refresh = true;
                     changed |= new

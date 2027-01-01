@@ -81,7 +81,7 @@ impl Session {
         } else {
             "started and did nothing".into()
         };
-        format!("{} · {} · {state}", self.author.label(), self.cwd.display())
+        format!("{} · {} · {state}", self.author.label(), shown(&self.cwd))
     }
 }
 
@@ -208,7 +208,8 @@ pub fn owner_only() -> io::Result<()> {
 }
 
 pub fn nobody_approves(m: &Memory) -> io::Result<()> {
-    if steps(m)?.iter().any(|(_, s)| s.command.contains("approve")) {
+    let about = |s: &Step| s.command.contains("zehin") && s.command.contains("approve");
+    if steps(m)?.iter().any(|(_, s)| about(s)) {
         return Err(invalid(
             "An agent is running a command about approving right now. Try again when it has finished",
         ));
@@ -239,34 +240,56 @@ pub fn recent(m: &Memory) -> io::Result<Vec<Session>> {
     Ok(sessions)
 }
 
+// The same words, whatever a shell needs around them.
+fn bare(text: &str) -> String {
+    text.replace(['\\', '"', '\'', '`'], "")
+}
+
 // One agent can run inside another and then has the variables of both. What
-// each of them is running right now tells them apart.
-fn identity(m: &Memory, cwd: &Path, text: &str) -> io::Result<Option<String>> {
+// each of them is running right now tells them apart. False: it does not.
+fn identity(m: &Memory, cwd: &Path, text: &str) -> io::Result<Option<(String, bool)>> {
     if let Ok(id) = env::var("ZEHIN_SESSION") {
-        return Ok(Some(id));
+        return Ok(Some((id, true)));
     }
     let steps = steps(m)?;
+    let text = bare(text);
     let mut ids = steps
         .iter()
         .map(|(_, s)| s)
-        .filter(|s| s.cwd == cwd && s.command.contains("zehin") && s.command.contains(text))
+        .filter(|s| s.cwd == cwd && s.command.contains("zehin") && bare(&s.command).contains(&text))
         .map(|s| &s.author.session)
         .collect::<Vec<_>>();
     ids.dedup();
     if let [id] = ids[..] {
-        return Ok(Some(id.clone()));
+        return Ok(Some((id.clone(), true)));
     }
     let ids = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]
         .into_iter()
-        .filter_map(|k| env::var(k).ok());
-    Ok(ids.max_by_key(|id| {
+        .filter_map(|k| env::var(k).ok())
+        .collect::<Vec<_>>();
+    let sure = ids.iter().filter(|id| !read(m, id).ended).count() < 2;
+    let id = ids.into_iter().max_by_key(|id| {
+        let s = read(m, id);
         let open = steps.iter().any(|(_, s)| &s.author.session == id);
-        (open, read(m, id).updated)
-    }))
+        (!s.ended, open, s.updated)
+    });
+    Ok(id.map(|id| (id, sure)))
 }
 
 pub fn current(m: &Memory, cwd: &Path, text: &str) -> io::Result<Session> {
-    let id = identity(m, cwd, text)?;
+    let id = match identity(m, cwd, text)? {
+        // One of two. It must not replace what either of them wrote.
+        Some((id, false)) => {
+            let mut author = read(m, &id).author;
+            author.session = format!("terminal-{}-{}", today(), key(&id));
+            return Ok(Session {
+                author,
+                cwd: cwd.into(),
+                ..Default::default()
+            });
+        }
+        id => id.map(|(id, _)| id),
+    };
     // Nobody else types into a terminal while no agent is at work.
     let owner = id.is_none()
         && !inside_agent()

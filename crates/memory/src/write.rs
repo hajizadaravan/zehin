@@ -170,6 +170,9 @@ impl Memory {
             let path = self.path(&request.note)?;
             let base = optional(fs::read_to_string(&path))?;
             let old = base.as_deref().unwrap_or_default();
+            if base.is_some() {
+                self.welcome(&request.note, old)?
+            }
             self.record(&request.note, old, &Observation::outside())?;
             let after = request.edit(old, &self.authors(&request.note, old))?;
             let p = Pending {
@@ -223,14 +226,22 @@ impl Memory {
             };
             match serde_json::from_slice::<Pending>(&bytes) {
                 Ok(p) => list.push((path, p)),
-                Err(e) => {
-                    report(&self.dir, &format!("Damaged entry {}: {e}", path.display()));
-                    fs::remove_file(path)?
-                }
+                Err(e) => self.aside(&path, &e)?,
             }
         }
         list.sort_by_key(|(_, p)| p.time);
         Ok(list)
+    }
+
+    // What waits for a note goes along when the note gets another name.
+    pub(super) fn follow_entries(&self, from: &str, to: &str) -> io::Result<()> {
+        for (file, mut p) in self.entries()? {
+            if p.request.note == from {
+                p.request.note = to.into();
+                keep(&file, &p)?
+            }
+        }
+        Ok(())
     }
 
     /// Entries that could not be saved so far: note, text and reason.
@@ -259,14 +270,21 @@ impl Memory {
         let mut p: Pending = serde_json::from_slice(&fs::read(file)?)
             .map_err(|e| invalid(&format!("Damaged entry: {e}")))?;
         let id = p.request.author.id.clone();
-        let note = p.request.note.clone();
         if self.completed(&id)? {
             return fs::remove_file(file);
         }
-        let path = self.path(&note)?;
         if !self.root.is_dir() {
             return Err(invalid("Notes folder is missing"));
         }
+        if p.base.is_some()
+            && !self.path(&p.request.note)?.exists()
+            && let Some(name) = self.renamed(&p.request.note)
+        {
+            p.request.note = name;
+            keep(file, &p)?
+        }
+        let note = p.request.note.clone();
+        let path = self.path(&note)?;
         let log = self.dir.join("journal.jsonl");
         append(
             &log,
@@ -316,7 +334,8 @@ impl Memory {
                         keep(file, &p)?
                     }
                     let expected = current.as_deref().map(str::as_bytes);
-                    match disk::replace_entry(&path, expected, merged.as_bytes())? {
+                    let swap = disk::replace_entry(&path, expected, merged.as_bytes());
+                    match swap.map_err(plain)? {
                         disk::Swap::Raced => continue,
                         // Either the old text, or somebody's last edit.
                         disk::Swap::Displaced => {
@@ -341,6 +360,15 @@ impl Memory {
             io::ErrorKind::WouldBlock,
             "Another program keeps writing to the note",
         ))
+    }
+}
+
+// Without the name of a file that is another one at every attempt.
+fn plain(e: io::Error) -> io::Error {
+    if e.raw_os_error().is_none() && e.get_ref().is_some() {
+        e.kind().into()
+    } else {
+        e
     }
 }
 

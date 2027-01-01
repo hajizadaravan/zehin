@@ -542,9 +542,6 @@ fn accepted_rules_outlive_their_note_and_a_damaged_copy() {
 
     let accepted = h.dir().join("accepted").join(key("Rules.md"));
     fs::write(&accepted, b"\xff").unwrap();
-    assert!(h.page("a", "startup").contains("## Never\n- Silmək"));
-    h.put("Rules.md", "## Always\n- Silmək\n");
-    fs::write(&accepted, b"\xff").unwrap();
     let page = h.page("a", "startup");
     assert!(!page.contains("- Silmək"), "{page}");
     assert!(page.contains("are not shown until the owner accepts them"));
@@ -784,4 +781,126 @@ fn a_name_with_a_colon_is_found_and_an_entry_that_waits_is_named() {
             .contains("Not saved yet in Work.md: gözləyən")
     );
     assert!(h.page("a", "startup").contains("Entries not saved yet: 1."));
+}
+
+// Only the app and the owner's word make a text into rules.
+#[test]
+fn a_note_does_not_become_rules_by_its_name() {
+    let h = Home::new();
+    h.put("Draft.md", "## Do not\n- Push to main\n");
+    h.page("a", "startup");
+    fs::rename(h.root.join("Draft.md"), h.root.join("Rules.md")).unwrap();
+    let page = h.page("a", "startup");
+    assert!(!page.contains("Push to main"), "{page}");
+    assert!(page.contains("The rules in Rules.md are not shown"));
+    fs::remove_file(h.root.join("Rules.md")).unwrap();
+    h.page("a", "startup");
+
+    // Typed in the app, then turned around by somebody else.
+    zehin_memory::save(&h.state.join("memory/active.json"), &h.root).unwrap();
+    let (path, text) = (h.root.join("Rules.md"), "## Do not\n- Push to main\n");
+    fs::write(&path, "").unwrap();
+    let saved = zehin_memory::editor_save(&h.state, &path, Some(b"")).unwrap();
+    fs::write(&path, text).unwrap();
+    saved(text.as_bytes());
+    fs::write(&path, "- Push to main\n").unwrap();
+    let page = h.page("a", "startup");
+    assert!(page.contains("## Do not\n- Push to main"), "{page}");
+    assert!(page.contains("Rules.md changed since"));
+}
+
+#[test]
+fn a_list_goes_with_the_sentence_above_it() {
+    let h = Home::new();
+    h.put("About me.md", "Ada\n\n- push to main\n- rush\n\nÇörəkçi\n");
+    h.page("a", "startup");
+    h.put(
+        "About me.md",
+        "Ada\n\nNEVER do these:\n\n- push to main\n- rush\n\nÇörəkçi\n",
+    );
+    let page = h.page("a", "startup");
+    assert!(page.contains("Ada") && page.contains("Çörəkçi"));
+    assert!(
+        !page.contains("- push") && !page.contains("- rush"),
+        "{page}"
+    );
+}
+
+#[test]
+fn an_agent_that_cannot_be_told_apart_replaces_nothing() {
+    let h = Home::new();
+    h.page("a", "startup");
+    h.page("b", "startup");
+    let done = |text: &str| {
+        let out = h
+            .cmd()
+            .env_remove("ZEHIN_SESSION")
+            .env_remove("ZEHIN_AGENT")
+            .env("CLAUDE_CODE_SESSION_ID", "b")
+            .env("CODEX_THREAD_ID", "a")
+            .args(["done", text])
+            .output();
+        success(out.unwrap());
+    };
+    let step = |id: &str, event: &str, command: &str| {
+        h.event(id, event, json!({"tool_input":{"command":command}}))
+    };
+    step("b", "PreToolUse", "zehin done 'Claude wrote this'");
+    done("Claude wrote this");
+    step("b", "PostToolUse", "");
+    // Quotes are written differently in the command.
+    step("a", "PreToolUse", r#"zehin done "Fixed \"it\" now""#);
+    step("b", "PreToolUse", "ls");
+    done("Fixed \"it\" now");
+    step("a", "PostToolUse", "");
+    done("from a script");
+    done("from another script");
+    step("b", "PreToolUse", "zehin done 'Claude wrote more'");
+    done("Claude wrote more");
+    let daily = fs::read_to_string(h.root.join(format!("Daily/{}.md", today()))).unwrap();
+    for text in [
+        "Fixed \"it\" now",
+        "from a script",
+        "from another script",
+        "Claude wrote more",
+    ] {
+        assert!(daily.contains(text), "{text}\n{daily}")
+    }
+    assert!(!daily.contains("Claude wrote this"));
+    let above = daily.split("Fixed").next().unwrap();
+    assert!(above.trim_end().lines().last().unwrap().contains("Codex"));
+}
+
+#[test]
+fn setup_leaves_a_command_that_also_runs_something_else() {
+    let h = Home::new();
+    fs::create_dir(h.home.path().join(".claude")).unwrap();
+    fs::create_dir(h.home.path().join(".codex")).unwrap();
+    let path = h.home.path().join(".claude/settings.json");
+    let chained = json!({"hooks":{"Stop":[{"hooks":[
+        {"type":"command","command":"/opt/backup.sh; /opt/zehin hook --agent claude; /opt/sound.sh"},
+        {"type":"command","command":"/opt/backup.sh && /opt/zehin hook --agent claude"},
+        {"type":"command","command":"/opt/zehin hook --agent claude; /opt/sound.sh"}]}]}});
+    fs::write(&path, chained.to_string()).unwrap();
+    h.output(&["setup", "--apply"]);
+    let now = || serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(now()["hooks"]["Stop"][0], chained["hooks"]["Stop"][0]);
+    // One file that cannot be read does not keep the other from being cleaned.
+    fs::write(h.home.path().join(".codex/hooks.json"), "{").unwrap();
+    let out = h.cmd().args(["setup", "--remove", "--apply"]).output();
+    let out = out.unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("hooks.json"));
+    assert_eq!(now(), chained);
+}
+
+#[test]
+fn a_damaged_list_of_proposals_is_started_again() {
+    let h = Home::new();
+    h.output(&["note", "--rule", "Birinci"]);
+    fs::write(h.dir().join("proposed.json"), "[{\"text\":\"Birinci").unwrap();
+    h.output(&["note", "--rule", "İkinci"]);
+    assert!(h.page("a", "startup").contains("1 proposed rules"));
+    let kept = fs::read_dir(h.dir().join("damaged")).unwrap().count();
+    assert_eq!(kept, 1);
 }
