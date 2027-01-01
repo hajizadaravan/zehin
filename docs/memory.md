@@ -21,7 +21,7 @@ This shows every line it would add to the settings of Claude Code and Codex, and
 
 **From then on these agents can read every note in that folder**, and what they read goes to the company behind the agent, like everything else in a session. Choose the folder with that in mind.
 
-`zehin setup --remove --apply` takes out its own lines and leaves the rest as it is. On Windows, uninstalling Zehin does this too.
+`zehin setup --remove --apply` takes out its own lines and leaves the rest as it is, also a command of yours that calls Zehin among other things. On Windows, uninstalling Zehin does this too.
 
 On Windows, call the command by its full path, `%LOCALAPPDATA%\Programs\Zehin\bin\zehin.exe`. Agents cannot call the Flatpak; use the other download for Linux.
 
@@ -94,7 +94,9 @@ If two agents worked at the same moment, or something else changed a note, and t
 
 **What came from outside does not reach the opening page by itself.** A sentence copied from a website could otherwise give orders in every session. The page says how many lines are held back. Text under a heading from outside is held back with it.
 
-**Rules are stricter.** The page does not show the rules note itself but the rules as you last accepted them. Removing one heading is enough to turn a rule around, so any change that was not made in the app waits for you, and the page says that there is one. Until then the accepted rules stay in force.
+**Rules are stricter.** The page does not show the rules note itself but the rules as you last accepted them. Removing one heading is enough to turn a rule around, so any change that was not made in the app waits for you, and the page says that there is one. Until then the accepted rules stay in force, even if the note is renamed or deleted.
+
+The rules you have when you turn memory on are accepted, and so are those you write in the app. A note that is given the name of the rules note later waits for you like any other change.
 
 `zehin approve` shows all of this, for rules with what was added and removed, and asks you. A rule an agent proposed goes above the first section of the note once you agree. The command only answers in your own terminal and turns away an agent. It is not a wall: a program that runs under your account could still change these files directly.
 
@@ -110,9 +112,9 @@ On this computer only, in `~/.local/state/zehin/memory/`: the author of each lin
 - If `zehin` is stopped halfway, the note is whole, and the next call finishes the entry.
 - If an entry cannot be saved, for instance because another program keeps writing to the note, Zehin keeps the text and tries again with every command. Other notes are not held up.
 - If one note cannot be read, the page names it and shows the rest. If nothing can be read, the page says that instead of staying empty.
-- If a file of the memory itself is damaged, it is made again from the notes. Only the authors of the lines concerned are lost.
+- If a file of the memory itself is damaged, it is made again from the notes. Only the authors of the lines concerned are lost. If it held accepted rules, you are asked for them again. The damaged file is kept in `damaged`.
 - If `memory.json` has a mistake in it, the last version that worked is used.
-- If you rename or move the notes folder, its history moves along.
+- If you rename or move the notes folder, its history moves along. A copy gets a history of its own that starts with the same authors and rules.
 - An agent is never stopped by a fault in Zehin. The next page says that something failed, and `zehin status` says what.
 
 ## Still to come
