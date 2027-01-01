@@ -24,12 +24,14 @@ pub struct Memory {
     gone: HashMap<String, (u64, i64)>,
     // Old names whose files go once the lists are saved.
     stale: Vec<String>,
+    /// The sessions whose work the last scan found.
+    pub credited: Vec<String>,
 }
 
 pub struct Observation<'a> {
     pub author: Author,
     pub cwd: &'a Path,
-    pub overlap: Option<&'a str>,
+    pub overlap: Option<history::Overlap<'a>>,
 }
 impl Observation<'_> {
     pub fn outside() -> Self {
@@ -262,6 +264,7 @@ impl Memory {
             known,
             gone: HashMap::new(),
             stale: vec![],
+            credited: vec![],
         };
         m.gone = load(&m.dir.join("gone.json")).unwrap_or_default();
         if first {
@@ -598,6 +601,19 @@ impl Memory {
             }
         };
         let Change { authors, hunks } = follow(&before, &authors, text, writer, by.overlap);
+        let own = by.author.session.as_str();
+        for hunk in &hunks {
+            let lines = rows(&hunk.after).zip(authors.iter().skip(hunk.at - 1));
+            for (_, who) in lines.filter(|(line, _)| !line.trim().is_empty()) {
+                if !who.session.is_empty() && !self.credited.contains(&who.session) {
+                    self.credited.push(who.session.clone())
+                }
+            }
+            // Nobody else was there to remove it.
+            if by.overlap.is_none() && !self.credited.iter().any(|s| s == own) {
+                self.credited.push(own.into())
+            }
+        }
         if by.author.agent != "old" && !(hunks.is_empty() && authors.is_empty()) {
             let id = if by.author.id.is_empty() {
                 unique()
@@ -766,6 +782,7 @@ impl Memory {
         let mut stamps: HashMap<String, (Stamp, u64)> = load(&file).unwrap_or_default();
         let mut refresh = false;
         let mut changed = false;
+        self.credited.clear();
         let vault = Vault::open(&self.root)?;
         let names = vault
             .entries()

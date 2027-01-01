@@ -208,8 +208,9 @@ fn overlapping_commands_and_outside_changes() {
     let writers = m.authors("A.md", &text);
     assert_eq!(
         writers.iter().map(|a| a.agent.as_str()).collect::<Vec<_>>(),
-        ["old", "outside", "codex", "unknown"]
+        ["old", "outside", "codex", "claude"]
     );
+    assert_eq!([&writers[2].session, &writers[3].session], ["a", "b"]);
     drop(m);
     assert!(
         h.event("a", "Stop", json!({"stop_hook_active":true}))
@@ -221,6 +222,63 @@ fn overlapping_commands_and_outside_changes() {
     h.event("a", "PreToolUse", json!({}));
     h.event("a", "SessionEnd", json!({}));
     assert_eq!(fs::read_dir(h.dir().join("steps")).unwrap().count(), 0);
+}
+
+#[test]
+fn a_cut_list_of_open_work_says_where_the_rest_is() {
+    let h = Home::new();
+    h.put(".zehin/memory.json", r#"{"open":["Açıq.md"]}"#);
+    h.put("Açıq.md", &"- gözləyən iş\n".repeat(900));
+    assert!(
+        h.page("a", "startup")
+            .contains("[cut, the rest is in Açıq.md]")
+    );
+}
+
+#[test]
+fn a_bystander_is_not_credited_or_reminded() {
+    let h = Home::new();
+    h.put("A.md", "Başlıq\nköhnə cümlə");
+    h.page("writer", "startup");
+    h.page("reader", "startup");
+    let step = |id: &str, event: &str, command: &str| {
+        h.event(
+            id,
+            event,
+            json!({"tool_name":"Bash","tool_input":{"command":command}}),
+        );
+    };
+    step(
+        "writer",
+        "PreToolUse",
+        "sed 's/köhnə cümlə/təzə cümlə/'; sleep 60",
+    );
+    step("reader", "PreToolUse", "zehin find diş");
+    h.put("A.md", "Başlıq\ntəzə cümlə");
+    // The reader looks first, while the writer is still at it.
+    step("reader", "PostToolUse", "zehin find diş");
+    step(
+        "writer",
+        "PostToolUse",
+        "sed 's/köhnə cümlə/təzə cümlə/'; sleep 60",
+    );
+    assert!(h.event("reader", "Stop", json!({})).is_empty());
+    assert!(h.event("writer", "Stop", json!({})).contains("--nothing"));
+    let m = zehin_memory::Memory::open(&h.state, &h.root).unwrap();
+    assert_eq!(m.authors("A.md", "Başlıq\ntəzə cümlə")[1].session, "writer");
+    drop(m);
+
+    // When nobody's command explains the line, nobody gets it.
+    step("writer", "PreToolUse", "python3 fill.py");
+    step("reader", "PreToolUse", "zehin find diş");
+    h.put("A.md", "Başlıq\ntəzə cümlə\nnaməlum sətir");
+    step("reader", "PostToolUse", "zehin find diş");
+    step("writer", "PostToolUse", "python3 fill.py");
+    let m = zehin_memory::Memory::open(&h.state, &h.root).unwrap();
+    let who = m.authors("A.md", "Başlıq\ntəzə cümlə\nnaməlum sətir");
+    assert_eq!(who[2].agent, "unknown");
+    drop(m);
+    assert!(h.event("reader", "Stop", json!({})).is_empty());
 }
 
 #[test]

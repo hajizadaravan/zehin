@@ -213,12 +213,15 @@ fn fresh<'a>(old: &str, new: &'a str) -> Option<&'a str> {
     (part.chars().count() >= 3).then_some(part)
 }
 
+/// What the writer was running and what others were running meanwhile.
+pub type Overlap<'a> = (&'a str, &'a [(String, Author)]);
+
 pub fn follow(
     old: &str,
     authors: &[Author],
     new: &str,
     writer: &Author,
-    overlap: Option<&str>,
+    overlap: Option<Overlap>,
 ) -> Change {
     let a = rows(old).collect::<Vec<_>>();
     let b = rows(new).collect::<Vec<_>>();
@@ -274,10 +277,18 @@ pub fn follow(
                         .filter_map(|old| fresh(old, t))
                         .any(|part| command.contains(part))
             };
-            if overlap.is_some_and(|command| !named(command)) {
-                Author::named("unknown")
-            } else {
-                writer.clone()
+            let Some((command, others)) = overlap else {
+                return writer.clone();
+            };
+            if t.trim().is_empty() {
+                return writer.clone();
+            }
+            // Whoever looks first may be looking at the work of another.
+            let mut others = others.iter().filter(|(c, _)| named(c)).map(|(_, a)| a);
+            match (named(command), others.next()) {
+                (true, None) => writer.clone(),
+                (false, Some(a)) if others.all(|b| b.session == a.session) => a.clone(),
+                _ => Author::named("unknown"),
             }
         })
         .collect();
@@ -296,7 +307,7 @@ mod tests {
             &[a.clone(), a.clone(), a.clone()],
             "iki\r\nüç\r\nbir\r\niki\r\nşüşə",
             &b,
-            Some("şüşə"),
+            Some(("şüşə", &[])),
         );
         assert_eq!(
             change.authors,
@@ -314,7 +325,7 @@ mod tests {
             &[a.clone(), a],
             new,
             &b,
-            Some("bazar ertəsi\nçərşənbə günü"),
+            Some(("bazar ertəsi\nçərşənbə günü", &[])),
         );
         assert_eq!(change.authors, [b, Author::named("unknown")]);
     }

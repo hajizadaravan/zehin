@@ -576,6 +576,10 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
     }
     p.waiting
         .extend(project.iter().filter(|l| unticked(l)).cloned());
+    let more_open = match &m.roles.open[..] {
+        [] => String::new(),
+        notes => format!(", the rest is in {}", notes.join(", ")),
+    };
     let proposals = p.part(m, "proposed.json", proposals(m));
     if !proposals.is_empty() {
         p.waiting.push(format!(
@@ -672,7 +676,7 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         ("About", about, String::new()),
         ("Project", project, rest),
         ("Last sessions", sessions, String::new()),
-        (&m.roles.open_label, p.waiting, String::new()),
+        (&m.roles.open_label, p.waiting, more_open),
     ]
     .map(|(title, lines, rest)| match lines.is_empty() {
         true => (String::new(), rest),

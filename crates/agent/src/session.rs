@@ -534,12 +534,28 @@ pub fn hook(m: &mut Memory, agent: &str, ready: Ready) -> io::Result<String> {
             {
                 command.clone_from(&step.command)
             }
+            let meanwhile = open
+                .iter()
+                .filter(|(_, step)| step.author.session != s.author.session)
+                .map(|(_, step)| (step.command.clone(), step.author.clone()))
+                .collect::<Vec<_>>();
             let by = Observation {
                 author: s.author.clone(),
                 cwd: &s.cwd,
-                overlap: overlap.then_some(&command),
+                overlap: overlap.then_some((&command, &meanwhile)),
             };
-            let changed = m.scan(&by)?;
+            let mut changed = m.scan(&by)?;
+            if overlap {
+                changed = m.credited.contains(&s.author.session);
+                // The other one will find nothing new when its step ends.
+                for (_, author) in &meanwhile {
+                    let mut other = read(m, &author.session);
+                    if m.credited.contains(&author.session) && !other.worked {
+                        other.worked = true;
+                        other.store(m)?
+                    }
+                }
+            }
             let edit = matches!(
                 e.tool_name.as_deref(),
                 Some("Edit" | "Write" | "MultiEdit" | "NotebookEdit" | "apply_patch")
