@@ -57,6 +57,7 @@ pub enum NameError {
 pub struct Vault {
     root: PathBuf,
     entries: Vec<Entry>,
+    names: std::sync::OnceLock<crate::search::Names>,
 }
 
 mod origin {
@@ -360,6 +361,7 @@ impl Vault {
         let mut v = Self {
             root: root.canonicalize()?,
             entries: Vec::new(),
+            names: Default::default(),
         };
         v.refresh()?;
         Ok(v)
@@ -367,12 +369,24 @@ impl Vault {
     pub fn entries(&self) -> &[Entry] {
         &self.entries
     }
+    pub fn find(&self, name: &str, from: &str, wiki: bool) -> Option<&str> {
+        self.names
+            .get_or_init(|| {
+                let mut names = crate::search::Names::default();
+                for entry in self.entries.iter().filter(|e| !e.is_dir) {
+                    names.add(entry);
+                }
+                names
+            })
+            .find(name, from, wiki)
+    }
     pub fn refresh(&mut self) -> io::Result<bool> {
         let mut entries = Vec::new();
         scan(&self.root, Path::new(""), 0, &mut entries)?;
         ensure_dir(&self.root, false)?;
         let changed = self.entries != entries;
         if changed {
+            self.names.take();
             self.entries = entries
         }
         Ok(changed)

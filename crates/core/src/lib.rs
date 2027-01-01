@@ -33,3 +33,4 @@ pub use vault::{Entry, NameError, Trashed, Vault};
 pub use watch::{Watch, watch};
 
 pub use journal::Draft;
+pub mod search;

@@ -71,7 +71,7 @@ fn put(file: &mut fs::File, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)
 }
 
-fn decode(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
+pub(crate) fn decode(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
     let lossy = String::from_utf8_lossy(bytes);
     let invalid = lossy.matches('\u{fffd}').count();
     let valid = lossy

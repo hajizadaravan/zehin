@@ -5,6 +5,7 @@ edition = "2024"
 license = "MPL-2.0"
 
 [dependencies]
+memchr = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 unicode-segmentation = "1"
 unicode-normalization = "0.1"

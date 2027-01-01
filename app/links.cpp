@@ -215,6 +215,7 @@ bool Workspace::openNamed(QString path, bool inNewTab)
         if (z_vault_refresh(vault.get()) == ZError)
             return fail(explain(copyText(z_error())));
         files.load(vault.get());
+        found.refresh();
     }
     if (!pages.open(path, inNewTab))
         return false;
