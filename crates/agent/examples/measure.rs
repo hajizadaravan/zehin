@@ -7,7 +7,7 @@
 //! stdout is a reusable comparison file. No note text is copied into it.
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, env, fs, io};
-use zehin_core::search::Index;
+use zehin_core::search::{Index, ask::Fit};
 use zehin_memory::{Memory, active, state};
 
 #[derive(Deserialize)]
@@ -52,6 +52,7 @@ fn main() -> io::Result<()> {
             };
             let hits = index.ask(args)?;
             let shown = zehin_agent::find::display(&m, &hits)?;
+            let fit = hits.fit;
             let hits = hits.passages;
             let hit = Hit {
                 note: shown
@@ -60,8 +61,7 @@ fn main() -> io::Result<()> {
                     .position(|(p, _)| c.notes.contains(p))
                     .map(|n| n + 1),
                 sentence: c.sentence.iter().any(|s| shown.text.contains(s)),
-                clear: !shown.found.is_empty()
-                    && !shown.text.starts_with(zehin_agent::find::UNCLEAR),
+                clear: !shown.found.is_empty() && fit != Fit::Weak,
             };
             let key = format!("{} {mode}", c.id);
             let missed = if c.notes.is_empty() {

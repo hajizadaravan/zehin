@@ -7,10 +7,14 @@ use std::{
     fs, io,
     path::Path,
 };
-use zehin_core::search::{Index, ask::Answer};
+use zehin_core::search::{
+    Index,
+    ask::{Answer, Fit, Passage},
+};
 use zehin_memory::{Memory, rows, shown};
 
 pub const NOTHING: &str = "Nothing in the notes seems to answer this.";
+pub const PARTLY: &str = "These lines have part of what was asked:";
 pub const UNCLEAR: &str = "Nothing in the notes clearly answers this. The closest lines:";
 
 /// Reading the notes takes the most time and needs no lock.
@@ -37,6 +41,32 @@ fn cut(s: &str, n: usize) -> String {
         .collect::<String>();
     s.push_str(marker);
     s
+}
+/// A long line around the place that was found, from one sentence end to another.
+fn excerpt(p: &Passage, n: usize) -> String {
+    let s = p.sentence.as_str();
+    if s.chars().count() <= n.min(700) {
+        return s.into();
+    }
+    let n = n.min(700);
+    if p.spot.is_empty() {
+        return cut(s, n);
+    }
+    let size = s[p.spot.clone()].chars().count();
+    let room = n.saturating_sub(size + 16) / 2;
+    let back = s[..p.spot.start].char_indices().rev().take(room).last();
+    let mut from = back.map_or(p.spot.start, |(i, _)| i);
+    if from > 0 {
+        let lead = &s[from..p.spot.start];
+        from += lead
+            .find(['.', '!', '?'])
+            .map(|i| i + 1)
+            .or_else(|| lead.find(' '))
+            .unwrap_or(0);
+    }
+    let rest = s[from..].trim_start();
+    let gap = if from > 0 { "… " } else { "" };
+    format!("{gap}{}", cut(rest, n - gap.chars().count()))
 }
 pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
     let mut result = String::new();
@@ -82,11 +112,15 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
             found,
         });
     }
-    if !answer.clear {
-        result = format!("{UNCLEAR}\n");
-        if !answer.absent.is_empty() {
-            let words = answer.absent.join(", ");
-            result += &format!("In no note: {}\n", cut(&words, 200));
+    let (lead, label, words) = match answer.fit {
+        Fit::Clear => ("", "", &answer.missing),
+        Fit::Partly => (PARTLY, "Not in the best one", &answer.missing),
+        Fit::Weak => (UNCLEAR, "In no note", &answer.absent),
+    };
+    if !lead.is_empty() {
+        result = format!("{lead}\n");
+        if !words.is_empty() {
+            result += &format!("{label}: {}\n", cut(&words.join(", "), 200));
         }
         result.push('\n');
     }
@@ -97,19 +131,44 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
         if left < fixed + 40 {
             break;
         }
-        let s = cut(&p.sentence, (left - fixed).min(1100));
+        let s = excerpt(p, left - fixed);
         left -= fixed + s.chars().count();
         budget.push(s);
     }
+    // The answer is often a few lines further on. What is best gets the most
+    // room, and no line is shown twice.
+    let mut taken = (entries.iter().take(budget.len()))
+        .map(|(p, _)| (p.path.as_str(), p.line))
+        .collect::<HashSet<_>>();
     let mut context = vec![(String::new(), String::new()); budget.len()];
     for (i, (p, _)) in entries.iter().take(budget.len()).enumerate() {
-        {
-            let (a, b) = &mut context[i];
-            for (line, dest) in [(&p.before, a), (&p.after, b)] {
-                let n = line.chars().count() + 3;
-                if !line.trim().is_empty() && n <= left && !seen.contains(&(&p.path, line)) {
-                    *dest = format!("  {line}\n");
-                    left -= n;
+        let lines = rows(&authors[&p.path].0).collect::<Vec<_>>();
+        let reach = if i < 3 { 5 } else { 1 };
+        let mut open = [true; 2];
+        for step in 1..=reach {
+            for (side, open) in open.iter_mut().enumerate() {
+                let at = if side == 0 {
+                    p.line.checked_sub(step)
+                } else {
+                    Some(p.line + step)
+                };
+                let line = at
+                    .filter(|&n| n > 0)
+                    .and_then(|n| Some((n, lines.get(n - 1)?)));
+                let Some((n, line)) = line.filter(|_| *open) else {
+                    continue;
+                };
+                let size = line.chars().count() + 3;
+                let part = line.starts_with('#') || *line == "---";
+                if (part && step > 1) || size > left.min(500) || !taken.insert((&p.path, n)) {
+                    *open = false;
+                } else if !line.trim().is_empty() {
+                    left -= size;
+                    if side == 0 {
+                        context[i].0.insert_str(0, &format!("  {line}\n"))
+                    } else {
+                        context[i].1 += &format!("  {line}\n")
+                    }
                 }
             }
         }
