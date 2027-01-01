@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "crash.h"
+#include "memory.h"
 #include "reports.h"
 #include "updates.h"
 #include "workspace.h"
@@ -36,6 +37,7 @@ int main(int argc, char *argv[])
                    asked ? stdout : stderr);
         return asked ? 0 : 2;
     }
+    returnLargeBlocks();
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("zehin"));
     app.setApplicationDisplayName(QStringLiteral("Zehin"));

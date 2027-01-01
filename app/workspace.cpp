@@ -12,6 +12,7 @@
 #include <QLocalSocket>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QtConcurrentRun>
 
 namespace
 {
@@ -47,9 +48,10 @@ Workspace::Workspace(bool watching) : watching(watching)
     // Copies of the notes are kept here, which is nobody else's business.
     QFile::setPermissions(storage, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     history = readObject(storage + "recent.json")["folders"].toVariant().toStringList();
+    saving.setMaxThreadCount(1);
     checkpoint.setSingleShot(true);
     checkpoint.setInterval(350);
-    connect(&checkpoint, &QTimer::timeout, this, &Workspace::saveSession);
+    connect(&checkpoint, &QTimer::timeout, this, [this] { saveSession(); });
     connect(&pages, &Tabs::stateChanged, this, [this] { checkpoint.start(); });
     connect(&files, &TreeModel::rebuilt, this, [this] { checkpoint.start(); });
     connect(&pages, &Tabs::currentChanged, this, [this] { files.reveal(pages.path()); });
@@ -83,7 +85,8 @@ QUrl Workspace::documents() const
     return QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
 }
 
-void Workspace::saveSession()
+// The disk may take its time to confirm, so only the last save is waited for.
+void Workspace::saveSession(bool wait)
 {
     if (!vault)
         return;
@@ -92,8 +95,15 @@ void Workspace::saveSession()
         session["daily"] = daily;
     session["recentNotes"] = QJsonArray::fromStringList(chooser.recent);
     session["folders"] = QJsonArray::fromStringList(files.openFolders());
-    if (!writeObject(sessionFile, session))
-        fail(tr("Could not save the list of open tabs."));
+    auto saved = QtConcurrent::run(&saving, writeObject, sessionFile, session);
+    const auto check = [this](bool ok) {
+        if (!ok)
+            fail(tr("Could not save the list of open tabs."));
+    };
+    if (wait)
+        check(saved.result());
+    else
+        saved.then(this, check);
 }
 
 bool Workspace::finish()
@@ -101,7 +111,7 @@ bool Workspace::finish()
     if (!vault)
         return true;
     const bool ok = pages.flush();
-    saveSession();
+    saveSession(true);
     return ok;
 }
 

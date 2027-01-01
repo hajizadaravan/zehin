@@ -10,6 +10,7 @@
 #include "settings.h"
 #include "treemodel.h"
 #include <QLocalServer>
+#include <QThreadPool>
 #include <QUrl>
 
 class Workspace : public QObject
@@ -169,12 +170,13 @@ class Workspace : public QObject
     QString root, problem, lastTrash, storage, sessionFile;
     QStringList history;
     QTimer checkpoint;
+    QThreadPool saving;
     std::unique_ptr<ZVault, decltype(&z_vault_close)> vault{nullptr, z_vault_close};
     std::unique_ptr<FolderLock> lock;
     std::unique_ptr<QLocalServer> server;
     bool sent = false;
     bool fail(QString reason);
-    void saveSession();
+    void saveSession(bool wait = false);
     bool relocate(QString path, ZText target);
     bool occupied(const QString &path, const QString &dir, const QString &name);
 };

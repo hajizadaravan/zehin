@@ -6,6 +6,7 @@
 // The note is copied first, and settings, tabs and drafts go to a temporary folder.
 
 #include "editor.h"
+#include "memory.h"
 #include "tabs.h"
 #include "workspace.h"
 #include <QElapsedTimer>
@@ -104,6 +105,7 @@ int main(int argc, char *argv[])
         qputenv(name, home.filePath(name).toUtf8());
     QFile::copy(argv[1], notes.filePath("Note.md"));
 
+    returnLargeBlocks();
     QGuiApplication app(argc, argv);
     app.setApplicationName("zehin-bench");
     // The render thread writes here until the window is gone, so these have to outlive it.
