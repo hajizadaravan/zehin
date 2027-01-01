@@ -17,6 +17,7 @@ fn entry(id: &str, line: &str) -> Request {
         cwd: ".".into(),
         text: line.into(),
         replace: vec![],
+        top: false,
     }
 }
 #[test]
@@ -138,12 +139,14 @@ fn a_write_in_the_same_place_after_a_crash_loses_nothing() {
         let p = root.path().join("A.md");
         fs::write(&p, "Bir\n").unwrap();
         let dir = Memory::open(state.path(), root.path()).unwrap().dir;
-        let pending = serde_json::json!({"request":entry("1", "agentdən"),"base":"Bir\n","after":"Bir\nagentdən\n"});
-        fs::write(dir.join("pending.json"), pending.to_string()).unwrap();
+        let pending = serde_json::json!({"request":entry("1", "agentdən"),"time":1,"base":"Bir\n","after":"Bir\nagentdən\n","expected":"Bir\n","staged":"Bir\nagentdən\n"});
+        let file = dir.join("pending").join(key("1"));
+        private(file.parent().unwrap()).unwrap();
+        fs::write(&file, pending.to_string()).unwrap();
         fs::write(&p, now).unwrap();
         let mut m = Memory::open(state.path(), root.path()).unwrap();
         assert_eq!(fs::read_to_string(&p).unwrap(), expected);
-        assert!(!dir.join("pending.json").exists());
+        assert!(!file.exists());
         let at = expected.lines().position(|l| l == "agentdən").unwrap();
         assert_eq!(names(&mut m, "A.md")[at], "codex");
     }
@@ -157,7 +160,14 @@ fn damaged_files_of_our_own_do_not_stop_the_memory() {
     fs::write(&p, "bir\n").unwrap();
     fs::write(root.path().join("B.md"), "iki\n").unwrap();
     let dir = Memory::open(state.path(), root.path()).unwrap().dir;
-    for bad in ["notes.json", "snapshot.json", "pending.json", "stamps.json"] {
+    private(&dir.join("pending")).unwrap();
+    for bad in [
+        "notes.json",
+        "snapshot.json",
+        "pending/a",
+        "stamps.json",
+        "gone.json",
+    ] {
         fs::write(dir.join(bad), "{").unwrap();
         let mut m = Memory::open(state.path(), root.path()).unwrap();
         m.scan(&Observation::outside()).unwrap();
@@ -186,4 +196,128 @@ fn a_busy_memory_is_given_up_after_a_while() {
     assert_eq!(e.kind(), std::io::ErrorKind::WouldBlock);
     drop(held);
     assert!(Memory::open_within(state.path(), root.path(), wait).is_ok());
+}
+
+#[test]
+fn an_entry_that_cannot_be_saved_waits_without_stopping_the_others() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("A.md"), "bir\n").unwrap();
+    let bad = root.path().join("B.md");
+    fs::write(&bad, b"\xff\xfe").unwrap();
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    fs::write(&bad, "iki\n").unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    let pending = m.dir.join("pending");
+    private(&pending).unwrap();
+    let text = serde_json::json!({"request":Request{note:"B.md".into(),..entry("1", "üç")},"time":1,"base":"iki\n","after":"iki\nüç\n","expected":"iki\n","staged":"iki\nüç\n"});
+    fs::write(pending.join(key("1")), text.to_string()).unwrap();
+    fs::write(&bad, b"\xff\xfe").unwrap();
+    drop(m);
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    assert!(m.kept("1"));
+    assert_eq!(m.waiting().unwrap()[0].0, "B.md");
+    m.write(entry("2", "dörd")).unwrap();
+    assert_eq!(names(&mut m, "A.md"), ["old", "codex"]);
+    drop(m);
+    fs::write(&bad, "iki\n").unwrap();
+    let m = Memory::open(state.path(), root.path()).unwrap();
+    assert_eq!(fs::read_to_string(&bad).unwrap(), "iki\nüç\n");
+    assert!(m.waiting().unwrap().is_empty());
+}
+
+#[test]
+fn a_sentence_that_begins_like_an_entry_is_not_the_entry() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let p = root.path().join("A.md");
+    fs::write(&p, "Bir\n").unwrap();
+    let dir = Memory::open(state.path(), root.path()).unwrap().dir;
+    let pending = serde_json::json!({"request":entry("1", "Server OVH"),"time":1,"base":"Bir\n","after":"Bir\nServer OVH\n","expected":"Bir\n","staged":"Bir\nServer OVH\n"});
+    private(&dir.join("pending")).unwrap();
+    fs::write(dir.join("pending").join(key("1")), pending.to_string()).unwrap();
+    fs::write(&p, "Bir\nServer OVH deyil\n").unwrap();
+    Memory::open(state.path(), root.path()).unwrap();
+    let text = fs::read_to_string(&p).unwrap();
+    assert_eq!(text, "Bir\nServer OVH deyil\nServer OVH\n");
+}
+
+#[test]
+fn a_moved_folder_and_a_note_that_was_away_keep_their_authors() {
+    let base = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let (old, new) = (base.path().join("old"), base.path().join("new"));
+    fs::create_dir(&old).unwrap();
+    fs::write(old.join("A.md"), "mənim\n").unwrap();
+    let mut m = Memory::open(state.path(), &old).unwrap();
+    m.write(entry("1", "agentin")).unwrap();
+    drop(m);
+    fs::rename(&old, &new).unwrap();
+    let mut m = Memory::open(state.path(), &new).unwrap();
+    assert_eq!(names(&mut m, "A.md"), ["old", "codex"]);
+    let away = base.path().join("away.md");
+    fs::rename(new.join("A.md"), &away).unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    drop(m);
+    let mut m = Memory::open(state.path(), &new).unwrap();
+    fs::write(new.join("C.md"), "başqa\n").unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    fs::rename(&away, new.join("A.md")).unwrap();
+    m.scan(&Observation::outside()).unwrap();
+    assert_eq!(names(&mut m, "A.md"), ["old", "codex"]);
+    assert_eq!(names(&mut m, "C.md"), ["outside"]);
+}
+
+#[test]
+fn one_unreadable_note_does_not_hide_the_others() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("A.md"), b"\xff").unwrap();
+    fs::write(root.path().join("B.md"), "bir\n").unwrap();
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    fs::write(root.path().join("B.md"), "bir\niki\n").unwrap();
+    assert!(m.scan(&Observation::outside()).unwrap());
+    m.scan(&Observation::outside()).unwrap();
+    assert_eq!(names(&mut m, "B.md"), ["old", "outside"]);
+    let errors = fs::read_to_string(m.dir.join("errors.jsonl")).unwrap();
+    assert!(errors.contains("A.md") && errors.lines().count() == 1);
+}
+
+#[test]
+fn typing_during_an_agents_write_is_signed_later() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let p = root.path().join("A.md");
+    fs::write(&p, "bir\n").unwrap();
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    save(&state.path().join("memory/active.json"), &root.path()).unwrap();
+    let typed = |text: &str| {
+        let old = fs::read(&p).unwrap();
+        let start = std::time::Instant::now();
+        let saved = editor_save(state.path(), &p, Some(&old)).unwrap();
+        fs::write(&p, text).unwrap();
+        saved(text.as_bytes());
+        assert!(start.elapsed().as_secs() < 2);
+    };
+    typed("bir\nmənim\n");
+    m.scan(&Observation::outside()).unwrap();
+    assert_eq!(names(&mut m, "A.md"), ["old", "outside"]);
+    typed("bir\nmənim\nyenə mən\n");
+    drop(m);
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    assert_eq!(names(&mut m, "A.md"), ["old", "you", "you"]);
+}
+
+#[test]
+fn what_a_killed_process_leaves_is_swept_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (old, new) = (dir.path().join(".tmpA"), dir.path().join(".tmpB"));
+    for p in [&old, &new] {
+        fs::write(p, "x").unwrap()
+    }
+    let past = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    let file = fs::File::options().write(true).open(&old).unwrap();
+    file.set_modified(past).unwrap();
+    sweep(dir.path()).unwrap();
+    assert!(!old.exists() && new.exists());
 }

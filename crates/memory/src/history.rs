@@ -57,9 +57,9 @@ impl Author {
 
 #[derive(Serialize, Deserialize)]
 pub struct Hunk {
-    at: usize,
-    before: String,
-    after: String,
+    pub at: usize,
+    pub before: String,
+    pub after: String,
 }
 
 pub struct Change {
@@ -71,6 +71,43 @@ pub fn rows(s: &str) -> impl Iterator<Item = &str> {
     s.strip_prefix('\u{feff}').unwrap_or(s).lines()
 }
 
+// Looking for the longest run again and again takes quadratic time when
+// thousands of lines change here and there. Pair equal lines by their order
+// instead and keep the longest chain of pairs that do not cross.
+fn chain(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
+    let mut places: HashMap<_, VecDeque<_>> = HashMap::new();
+    for (j, t) in b.iter().enumerate() {
+        places.entry(*t).or_default().push_back(j)
+    }
+    let pairs = a
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| Some((i, places.get_mut(t)?.pop_front()?)))
+        .collect::<Vec<_>>();
+    // The smallest end of a chain of each length, and what came before it.
+    let mut ends: Vec<usize> = vec![];
+    let mut before = vec![None; pairs.len()];
+    for (n, &(_, j)) in pairs.iter().enumerate() {
+        let k = ends.partition_point(|&e| pairs[e].1 < j);
+        before[n] = k.checked_sub(1).map(|k| ends[k]);
+        if k == ends.len() {
+            ends.push(n)
+        } else {
+            ends[k] = n
+        }
+    }
+    let mut next = ends.last().copied();
+    let mut result = vec![];
+    while let Some(n) = next {
+        result.push(pairs[n]);
+        next = before[n]
+    }
+    result.reverse();
+    result
+}
+
+const LARGE: usize = 4000;
+
 // Longest matching contiguous run, breaking ties by the earliest old
 // position, then the earliest new one. Subdivide on either side of it.
 fn anchors(a: &[&str], b: &[&str]) -> Vec<(usize, usize, usize)> {
@@ -79,11 +116,31 @@ fn anchors(a: &[&str], b: &[&str]) -> Vec<(usize, usize, usize)> {
         index.entry(*t).or_default().push(j)
     }
     let mut result = Vec::new();
-    let mut todo = vec![(0, a.len(), 0, b.len())];
+    let same = |(x, y): &(&&str, &&str)| x == y;
+    let start = a.iter().zip(b).take_while(same).count();
+    let rest = a.len().min(b.len()) - start;
+    let end = a.iter().rev().zip(b.iter().rev()).take(rest);
+    let end = end.take_while(same).count();
+    result.push((0, 0, start));
+    result.push((a.len() - end, b.len() - end, end));
+    let mut todo = vec![];
+    let (mut x, mut y) = (start, start);
+    let (hi, top) = (a.len() - end, b.len() - end);
+    if hi - x + top - y > LARGE {
+        let (from, to) = (x, y);
+        for (i, j) in chain(&a[from..hi], &b[to..top]) {
+            let (i, j) = (i + from, j + to);
+            todo.push((x, i, y, j));
+            result.push((i, j, 1));
+            (x, y) = (i + 1, j + 1);
+        }
+    }
+    todo.push((x, hi, y, top));
     let mut lengths = vec![(0, 0); b.len() + 1];
     let mut generation = 0;
     while let Some((lo, hi, start, end)) = todo.pop() {
-        if lo == hi || start == end {
+        // What is still large here has next to nothing in common.
+        if lo == hi || start == end || hi - lo + end - start > LARGE * 2 {
             continue;
         }
         generation += 1;
@@ -125,9 +182,35 @@ fn anchors(a: &[&str], b: &[&str]) -> Vec<(usize, usize, usize)> {
             todo.extend([(lo, i, start, j), (i + n, hi, j + n, end)]);
         }
     }
+    result.retain(|r| r.2 > 0);
     result.sort_unstable();
     result.push((a.len(), b.len(), 0));
     result
+}
+
+// The part of a line that is new compared with the line it replaces, in
+// whole words. An editing tool often names only those.
+fn fresh<'a>(old: &str, new: &'a str) -> Option<&'a str> {
+    let common = |a: &mut dyn Iterator<Item = (char, char)>| {
+        a.take_while(|(x, y)| x == y)
+            .map(|(x, _)| x.len_utf8())
+            .sum::<usize>()
+    };
+    let start = common(&mut old.chars().zip(new.chars()));
+    let end = common(&mut old[start..].chars().rev().zip(new[start..].chars().rev()));
+    // Otherwise it is another line and not this one changed.
+    if (start + end) * 2 < old.len() {
+        return None;
+    }
+    let from = new[..start]
+        .rfind(char::is_whitespace)
+        .map_or(0, |i| i + new[i..].chars().next().map_or(1, char::len_utf8));
+    let to = new.len() - end;
+    let to = new[to..]
+        .find(char::is_whitespace)
+        .map_or(new.len(), |i| to + i);
+    let part = new.get(from..to)?.trim();
+    (part.chars().count() >= 3).then_some(part)
 }
 
 pub fn follow(
@@ -143,12 +226,15 @@ pub fn follow(
     let after = new.split_inclusive('\n').collect::<Vec<_>>();
     let mut left: HashMap<_, VecDeque<_>> = HashMap::new();
     let mut result = vec![None; b.len()];
+    // The removed lines each new line stands in place of.
+    let mut instead = vec![0..0; b.len()];
     let mut hunks = vec![];
     let (mut x, mut y) = (0, 0);
     for (i, j, n) in anchors(&a, &b) {
         for k in x..i {
             left.entry(a[k]).or_default().push_back(&authors[k]);
         }
+        instead[y..j].fill(x..i);
         if i > x || j > y {
             hunks.push(Hunk {
                 at: y + 1,
@@ -171,7 +257,8 @@ pub fn follow(
     let authors = b
         .into_iter()
         .zip(result)
-        .map(|(t, known)| {
+        .zip(instead)
+        .map(|((t, known), instead)| {
             if let Some(w) = known {
                 return w;
             }
@@ -180,7 +267,14 @@ pub fn follow(
             {
                 return w.clone();
             }
-            if overlap.is_some_and(|command| !command.contains(t)) {
+            let named = |command: &str| {
+                command.contains(t)
+                    || a[instead.start..instead.end.min(instead.start + 50)]
+                        .iter()
+                        .filter_map(|old| fresh(old, t))
+                        .any(|part| command.contains(part))
+            };
+            if overlap.is_some_and(|command| !named(command)) {
                 Author::named("unknown")
             } else {
                 writer.clone()
@@ -208,5 +302,35 @@ mod tests {
             change.authors,
             [Author::named("unknown"), a.clone(), a.clone(), a, b]
         );
+    }
+
+    #[test]
+    fn a_word_changed_during_an_overlap() {
+        let old = "Görüş bazar ertəsi olacaq\nBaşqa sətir";
+        let new = "Görüş çərşənbə günü olacaq\nBaşqa cümlə yazdım";
+        let (a, b) = (Author::named("old"), Author::named("claude"));
+        let change = follow(
+            old,
+            &[a.clone(), a],
+            new,
+            &b,
+            Some("bazar ertəsi\nçərşənbə günü"),
+        );
+        assert_eq!(change.authors, [b, Author::named("unknown")]);
+    }
+
+    #[test]
+    fn many_scattered_changes_in_a_long_note_are_quick() {
+        let n = 60_000;
+        let line = |i: usize, new: bool| format!("sətir {i}{}\n", if new { " yeni" } else { "" });
+        let old = (0..n).map(|i| line(i, false)).collect::<String>();
+        let new = (0..n).map(|i| line(i, i % 2 == 0)).collect::<String>();
+        let (a, b) = (Author::named("old"), Author::named("codex"));
+        let start = std::time::Instant::now();
+        let change = follow(&old, &vec![a.clone(); n], &new, &b, None);
+        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+        for (i, who) in change.authors.iter().enumerate() {
+            assert_eq!(who, if i % 2 == 0 { &b } else { &a })
+        }
     }
 }

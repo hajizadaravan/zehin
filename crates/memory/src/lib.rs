@@ -13,8 +13,8 @@ use std::{
     env, fs, io,
     path::{Component, Path, PathBuf},
 };
-pub use store::{Memory, Observation};
-pub use write::{Proposal, Request};
+pub use store::{Memory, Observation, alike};
+pub use write::{Proposal, Request, depth, insert, properties};
 use zehin_core::{disk, write_atomic};
 
 pub fn key(s: &str) -> String {
@@ -58,7 +58,9 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path) -> io::Result<T> {
     match optional(fs::read(path))? {
         None => Ok(T::default()),
         Some(bytes) => {
-            serde_json::from_slice(&bytes).map_err(|e| invalid(&format!("{}: {e}", path.display())))
+            // Some editors on Windows put a mark in front of the text.
+            let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+            serde_json::from_slice(bytes).map_err(|e| invalid(&format!("{}: {e}", path.display())))
         }
     }
 }
@@ -75,7 +77,7 @@ pub fn private(dir: &Path) -> io::Result<()> {
     builder.recursive(true).create(dir)
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Roles {
     pub version: u32,
@@ -105,6 +107,44 @@ impl Default for Roles {
             page: 5000,
             first: vec![],
         }
+    }
+}
+
+impl Roles {
+    /// Whether agents may only propose changes to this note.
+    pub fn rule(&self, note: &str) -> bool {
+        self.rules.iter().any(|r| r == note)
+            || self
+                .project_rules
+                .iter()
+                .any(|r| Path::new(note).ends_with(r))
+    }
+}
+
+/// A file somebody was still writing when it was killed.
+pub fn hidden(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n.as_encoded_bytes().starts_with(b"."))
+}
+
+/// Remove what killed processes have left in a folder of our own.
+pub fn sweep(dir: &Path) -> io::Result<()> {
+    for entry in optional(fs::read_dir(dir))?.into_iter().flatten() {
+        let path = entry?.path();
+        let age = || fs::metadata(&path).ok()?.modified().ok()?.elapsed().ok();
+        if hidden(&path) && path.is_file() && age().is_some_and(|a| a.as_secs() > 3600) {
+            optional(fs::remove_file(path))?;
+        }
+    }
+    Ok(())
+}
+
+/// A path as people and shells write it.
+pub fn shown(path: &Path) -> String {
+    let path = path.display().to_string();
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => rest.into(),
+        _ => path,
     }
 }
 
@@ -153,22 +193,34 @@ pub fn resolve(root: &Path, name: &str) -> io::Result<PathBuf> {
         let Component::Normal(p) = part else {
             return Err(invalid("Expected a relative path"));
         };
-        if p.as_encoded_bytes().starts_with(b".") || p.to_string_lossy().contains(':') {
+        if p.as_encoded_bytes().starts_with(b".")
+            || cfg!(windows) && p.to_string_lossy().contains(':')
+        {
             return Err(invalid("Expected a visible path"));
         }
         path.push(p);
         if path.is_symlink() {
-            return Err(invalid("A memory role points to a symbolic link"));
+            return Err(invalid(&format!("{name} is a symbolic link")));
         }
     }
     Ok(path)
 }
 
 pub fn report(dir: &Path, error: &dyn std::fmt::Display) {
+    // The same fault at every step is one line a day, not a full disk.
+    let file = dir.join("errors.jsonl");
+    let error = error.to_string();
+    if troubled(dir)
+        && store::last(&file).is_some_and(|l| {
+            serde_json::from_str::<serde_json::Value>(&l).is_ok_and(|v| v["error"] == error)
+        })
+    {
+        return;
+    }
     let _ = private(dir).and_then(|_| {
         store::append(
-            &dir.join("errors.jsonl"),
-            &serde_json::json!({"time":now(),"error":error.to_string()}),
+            &file,
+            &serde_json::json!({"time":now(),"error":error}),
             false,
         )
     });
@@ -196,29 +248,41 @@ pub fn editor_save(app_state: &Path, path: &Path, current: Option<&[u8]>) -> Opt
         .ok()?
         .to_str()?
         .replace('\\', "/");
-    // Typing must not wait for an agent. A late report only costs the name.
-    let mut m = Memory::open_within(&state, &root, std::time::Duration::from_millis(300))
-        .map_err(|e| report(&directory(&state, &root), &e))
-        .ok()?;
-    let old = std::str::from_utf8(current.unwrap_or_default()).ok()?;
-    let overlap = fs::read_dir(m.dir.join("steps")).ok()?.next().is_some();
-    let mut before = Observation::outside();
-    if overlap {
-        before.author = Author::named("unknown");
-    }
-    m.record(&name, old, &before)
+    let old = std::str::from_utf8(current.unwrap_or_default())
+        .ok()?
+        .to_owned();
+    // Typing must not wait for an agent. What was typed meanwhile is put
+    // aside, and whoever has the lock next signs it.
+    let patience = std::time::Duration::from_millis(300);
+    let mut m = match Memory::open_within(&state, &root, patience) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+            let dir = directory(&state, &root).join("typed");
+            return Some(Box::new(move |bytes| {
+                if let Ok(new) = std::str::from_utf8(bytes) {
+                    let file = dir.join(unique());
+                    let save = private(&dir)
+                        .and_then(|()| Ok(serde_json::to_vec(&(now(), &name, &old, new))?))
+                        .and_then(|bytes| cache(&file, &bytes));
+                    if let Err(e) = save {
+                        report(&dir, &e)
+                    }
+                }
+            }));
+        }
+        Err(e) => {
+            report(&directory(&state, &root), &e);
+            return None;
+        }
+    };
+    m.before_typing(&name, &old)
         .map_err(|e| report(&m.dir, &e))
         .ok()?;
     Some(Box::new(move |bytes| {
         let Ok(text) = std::str::from_utf8(bytes) else {
             return;
         };
-        let by = Observation {
-            author: Author::named("you"),
-            cwd: &root,
-            overlap: None,
-        };
-        if let Err(e) = m.record(&name, text, &by) {
+        if let Err(e) = m.typed(&name, &old, text) {
             report(&m.dir, &e)
         }
     }))

@@ -237,8 +237,40 @@ pub fn replace_checked(
     // Runs when the new text is on disk but not yet in place.
     ready: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<Swap> {
+    replace(path, expected, swap_prefix, write, ready)
+}
+
+/// For a writer that can be killed while the note is open in the app. What
+/// it leaves behind has a name of its own: the app would take it for a newer
+/// edit by another program. Clean up with `settle_entry`.
+pub fn replace_entry(path: &Path, expected: Option<&[u8]>, bytes: &[u8]) -> io::Result<Swap> {
+    let write = |f: &mut File| f.write_all(bytes);
+    replace(path, expected, entry_prefix, write, || Ok(()))
+}
+
+/// Remove what an earlier `replace_entry` left. A file that is not `ours`
+/// holds somebody's edit from the last moment and becomes visible.
+pub fn settle_entry(path: &Path, ours: impl Fn(&[u8]) -> bool) -> io::Result<()> {
     let dest = destination(path)?;
-    let prefix = swap_prefix(&dest);
+    for file in beside(&dest, &entry_prefix(&dest))? {
+        if ours(&fs::read(&file)?) {
+            fs::remove_file(file)?
+        } else {
+            promote(&dest, &file)?;
+        }
+    }
+    Ok(())
+}
+
+fn replace(
+    path: &Path,
+    expected: Option<&[u8]>,
+    prefix: fn(&Path) -> String,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+    ready: impl FnOnce() -> io::Result<()>,
+) -> io::Result<Swap> {
+    let dest = destination(path)?;
+    let prefix = prefix(&dest);
     let tmp = stage(&dest, &prefix, write);
     ready()?;
     let tmp = tmp?;
@@ -335,6 +367,10 @@ fn swap_prefix(dest: &Path) -> String {
     )
 }
 
+fn entry_prefix(dest: &Path) -> String {
+    swap_prefix(dest).replace("-swap-", "-entry-")
+}
+
 // Keep the inode itself, not a snapshot of a writer's first chunk.
 pub(crate) fn promote(path: &Path, old: &Path) -> io::Result<PathBuf> {
     let target = outside_path(path, |dest| rename_new(old, dest))?;
@@ -344,9 +380,12 @@ pub(crate) fn promote(path: &Path, old: &Path) -> io::Result<PathBuf> {
 
 pub(crate) fn displaced(path: &Path) -> io::Result<Vec<PathBuf>> {
     let dest = destination(path)?;
-    let prefix = swap_prefix(&dest);
+    beside(&dest, &swap_prefix(&dest))
+}
+
+fn beside(dest: &Path, prefix: &str) -> io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
-    for e in fs::read_dir(parent(&dest))? {
+    for e in fs::read_dir(parent(dest))? {
         let e = e?;
         if e.file_name()
             .as_encoded_bytes()
