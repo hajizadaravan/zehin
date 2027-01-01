@@ -21,8 +21,9 @@ import sys
 image = pefile.PE(sys.argv[1])
 versions = [table.entries for block in image.FileInfo for item in block
             if item.Key == b"StringFileInfo" for table in item.StringTable]
-if not versions or any(v.get(b"ProductVersion") != sys.argv[2].encode()
-                       or v.get(b"ProductName") != b"Zehin" for v in versions):
+# Inno Setup pads these values with spaces.
+if not versions or any(v.get(b"ProductVersion", b"").strip() != sys.argv[2].encode()
+                       or v.get(b"ProductName", b"").strip() != b"Zehin" for v in versions):
     sys.exit("The Windows installer does not match the requested Zehin version")
 PYTHON
         ;;
