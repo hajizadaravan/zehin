@@ -75,11 +75,14 @@ if ($env:GITHUB_ACTIONS -ne 'true') { return }
 
 # Exercise the installed copy without Qt or OpenSSL developer tools on PATH.
 $env:Path = "$env:SystemRoot\system32;$env:SystemRoot"
-$setup = Start-Process build\zehin-windows-x86_64.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
+function Install([string[]]$more = @()) {
+    $setup = Start-Process build\zehin-windows-x86_64.exe -ArgumentList (@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') + $more) -Wait -PassThru
+    if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
+}
+Install
 $app = Get-ItemPropertyValue 'HKCU:\Software\Zehin\Installer' Executable
 if ((Read-ZehinVersion $app) -ne $version) { throw 'Installed version mismatch' }
-$notes = (New-Item -ItemType Directory "$env:RUNNER_TEMP\notes").FullName
+$notes = (New-Item -ItemType Directory "$env:RUNNER_TEMP\Qeydlər və şəkillər").FullName
 $window = Start-Process $app -ArgumentList "`"$notes`"" -PassThru -RedirectStandardError build\launch.log
 try {
     for ($i = 0; $i -lt 30 -and !$window.HasExited; $i++) {
@@ -116,17 +119,30 @@ try {
     Set-Content "$root\0.1.2701.3-alpha\My notes\Mine.md" 'Mine'
     $window = Start-Process "$root\0.1.2701.2-alpha\zehin.exe" -ArgumentList "`"$notes`"" -PassThru
     Start-Sleep 4
-    function Install([string[]]$more = @()) {
-        $setup = Start-Process build\zehin-windows-x86_64.exe -ArgumentList (@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') + $more) -Wait -PassThru
-        if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
+    $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+    $icon = "$desktop\Zehin.lnk"
+    $menu = 'HKCU:\Software\Classes\Directory\shell\Zehin'
+    function Check-Options([bool]$selected) {
+        if ((Test-Path $icon) -ne $selected) { throw 'Unexpected desktop icon state' }
+        if ((Test-Path $menu) -ne $selected) { throw 'Unexpected folder menu state' }
+        if (!$selected) { return }
+        if ($shell.CreateShortcut($icon).TargetPath -ne $launcher) { throw 'Wrong desktop shortcut target' }
+        if ((Get-Item "$menu\command").GetValue('') -ne "`"$launcher`" `"%1`"") { throw 'Wrong folder command' }
+        if ((Get-Item $menu).GetValue('Icon') -ne "`"$launcher`"") { throw 'Wrong folder icon' }
     }
     # A shortcut that someone made from an older version.
     $shell = New-Object -ComObject WScript.Shell
-    $shortcut = $shell.CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\My Zehin.lnk")
+    $shortcut = $shell.CreateShortcut("$desktop\My Zehin.lnk")
     $shortcut.TargetPath = "$root\0.1.2701.1-alpha\zehin.exe"
     $shortcut.Save()
+    # Before the two options existed the installer recorded no tasks.
+    Check-Options $false
+    $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zehin_is1'
+    Remove-ItemProperty $uninstall -Name 'Inno Setup: Selected Tasks','Inno Setup: Deselected Tasks' -ErrorAction Ignore
+    Set-ItemProperty 'HKCU:\Software\Zehin\Installer' Executable "$root\0.1.2701.2-alpha\zehin.exe"
     # An update from inside Zehin keeps the open window and its files.
     Install '/NOCLOSEAPPLICATIONS'
+    Check-Options $false
     $window.Refresh()
     if ($window.HasExited -or !$window.Responding) { throw 'The update closed an open window' }
     if (Test-Path "$root\0.1.2701.1-alpha") { throw 'An unused version was left behind' }
@@ -142,6 +158,10 @@ try {
     if (!(Select-String -Path "$notes\Before setup.md" -Pattern 'Kept by Setup' -Quiet)) { throw 'Setup lost writing' }
     if (Test-Path "$root\0.1.2701.2-alpha") { throw 'The closed version was left behind' }
     if (!(Test-Path "$root\0.1.2701.3-alpha\My notes\Mine.md")) { throw 'Setup removed notes' }
+    Install '/TASKS=desktopicon,foldermenu'
+    Check-Options $true
+    Install '/NOCLOSEAPPLICATIONS'
+    Check-Options $true
     Start-Process $launcher -ArgumentList "`"$notes`""
     Start-Sleep 4
     $open = @(Get-Process zehin)
@@ -149,6 +169,19 @@ try {
     $window = $open[0]
     if (!$window.CloseMainWindow() -or !$window.WaitForExit(10000)) { throw 'Zehin did not close' }
     Write-Host 'Setup replaced an open version.'
+
+    Remove-Item $icon
+    Install '/NOCLOSEAPPLICATIONS'
+    if ((Test-Path $icon) -or !(Test-Path $menu)) { throw 'Setup changed the desktop or folder menu' }
+    Install '/TASKS=desktopicon,foldermenu'
+    Check-Options $true
+    Install '/MERGETASKS=!desktopicon,!foldermenu'
+    Check-Options $false
+    Install '/TASKS=desktopicon,foldermenu'
+    Check-Options $true
+    $removed = Start-Process "$root\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+    if ($removed.ExitCode -ne 0) { throw "Uninstall failed with exit code $($removed.ExitCode)" }
+    Check-Options $false
 } finally {
     if (!$window.HasExited) { $window.Kill() }
 }

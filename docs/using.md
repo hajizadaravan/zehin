@@ -71,7 +71,7 @@ Open **Settings → About** to see the version and check GitHub for a newer one.
 
 **Automatic updates** is off until you turn it on. With it on, the first check runs after Zehin has been open for half a minute. The next check runs at most once a day. Alpha versions can receive alpha, beta and stable releases. Beta versions skip alphas. Stable versions only receive stable releases.
 
-- On Windows, you can also run a newer Setup yourself. It finds the installed version, saves and closes open Zehin windows, and replaces it.
+- On Windows, you can also run a newer Setup yourself. It finds the installed version, saves and closes open Zehin windows, and replaces it. Setup can also put an icon on the desktop and **Open in Zehin** in the right-click menu of folders; run it again to change either choice.
 - On Linux x86-64, Zehin can update its own executable at `~/.local/bin/zehin`. It checks that the new program can run and saves the previous executable in `~/.local/state/zehin/updates/previous/` or the equivalent folder under `$XDG_STATE_HOME`.
 - A Flatpak does not update itself. Zehin tells you about a new version, and you install the newer file with `flatpak install --user`.
 - If you installed Zehin elsewhere or have a package manager maintaining it, update it the way you installed it.

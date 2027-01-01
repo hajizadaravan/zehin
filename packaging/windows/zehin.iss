@@ -1,4 +1,4 @@
-; This Source Code Form is subject to the terms of the Mozilla Public
+﻿; This Source Code Form is subject to the terms of the Mozilla Public
 ; License, v. 2.0. If a copy of the MPL was not distributed with this
 ; file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
@@ -20,6 +20,11 @@ DisableProgramGroupPage=yes
 DisableWelcomePage=no
 DisableDirPage=yes
 UsePreviousAppDir=yes
+UsePreviousTasks=no
+ShowLanguageDialog=no
+UsePreviousLanguage=no
+LanguageDetectionMethod=uilanguage
+ChangesAssociations=yes
 CloseApplications=no
 RestartApplications=no
 OutputDir=..\..\build
@@ -32,11 +37,62 @@ WizardImageFile=artwork\wizard.bmp
 WizardSmallImageFile=artwork\small.bmp
 UninstallDisplayIcon={app}\zehin.exe
 
-#if Pos("-alpha", AppVersion) > 0
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "az"; MessagesFile: "Azerbaijani.isl"
+
 [Messages]
-WelcomeLabel1=Welcome to Zehin Alpha
-WelcomeLabel2=This is a test version of Zehin. Keep a backup of your notes while you try it.%n%nSetup will install Zehin {#AppVersion} for your Windows account.
+en.SelectTasksLabel2=Choose how you want to open Zehin.
+az.SelectTasksLabel2=Zehin-i necə açmaq istədiyinizi seçin.
+#if Pos("-alpha", AppVersion) > 0
+en.WelcomeLabel1=Welcome to Zehin Alpha
+az.WelcomeLabel1=Zehin Alpha-ya xoş gəlmisiniz
+en.WelcomeLabel2=This is a test version of Zehin. Keep a backup of your notes while you try it.%n%nSetup will install Zehin {#AppVersion} for your Windows account.
+az.WelcomeLabel2=Bu, Zehin-in sınaq versiyasıdır. Sınaq müddətində qeydlərinizin ehtiyat nüsxəsini saxlayın.%n%nZehin {#AppVersion} yalnız sizin Windows hesabınız üçün quraşdırılacaq.
 #endif
+
+[CustomMessages]
+en.DesktopIcon=Create a Zehin icon on the desktop
+az.DesktopIcon=İş masasına Zehin nişanı əlavə et
+en.FolderMenu=Add “Open in Zehin” to the right-click menu for folders
+az.FolderMenu=Qovluqların sağ klik menyusuna “Zehin-də aç” əlavə et
+en.OpenFolder=Open in Zehin
+az.OpenFolder=Zehin-də aç
+en.OpenZehin=Open Zehin
+az.OpenZehin=Zehin-i aç
+en.RepairTitle=Repair Zehin
+az.RepairTitle=Zehin-i bərpa et
+en.RepairText=Zehin {#AppVersion} is already installed. Setup will install it again.
+az.RepairText=Zehin {#AppVersion} artıq quraşdırılıb. Bu versiya yenidən quraşdırılacaq.
+en.RepairButton=Repair
+az.RepairButton=Bərpa et
+en.UpdateTitle=Update Zehin
+az.UpdateTitle=Zehin-i yenilə
+en.UpdateText=Setup will replace Zehin %1 with {#AppVersion}.
+az.UpdateText=Zehin %1 əvəzinə {#AppVersion} quraşdırılacaq.
+en.UpdateButton=Update
+az.UpdateButton=Yenilə
+en.KeepNotes=Your notes and settings stay as they are. If Zehin is open, Setup saves your writing and closes it.
+az.KeepNotes=Qeydləriniz və ayarlarınız olduğu kimi qalacaq. Zehin açıqdırsa, yazdıqlarınız saxlanacaq və proqram bağlanacaq.
+#define HasNews (AppVersion == "0.1.2701.75-alpha")
+#if HasNews
+en.WhatsNew=What’s new%n• Add a Zehin icon to your desktop.%n• Right-click a folder to open it in Zehin.%n• Install and uninstall Zehin in Azerbaijani.
+az.WhatsNew=Yeniliklər%n• İş masasına Zehin nişanı əlavə edə bilərsiniz.%n• Qovluğu sağ kliklə Zehin-də aça bilərsiniz.%n• Zehin-i Azərbaycan dilində quraşdıra və silə bilərsiniz.
+#endif
+en.UpToDate=Zehin is up to date
+az.UpToDate=Zehin-in son versiyası quraşdırılıb
+en.Installed=Zehin {#AppVersion} is installed.
+az.Installed=Zehin {#AppVersion} quraşdırıldı.
+en.CloseForSetup=Zehin is still open and may need an answer from you. Close its window, then try again.
+az.CloseForSetup=Zehin hələ açıqdır və cavabınızı gözləyə bilər. Pəncərəni bağlayıb yenidən cəhd edin.
+en.CloseForUninstall=Zehin is still open. Close its window, then try again.
+az.CloseForUninstall=Zehin hələ açıqdır. Pəncərəni bağlayıb yenidən cəhd edin.
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Check: SelectDesktopIcon
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Check: not SelectDesktopIcon; Flags: unchecked
+Name: "foldermenu"; Description: "{cm:FolderMenu}"; Check: HasFolderMenu
+Name: "foldermenu"; Description: "{cm:FolderMenu}"; Check: not HasFolderMenu; Flags: unchecked
 
 [Files]
 Source: "..\..\build\package\*"; DestDir: "{app}\{#AppVersion}"; Flags: ignoreversion recursesubdirs
@@ -44,12 +100,21 @@ Source: "..\..\build\zehin-launcher.exe"; DestDir: "{app}"; DestName: "zehin.exe
 
 [Icons]
 Name: "{userprograms}\Zehin"; Filename: "{app}\zehin.exe"; AppUserModelID: "Hajizada.Zehin"
+Name: "{userdesktop}\Zehin"; Filename: "{app}\zehin.exe"; AppUserModelID: "Hajizada.Zehin"; Tasks: desktopicon
 
+[InstallDelete]
+Type: files; Name: "{userdesktop}\Zehin.lnk"; Tasks: not desktopicon; Check: HasDesktopIcon
+
+#define FolderKey "Software\Classes\Directory\shell\Zehin"
 [Registry]
+Root: HKCU; Subkey: "{#FolderKey}"; ValueType: string; ValueData: "{cm:OpenFolder}"; Tasks: foldermenu; Flags: uninsdeletekey
+Root: HKCU; Subkey: "{#FolderKey}"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\zehin.exe"""; Tasks: foldermenu
+Root: HKCU; Subkey: "{#FolderKey}\command"; ValueType: string; ValueData: """{app}\zehin.exe"" ""%1"""; Tasks: foldermenu
+Root: HKCU; Subkey: "{#FolderKey}"; Tasks: not foldermenu; Flags: deletekey dontcreatekey
 Root: HKCU; Subkey: "Software\Zehin\Installer"; ValueType: string; ValueName: "Executable"; ValueData: "{app}\{#AppVersion}\zehin.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Run]
-Filename: "{app}\zehin.exe"; Description: "Open Zehin"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\zehin.exe"; Description: "{cm:OpenZehin}"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 Type: dirifempty; Name: "{app}"
@@ -67,22 +132,61 @@ begin
   Result := True;
 end;
 
+// Read the actual choices so a deleted shortcut stays gone on the next update.
+function HasDesktopIcon: Boolean;
+var
+  Shell, Link: Variant;
+  Path, Target: String;
+begin
+  Result := False;
+  Path := ExpandConstant('{userdesktop}\Zehin.lnk');
+  if not FileExists(Path) then
+    Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(Path);
+    Target := Link.TargetPath;
+    Result := CompareText(Target, ExpandConstant('{app}\zehin.exe')) = 0;
+  except
+    Log('Cannot read the desktop shortcut: ' + GetExceptionMessage);
+  end;
+end;
+
+function SelectDesktopIcon: Boolean;
+begin
+  if FileExists(ExpandConstant('{userdesktop}\Zehin.lnk')) then
+    Result := HasDesktopIcon
+  else
+    Result := (Before = '') and not WizardSilent;
+end;
+
+function HasFolderMenu: Boolean;
+begin
+  Result := RegKeyExists(HKCU, '{#FolderKey}\command');
+end;
+
 procedure InitializeWizard;
 begin
   if Before = '' then
     Exit;
   if Before = '{#AppVersion}' then
   begin
-    WizardForm.WelcomeLabel1.Caption := 'Repair Zehin';
-    WizardForm.WelcomeLabel2.Caption := 'Zehin {#AppVersion} is already installed. Setup will install it again.';
+    WizardForm.WelcomeLabel1.Caption := CustomMessage('RepairTitle');
+    WizardForm.WelcomeLabel2.Caption := CustomMessage('RepairText');
   end
   else
   begin
-    WizardForm.WelcomeLabel1.Caption := 'Update Zehin';
-    WizardForm.WelcomeLabel2.Caption := 'Setup will replace Zehin ' + Before + ' with {#AppVersion}.';
+    WizardForm.WelcomeLabel1.Caption := CustomMessage('UpdateTitle');
+    WizardForm.WelcomeLabel2.Caption := FmtMessage(CustomMessage('UpdateText'), [Before]);
+#if HasNews
+    WizardForm.WelcomeLabel2.Caption := WizardForm.WelcomeLabel2.Caption + #13#10#13#10 + CustomMessage('WhatsNew');
+#endif
   end;
   WizardForm.WelcomeLabel2.Caption := WizardForm.WelcomeLabel2.Caption + #13#10#13#10 +
-    'Your notes and settings stay as they are. If Zehin is open, Setup saves your writing and closes it.';
+    CustomMessage('KeepNotes');
+  WizardForm.AdjustLabelHeight(WizardForm.WelcomeLabel1);
+  WizardForm.WelcomeLabel2.Top := WizardForm.WelcomeLabel1.Top + WizardForm.WelcomeLabel1.Height + ScaleY(8);
+  WizardForm.AdjustLabelHeight(WizardForm.WelcomeLabel2);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -94,17 +198,21 @@ procedure CurPageChanged(PageID: Integer);
 begin
   if Before = '' then
     Exit;
-  if PageID = wpWelcome then
+  if PageID = wpSelectTasks then
   begin
     if Before = '{#AppVersion}' then
-      WizardForm.NextButton.Caption := 'Repair'
+      WizardForm.NextButton.Caption := CustomMessage('RepairButton')
     else
-      WizardForm.NextButton.Caption := 'Update';
+      WizardForm.NextButton.Caption := CustomMessage('UpdateButton');
   end;
   if PageID = wpFinished then
   begin
-    WizardForm.FinishedHeadingLabel.Caption := 'Zehin is up to date';
-    WizardForm.FinishedLabel.Caption := 'Zehin {#AppVersion} is installed.';
+    WizardForm.FinishedHeadingLabel.Caption := CustomMessage('UpToDate');
+    WizardForm.FinishedLabel.Caption := CustomMessage('Installed');
+    WizardForm.AdjustLabelHeight(WizardForm.FinishedHeadingLabel);
+    WizardForm.FinishedLabel.Top := WizardForm.FinishedHeadingLabel.Top + WizardForm.FinishedHeadingLabel.Height + ScaleY(8);
+    WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);
+    WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(12);
   end;
 end;
 
@@ -146,7 +254,7 @@ begin
   // Nested, because every part of a condition is carried out here.
   if not KeepsWindows then
     if not CloseZehin then
-      Result := 'Zehin is still open and may need an answer from you. Close its window, then try again.';
+      Result := CustomMessage('CloseForSetup');
 end;
 
 // Someone may have put notes next to the program. Only a folder that holds
@@ -241,5 +349,5 @@ function InitializeUninstall: Boolean;
 begin
   Result := CloseZehin;
   if not Result then
-    SuppressibleMsgBox('Zehin is still open. Close its window, then try again.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(CustomMessage('CloseForUninstall'), mbError, MB_OK, IDOK);
 end;
