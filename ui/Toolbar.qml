@@ -15,6 +15,8 @@ Rectangle {
     property Item held
     signal fileActions(Item place)
     signal toggleReading()
+    signal toggleLinks()
+    property bool linksShown
     // The left edge of the page while the sidebar slides.
     property real lag
     color: lag > 0 ? Style.clear : Style.page
@@ -118,6 +120,33 @@ Rectangle {
             onClicked: { bar.editor.redo(); bar.editor.forceActiveFocus() }
         }
         Item { Layout.fillWidth: true }
+        Pressable {
+            id: incoming
+            objectName: "linksButton"
+            leftPadding: 5
+            rightPadding: count.visible ? 7 : 5
+            text: bar.linksShown ? qsTr("Hide links to this note") : qsTr("Links to this note")
+            foreground: hovered || bar.linksShown ? Style.ink : Style.ink2
+            fill: down ? Style.page3 : hovered || bar.linksShown ? Style.page2 : Style.clear
+            onClicked: bar.toggleLinks()
+            contentItem: Row {
+                spacing: 5
+                Icon { anchors.verticalCenter: parent.verticalCenter; name: "into"; color: incoming.foreground }
+                Label {
+                    id: count
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: Workspace.links.count > 0
+                    text: String(Workspace.links.notes)
+                    color: incoming.foreground
+                    font: Style.smallFont
+                }
+            }
+            Pressable.Hint {
+                text: incoming.text
+                shortcutText: Settings.shortcuts.links
+                wanted: incoming.hovered && !incoming.down
+            }
+        }
         IconButton {
             objectName: "readingButton"
             name: "eye"

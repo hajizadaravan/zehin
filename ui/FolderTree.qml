@@ -167,7 +167,7 @@ ListView {
         y: 10
         width: parent.width - 16
         color: Style.ink3
-        text: Workspace.tree.filter ? qsTr("No matching notes") : qsTr("No notes yet")
+        text: qsTr("No notes yet")
     }
     delegate: Pressable {
         id: row

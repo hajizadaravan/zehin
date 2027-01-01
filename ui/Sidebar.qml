@@ -24,7 +24,9 @@ Item {
 
     function rowOf(path: string): Item { return tree.rowOf(path) }
     function holds(row: Item): bool { return row.parent === tree.contentItem }
-    function focusFilter() { filter.forceActiveFocus(); filter.selectAll() }
+    readonly property SearchModel search: Workspace.search
+    readonly property bool searching: search.query.trim() !== ""
+    function focusSearch() { field.forceActiveFocus(); field.selectAll() }
     function addFolder() {
         const path = Workspace.newFolder("")
         if (path) side.rename(path)
@@ -76,19 +78,45 @@ Item {
         anchors.rightMargin: 10
         spacing: 4
         TextInputLine {
-            id: filter
-            objectName: "filter"
+            id: field
+            objectName: "search"
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             iconName: "search"
-            placeholderText: qsTr("Filter notes")
+            placeholderText: qsTr("Search notes")
             Accessible.name: placeholderText
             onGround: true
-            text: Workspace.tree.filter
-            onTextEdited: Workspace.tree.filter = text
-            Keys.onEscapePressed: Workspace.tree.filter = ""
-            Keys.onDownPressed: tree.forceActiveFocus(Qt.TabFocusReason)
-            onAccepted: tree.openFirst()
+            rightPadding: length ? clear.width + 2 : edge
+            text: side.search.query
+            onTextEdited: side.search.query = text
+            Keys.onEscapePressed: event => {
+                event.accepted = length > 0
+                side.search.query = ""
+            }
+            Keys.onDownPressed: if (side.searching) hits.begin(); else tree.forceActiveFocus(Qt.TabFocusReason)
+            onAccepted: if (side.searching) hits.activate(0); else tree.openFirst()
+            IconButton {
+                id: clear
+                objectName: "clearSearch"
+                anchors.right: parent.right
+                height: parent.height
+                implicitWidth: 26
+                visible: field.length > 0
+                focusPolicy: Qt.NoFocus
+                name: "x"
+                size: Style.chevron
+                text: qsTr("Clear")
+                onClicked: { side.search.query = ""; field.forceActiveFocus() }
+            }
+        }
+        IconButton {
+            objectName: "dailyNote"
+            name: "day"
+            text: qsTr("Today's note")
+            shortcutText: Settings.shortcuts.daily
+            implicitWidth: Style.field
+            implicitHeight: Style.field
+            onClicked: if (Workspace.openDaily()) side.selected()
         }
         IconButton {
             objectName: "newNote"
@@ -110,16 +138,60 @@ Item {
         anchors.right: parent.right
         anchors.leftMargin: 16
         anchors.rightMargin: 8
-        Label { text: qsTr("Folders"); font: Style.buttonFont; Layout.fillWidth: true }
+        Label {
+            objectName: "searchSummary"
+            Layout.fillWidth: true
+            Layout.minimumHeight: Style.control
+            text: !side.searching ? qsTr("Folders")
+                : side.search.notes === 0 ? (side.search.busy || side.search.reading ? qsTr("Searching…") : qsTr("Nothing found"))
+                : side.search.notes === 1 ? qsTr("In 1 note") : qsTr("In %1 notes").arg(side.search.notes)
+            font: Style.buttonFont
+        }
         IconButton {
+            visible: !side.searching
             name: "folder"
             size: Style.smallIcon
             text: qsTr("New folder")
             onClicked: side.addFolder()
         }
     }
+    Hits {
+        id: hits
+        objectName: "searchHits"
+        visible: side.searching
+        anchors.top: tools.bottom
+        anchors.topMargin: 4
+        anchors.left: parent.left
+        anchors.leftMargin: 8
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.bottom: sideFooter.top
+        model: side.search
+        Accessible.name: qsTr("Search results")
+        onOpened: side.selected()
+        onAbove: side.focusSearch()
+        onExpand: path => side.search.expand(path)
+        Keys.onEscapePressed: { side.search.query = ""; field.forceActiveFocus() }
+        // Another search begins at its best result.
+        Connections {
+            target: side.search
+            function onQueryChanged() { hits.currentIndex = -1; hits.positionViewAtBeginning() }
+        }
+    }
+    Label {
+        visible: side.searching && side.search.reading
+        anchors.left: parent.left
+        anchors.leftMargin: 16
+        anchors.right: parent.right
+        anchors.bottom: sideFooter.top
+        height: Style.row
+        text: qsTr("Some notes are still being read.")
+        font: Style.smallFont
+        color: Style.ink3
+    }
     FolderTree {
         id: tree
+        visible: !side.searching
         anchors.top: tools.bottom
         anchors.topMargin: 4
         anchors.left: parent.left

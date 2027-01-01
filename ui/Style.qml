@@ -90,6 +90,7 @@ QtObject {
 
     property int sidebar: 236
     property int row: 30
+    readonly property int linksPanel: 292
     readonly property int top: 44
     readonly property int bar: 40
     readonly property int foot: 36

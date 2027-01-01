@@ -30,6 +30,8 @@ WindowFrame {
     // A note is written, read, or shown as the Markdown it is.
     property bool source: false
     property bool reading: false
+    // The links to the note stand beside it.
+    property bool linked: false
     onSourceChanged: if (source) reading = false
     onReadingChanged: if (reading) source = false
     readonly property bool hasFolder: Workspace.folder !== ""
@@ -383,7 +385,28 @@ WindowFrame {
         transform: Translate { y: fall.y }
         onFileActions: place => window.filesMenu(Workspace.tabs.path,place,-1)
         onToggleReading: window.reading = !window.reading
+        anchors.rightMargin: links.visible && !links.alone ? links.width : 0
+        linksShown: links.visible
+        onToggleLinks: window.linked = !window.linked
     }
+    LinksPanel {
+        id: links
+        objectName: "linksPanel"
+        parent: window.pageItem
+        // In a narrow window there is room for one of them.
+        readonly property bool alone: parent.width < 2 * width
+        anchors.right: parent.right
+        y: view.y
+        width: Style.linksPanel
+        height: view.height
+        visible: window.linked && view.visible
+        onOpened: {
+            if (alone) window.linked = false
+            window.showNotes()
+        }
+        onClosed: { window.linked = false; view.editor.forceActiveFocus() }
+    }
+    GoTo { id: goTo; objectName: "goTo"; onChosen: window.showNotes() }
     Column {
         parent: window.pageItem
         anchors.centerIn: parent
@@ -508,6 +531,9 @@ WindowFrame {
     Command { keys: Settings.shortcuts.filter; enabled: window.hasFolder; onActivated: {
         window.showNotes()
         window.side = true
-        sidebar.focusFilter()
+        sidebar.focusSearch()
     } }
+    Command { keys: Settings.shortcuts.quickOpen; enabled: window.hasFolder; onActivated: goTo.opened ? goTo.close() : goTo.open() }
+    Command { keys: Settings.shortcuts.daily; enabled: window.hasFolder; onActivated: if (Workspace.openDaily()) window.showNotes() }
+    Command { keys: Settings.shortcuts.links; enabled: window.writing; onActivated: window.linked = !window.linked }
 }

@@ -18,6 +18,9 @@ qt_add_qml_module(zehin_ui
         DraftsView.qml
         Sidebar.qml
         FolderTree.qml
+        Hits.qml
+        LinksPanel.qml
+        GoTo.qml
         TabStrip.qml
         Toolbar.qml
         NoteView.qml
@@ -36,6 +39,7 @@ qt_add_qml_module(zehin_ui
         settings/KeyboardPicture.qml
         settings/Swatches.qml
         controls/Label.qml
+        controls/Marked.qml
         controls/Logo.qml
         controls/Fold.qml
         controls/Glide.qml

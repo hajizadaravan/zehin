@@ -24,8 +24,9 @@ T.TextField {
     selectionColor: Style.selection
     selectedTextColor: Style.ink
     placeholderTextColor: Style.ink3
-    rightPadding: onGround ? Style.inset : Style.segmentPadding
-    leftPadding: rightPadding + (iconName ? Style.smallIcon + Style.inset : 0)
+    readonly property int edge: onGround ? Style.inset : Style.segmentPadding
+    rightPadding: edge
+    leftPadding: edge + (iconName ? Style.smallIcon + Style.inset : 0)
 
     background: Rectangle {
         radius: Style.radius
@@ -33,7 +34,7 @@ T.TextField {
                               : field.onHighlight ? Style.page : Style.page2
         Icon {
             anchors.verticalCenter: parent.verticalCenter
-            x: field.rightPadding
+            x: field.edge
             name: field.iconName
             size: Style.smallIcon
             color: field.color

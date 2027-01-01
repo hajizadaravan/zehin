@@ -550,10 +550,6 @@
         <translation>Qeydlər və qovluqlar</translation>
     </message>
     <message>
-        <source>No matching notes</source>
-        <translation>Uyğun qeyd tapılmadı</translation>
-    </message>
-    <message>
         <source>No notes yet</source>
         <translation>Hələ qeyd yoxdur</translation>
     </message>
@@ -623,6 +619,67 @@
     <message>
         <source>Restore the original settings and shortcuts. Your notes stay as they are.</source>
         <translation>Ayarlar və qısayollar ilkin vəziyyətinə qayıdacaq. Qeydləriniz dəyişməyəcək.</translation>
+    </message>
+</context>
+<context>
+    <name>GoTo</name>
+    <message>
+        <source>Go to a note…</source>
+        <translation>Qeydin adını yaz…</translation>
+    </message>
+    <message>
+        <source>Go to a note</source>
+        <translation>Qeydə keç</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Qeydlər</translation>
+    </message>
+    <message>
+        <source>Create “%1”</source>
+        <translation>“%1” yarat</translation>
+    </message>
+    <message>
+        <source>No matching notes</source>
+        <translation>Uyğun qeyd yoxdur</translation>
+    </message>
+    <message>
+        <source>The notes you open will be listed here.</source>
+        <translation>Açdığın qeydlər burada görünəcək.</translation>
+    </message>
+</context>
+<context>
+    <name>Hits</name>
+    <message>
+        <source>1 more line</source>
+        <translation>Daha 1 sətir</translation>
+    </message>
+    <message>
+        <source>%1 more lines</source>
+        <translation>Daha %1 sətir</translation>
+    </message>
+</context>
+<context>
+    <name>LinksPanel</name>
+    <message>
+        <source>Linked from</source>
+        <translation>Buraya keçid verənlər</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Bağla</translation>
+    </message>
+    <message>
+        <source>Reading the notes…</source>
+        <translation>Qeydlər oxunur…</translation>
+    </message>
+    <message>
+        <source>No other note links here yet.</source>
+        <translation>Hələ heç bir qeyd buraya keçid vermir.</translation>
+    </message>
+    <message>
+        <source>Write [[%1]] in another note, and its line appears here.</source>
+        <translation>Başqa qeyddə [[%1]] yaz, həmin sətir burada görünəcək.</translation>
     </message>
 </context>
 <context>
@@ -1269,8 +1326,16 @@
         <translation>Yan paneli gizlət</translation>
     </message>
     <message>
-        <source>Filter notes</source>
-        <translation>Ada görə axtar</translation>
+        <source>Search notes</source>
+        <translation>Qeydlərdə axtar</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Təmizlə</translation>
+    </message>
+    <message>
+        <source>Today&apos;s note</source>
+        <translation>Bugünkü qeyd</translation>
     </message>
     <message>
         <source>New note</source>
@@ -1281,8 +1346,32 @@
         <translation>Qovluqlar</translation>
     </message>
     <message>
+        <source>Searching…</source>
+        <translation>Axtarılır…</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Heç nə tapılmadı</translation>
+    </message>
+    <message>
+        <source>In 1 note</source>
+        <translation>1 qeyddə</translation>
+    </message>
+    <message>
+        <source>In %1 notes</source>
+        <translation>%1 qeyddə</translation>
+    </message>
+    <message>
         <source>New folder</source>
         <translation>Yeni qovluq</translation>
+    </message>
+    <message>
+        <source>Search results</source>
+        <translation>Axtarışın nəticələri</translation>
+    </message>
+    <message>
+        <source>Some notes are still being read.</source>
+        <translation>Bəzi qeydlər hələ oxunur.</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -1545,6 +1634,14 @@
     <message>
         <source>Redo</source>
         <translation>Təkrarla</translation>
+    </message>
+    <message>
+        <source>Hide links to this note</source>
+        <translation>Bu qeydə keçidləri gizlət</translation>
+    </message>
+    <message>
+        <source>Links to this note</source>
+        <translation>Bu qeydə keçidlər</translation>
     </message>
     <message>
         <source>Back to writing</source>

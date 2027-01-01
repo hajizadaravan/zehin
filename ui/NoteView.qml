@@ -21,6 +21,8 @@ Item {
     readonly property real late: Math.pow(1 - opened, 4)
     signal fileActions(Item place)
     signal toggleReading()
+    signal toggleLinks()
+    property alias linksShown: toolbar.linksShown
 
     // Another note comes from the side its tab is on, or up from below.
     property int tab: -1
@@ -54,6 +56,7 @@ Item {
         lag: view.lag
         onFileActions: place => view.fileActions(place)
         onToggleReading: view.toggleReading()
+        onToggleLinks: view.toggleLinks()
     }
     Rectangle {
         anchors.fill: parent
