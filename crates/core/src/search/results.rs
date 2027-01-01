@@ -46,6 +46,42 @@ pub(super) struct Found {
     path: Range<usize>,
 }
 
+// Where the shown part of a line starts. The list has room for two short
+// lines, so the match stands near the start, after a few whole words. The
+// signs that only make a line a heading, a quote or an item are left out.
+fn beginning(s: &str, hit: usize) -> (bool, usize) {
+    let mut text = 0;
+    loop {
+        let rest = &s[text..];
+        let sign = rest.trim_start_matches([' ', '\t']);
+        let hashes = sign.trim_start_matches('#');
+        let next = ["> ", "- [ ] ", "- [x] ", "- [X] ", "- ", "* ", "+ "]
+            .iter()
+            .find_map(|p| sign.strip_prefix(p))
+            .or_else(|| {
+                (hashes.len() < sign.len())
+                    .then(|| hashes.strip_prefix(' '))
+                    .flatten()
+            })
+            .unwrap_or(sign);
+        let at = s.len() - next.len();
+        if at == text || at > hit {
+            break;
+        }
+        text = at;
+    }
+    if s[text..hit].chars().count() <= 32 {
+        return (false, text);
+    }
+    let (near, _) = s[text..hit].char_indices().rev().nth(23).unwrap();
+    let near = text + near;
+    let word = s[near..hit]
+        .char_indices()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(near, |(i, c)| near + i + c.len_utf8());
+    (true, word)
+}
+
 impl Results {
     pub fn row(&self, i: usize) -> Option<Row<'_>> {
         let r = &self.records[*self.order.get(i)?];
@@ -106,25 +142,26 @@ impl Results {
         let Some(hit) = marks.first() else {
             return;
         };
-        let mut start = 0;
-        let mut part = s;
-        if s.len() > 180 {
-            let a = byte_at(s, hit.start.saturating_sub(55) as usize);
-            start = utf16_len(&s[..a]) as u32;
-            let b = a + byte_at(&s[a..], (hit.end - start).max(180) as usize);
-            part = &s[a..b];
-        }
-        let end = if part.len() == s.len() {
+        let (cut, a) = beginning(s, byte_at(s, hit.start as usize));
+        let start = utf16_len(&s[..a]) as u32;
+        let b = a + byte_at(&s[a..], (hit.end - start).max(180) as usize);
+        let end = if b == s.len() {
             u32::MAX
         } else {
-            start + utf16_len(part) as u32
+            utf16_len(&s[..b]) as u32
         };
+        // A cut line says so, and its columns move by that one character.
+        let shift = u32::from(cut);
         let first = self.marks.len();
         for r in marks.iter().take_while(|r| r.start < end) {
-            self.marks.extend([r.start - start, r.end.min(end) - start]);
+            self.marks
+                .extend([r.start - start + shift, r.end.min(end) - start + shift]);
         }
         let at = self.text.len();
-        self.text.push_str(part);
+        if cut {
+            self.text.push('…');
+        }
+        self.text.push_str(&s[a..b]);
         self.records.push(Record {
             path: note.path.clone(),
             text: at..self.text.len(),

@@ -72,11 +72,25 @@ impl Page {
 pub(super) struct Catalog {
     pub pages: Vec<Page>,
     pub rows: usize,
-    // Every 32nd word and its byte offset in the posting lists.
-    pub keys: Vec<(String, usize)>,
+    // Every 128th word and its byte offset in the posting lists.
+    pub keys: Vec<(Box<str>, usize)>,
+    pub targets: String,
     pub terms: usize,
     pub folded: usize,
     pub text: usize,
+}
+
+impl Catalog {
+    // It stays in memory for as long as the folder is open.
+    fn compact(&mut self) {
+        self.pages.shrink_to_fit();
+        self.keys.shrink_to_fit();
+        self.targets.shrink_to_fit();
+        for page in &mut self.pages {
+            page.headings.shrink_to_fit();
+            page.links.shrink_to_fit();
+        }
+    }
 }
 
 enum Data {
@@ -101,13 +115,14 @@ impl Group {
         }
         let tail = body.strip_suffix(VERSION)?;
         let len = u64::from_le_bytes(*tail.last_chunk()?) as usize;
-        let catalog: Catalog = serde_json::from_slice(
+        let mut catalog: Catalog = serde_json::from_slice(
             tail.get(tail.len().checked_sub(8)?.checked_sub(len)?..tail.len() - 8)?,
         )
         .ok()?;
         if catalog.text != tail.len() - 8 - len {
             return None;
         }
+        catalog.compact();
         Some(Self {
             catalog,
             data: Data::Disk(file, modified),
@@ -211,7 +226,7 @@ impl Group {
                 if doc.block(line).kind == Kind::Heading {
                     page.headings.push(line);
                 }
-                links::references(&doc, line, &mut page.links);
+                links::references(&doc, line, &mut page.links, &mut catalog.targets);
                 folded.push_str(&fold(doc.line(line)));
                 folded.push('\n');
             }
@@ -232,8 +247,8 @@ impl Group {
         sorted.sort_unstable_by_key(|p| p.0);
         let mut data = Vec::new();
         for (i, (word, list)) in sorted.into_iter().enumerate() {
-            if i % 32 == 0 {
-                catalog.keys.push((word.to_owned(), data.len()));
+            if i % 128 == 0 {
+                catalog.keys.push((word.into(), data.len()));
             }
             data.extend_from_slice(&(word.len() as u32).to_le_bytes());
             data.extend_from_slice(word.as_bytes());
@@ -247,6 +262,7 @@ impl Group {
         catalog.folded = data.len();
         data.extend_from_slice(&raw);
         catalog.text = data.len();
+        catalog.compact();
         // Put the catalog at the end so offsets do not depend on its length.
         let file = save(cache, &catalog, &mut data);
         let data = match file {

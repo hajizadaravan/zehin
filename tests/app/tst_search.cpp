@@ -33,7 +33,7 @@ class SearchTest : public QObject
         QCOMPARE(line.data(Line), 1);
         QCOMPARE(line.data(From), 305);
         QCOMPARE(line.data(To), 309);
-        QCOMPARE(line.data(Marks).toList(), QVariantList({55, 59}));
+        QCOMPARE(line.data(Marks).toList(), QVariantList({5, 9}));
         QVERIFY(line.data(Text).toString().endsWith("Işıq"));
         Editor editor;
         editor.setSize({800, 500});

@@ -4,7 +4,8 @@
 
 import QtQuick
 
-// Text in which the letters somebody looked for stand out.
+// Text in which the letters somebody looked for stand out. The font fixes its
+// own weight, so bold would change nothing here.
 Label {
     id: label
     property string plain
@@ -20,8 +21,8 @@ Label {
     text: {
         let result = "", at = 0
         for (let i = 0; i + 1 < marks.length; i += 2) {
-            result += escaped(plain.slice(at, marks[i])) + `<b><font color="${strong}">`
-                    + escaped(plain.slice(marks[i], marks[i + 1])) + "</font></b>"
+            result += escaped(plain.slice(at, marks[i])) + `<u><font color="${strong}">`
+                    + escaped(plain.slice(marks[i], marks[i + 1])) + "</font></u>"
             at = marks[i + 1]
         }
         return result + escaped(plain.slice(at))

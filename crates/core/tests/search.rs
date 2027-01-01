@@ -106,8 +106,8 @@ fn only_clickable_links_and_no_self_links() {
     let links = index.links("Folder/İşıq.md", || false).unwrap();
     assert_eq!(links.notes, 1);
     assert_eq!(links.lines, 5);
-    assert_eq!(links.row(0).unwrap().marks, [5, 9, 26, 30]);
-    assert_eq!(links.row(4).unwrap().marks, [1, 8]);
+    assert_eq!(links.row(1).unwrap().marks, [5, 9, 26, 30]);
+    assert_eq!(links.row(5).unwrap().marks, [1, 8]);
     assert_eq!(index.links("C# notes.md", || false).unwrap().lines, 1);
 }
 
@@ -241,4 +241,38 @@ fn the_same_symlinks_as_the_tree() {
         .collect::<Vec<_>>();
     paths.sort();
     assert_eq!(paths, ["alias.md", "area/note.md", "mirror/note.md"]);
+}
+
+#[test]
+fn a_far_match_is_still_in_sight() {
+    let (root, state) = (temp(), temp());
+    let long = "Köçürmə: bir neçə söz əvvəl gəlir 🎈 və yalnız ondan sonra hədəf görünür, hədəf";
+    write(
+        root.path(),
+        "a.md",
+        &format!("{long}\n## Hədəf\n  - [ ] hədəf\n> - hədəf\n# #\n"),
+    );
+    let mut index = read(root.path(), state.path());
+    let all = ["a.md".to_owned()].into();
+    let result = index.search("hədəf", &all, || false).unwrap();
+    let row = result.row(1).unwrap();
+    assert_eq!(row.text, "…və yalnız ondan sonra hədəf görünür, hədəf");
+    let utf16: Vec<u16> = row.text.encode_utf16().collect();
+    for m in row.marks.chunks(2) {
+        let hit = String::from_utf16(&utf16[m[0] as usize..m[1] as usize]).unwrap();
+        assert_eq!(hit, "hədəf");
+    }
+    // The note opens at the word in the whole line.
+    let line: Vec<u16> = long.encode_utf16().collect();
+    let hit = String::from_utf16(&line[row.from as usize..row.to as usize]).unwrap();
+    assert_eq!(hit, "hədəf");
+    for (i, text) in [(2, "Hədəf"), (3, "hədəf"), (4, "hədəf")] {
+        let row = result.row(i).unwrap();
+        assert_eq!((row.text, row.marks), (text, &[0, 5][..]));
+    }
+    // Somebody who looks for the sign sees it.
+    assert_eq!(
+        search(&mut index, "\"> - \"").row(1).unwrap().text,
+        "> - hədəf"
+    );
 }

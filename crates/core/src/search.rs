@@ -19,7 +19,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const GROUPS: usize = 128;
+const GROUPS: usize = 128; // fits the u8 in `incoming`
 
 fn title(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap();
@@ -53,7 +53,7 @@ pub struct Index {
     cache: PathBuf,
     groups: Vec<Option<Group>>,
     // For each destination, the group, note and link within that note.
-    incoming: HashMap<String, Vec<(usize, usize, usize)>>,
+    incoming: HashMap<String, Vec<(u8, u32, u32)>>,
 }
 
 impl Index {
@@ -121,19 +121,22 @@ impl Index {
                     &stop,
                 )?);
             }
-            for (i, page) in slot.as_ref().unwrap().catalog.pages.iter().enumerate() {
+            let catalog = &slot.as_ref().unwrap().catalog;
+            for (i, page) in catalog.pages.iter().enumerate() {
                 for (j, link) in page.links.iter().enumerate() {
-                    if let Some(dest) = names.resolve(&page.stamp.path, link)
+                    if let Some(dest) =
+                        names.resolve(&page.stamp.path, link.target(&catalog.targets), link.wiki)
                         && dest != page.stamp.path
                     {
                         self.incoming
                             .entry(dest.to_owned())
                             .or_default()
-                            .push((n, i, j));
+                            .push((n as u8, i as u32, j as u32));
                     }
                 }
             }
         }
+        self.incoming.values_mut().for_each(Vec::shrink_to_fit);
         Ok(())
     }
 
@@ -265,21 +268,24 @@ impl Index {
             if stop() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
-            let (n, i, _) = source[0];
-            let group = self.groups[n].as_mut().unwrap();
+            let i = source[0].1 as usize;
+            let group = self.groups[source[0].0 as usize].as_mut().unwrap();
             group.original(i, &mut buf)?;
             let p = &group.catalog.pages[i];
             let mut note = result.note(&p.stamp.path, p.stamp.modified, 0);
+            result.header(&mut note, vec![]);
             let mut lines = lines(&buf).enumerate();
-            for list in source.chunk_by(|a, b| p.links[a.2].line == p.links[b.2].line) {
-                let line = p.links[list[0].2].line;
+            for list in
+                source.chunk_by(|a, b| p.links[a.2 as usize].line == p.links[b.2 as usize].line)
+            {
+                let line = p.links[list[0].2 as usize].line as usize;
                 let Some((_, s)) = lines.find(|(i, _)| *i == line) else {
                     continue;
                 };
                 let marks: Vec<_> = list
                     .iter()
                     .map(|r| {
-                        let l = &p.links[r.2];
+                        let l = &p.links[r.2 as usize];
                         l.from..l.to
                     })
                     .collect();

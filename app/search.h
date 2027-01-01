@@ -90,7 +90,7 @@ class SearchModel : public SearchList
     QString words;
 };
 
-// The lines in other notes that link to the open note, newest note first.
+// The notes that link to the open note, newest first, and the lines they do it in.
 class LinksModel : public SearchList
 {
     Q_OBJECT
@@ -102,7 +102,7 @@ class LinksModel : public SearchList
     Q_PROPERTY(int count READ rowCount NOTIFY changed)
     Q_PROPERTY(int notes READ notes NOTIFY changed)
   public:
-    // The roles of SearchModel. Marks are the links.
+    // The rows and roles of SearchModel. Marks are the links.
     using SearchList::SearchList;
 
     QString path() const { return target; }

@@ -72,11 +72,11 @@ impl Term {
             return Ok(());
         }
         let keys = &catalog.keys;
-        let prefix = &self.text;
+        let prefix = self.text.as_str();
         let first = keys
-            .partition_point(|(key, _)| key <= prefix)
+            .partition_point(|(key, _)| &**key <= prefix)
             .saturating_sub(1);
-        let last = keys.partition_point(|(key, _)| key <= prefix || key.starts_with(prefix));
+        let last = keys.partition_point(|(key, _)| &**key <= prefix || key.starts_with(prefix));
         let offset = |i: usize| keys.get(i).map_or(catalog.terms, |k| k.1);
         group.read(offset(first), offset(last), buf)?;
         let mut input = buf.as_slice();

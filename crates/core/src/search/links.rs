@@ -92,15 +92,15 @@ impl Names {
         )
     }
 
-    pub(super) fn resolve(&self, source: &str, link: &Reference) -> Option<&str> {
-        let target = link.target.trim();
+    pub(super) fn resolve(&self, source: &str, target: &str, wiki: bool) -> Option<&str> {
+        let target = target.trim();
         if let Some((scheme, _)) = target.split_once(':')
             && scheme.len() >= 2
             && scheme.as_bytes()[0].is_ascii_alphabetic()
             && scheme
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || b"+.-".contains(&c))
-            && (!link.wiki
+            && (!wiki
                 || matches!(
                     scheme.to_ascii_lowercase().as_str(),
                     "http" | "https" | "mailto"
@@ -109,22 +109,18 @@ impl Names {
             return None;
         }
         let from = source.rsplit_once('/').map_or("", |(p, _)| p);
-        let sharp = link.wiki && target.contains('#') && self.find(target, from, true).is_some();
+        let sharp = wiki && target.contains('#') && self.find(target, from, true).is_some();
         let name = if sharp {
             target
         } else {
             target.split('#').next()?
         };
-        let decoded = if link.wiki {
-            name.to_owned()
-        } else {
-            decode(name)
-        };
+        let decoded = if wiki { name.to_owned() } else { decode(name) };
         let name = decoded.trim().replace('\\', "/");
         if name.is_empty() {
             return None;
         }
-        self.find(&name, from, link.wiki)
+        self.find(&name, from, wiki)
     }
 }
 
@@ -151,16 +147,28 @@ fn decode(s: &str) -> String {
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Reference {
-    pub line: usize,
+    pub line: u32,
     pub from: u32,
     pub to: u32,
-    target: String,
-    wiki: bool,
+    // Where the destination stands in the text of all destinations.
+    target: (u32, u32),
+    pub wiki: bool,
+}
+
+impl Reference {
+    pub fn target<'a>(&self, all: &'a str) -> &'a str {
+        &all[self.target.0 as usize..self.target.1 as usize]
+    }
 }
 
 // Use exactly the clickable spans. This also handles escaped table bars,
 // inline and fenced code, front matter and formatted Markdown labels.
-pub(super) fn references(doc: &Document, line: usize, out: &mut Vec<Reference>) {
+pub(super) fn references(
+    doc: &Document,
+    line: usize,
+    out: &mut Vec<Reference>,
+    targets: &mut String,
+) {
     if !doc.line(line).contains('[') {
         return;
     }
@@ -169,16 +177,18 @@ pub(super) fn references(doc: &Document, line: usize, out: &mut Vec<Reference>) 
             continue;
         }
         if let Some(prev) = out.last_mut()
-            && prev.line == line
+            && prev.line == line as u32
             && prev.to == span.from
         {
             prev.to = span.to;
         } else if let Some(link) = doc.link(line, span.from as usize) {
+            let start = targets.len() as u32;
+            targets.push_str(&link.target);
             out.push(Reference {
-                line,
+                line: line as u32,
                 from: span.from,
                 to: span.to,
-                target: link.target,
+                target: (start, targets.len() as u32),
                 wiki: link.wiki,
             });
         }
