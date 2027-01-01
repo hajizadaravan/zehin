@@ -55,17 +55,19 @@ Outside it, on Linux:
 | `~/.local/state/zehin/` | recovery journals, open tabs, recent folders |
 | the same folder | the last 8 saved versions of each note; one that holds text another program removed stays for a month, up to 40 of them |
 | `search-…/` in the same folder | the search index, made again from the notes when it is missing or damaged |
-| `memory/` in the same folder | active folder, project locations, session records and line history |
+| `memory/` in the same folder | active folder, project locations, session records, line history and the rules you accepted |
 
 Nothing outside the notes folder is needed to read the notes. The local history contains copies of earlier text, including text you removed from a note. Keep it as private as the notes.
 
 ## Line history
 
-The first time memory opens a folder it records the existing lines as yours. On each change it follows unchanged runs of lines, then looks for moves among the removed lines. A new copy belongs to the writer. This can be ambiguous when the same sentence occurs several times. Each change records the old and new text. A write carries a request id so a retry after interruption can finish the same entry once.
+The first time memory opens a folder it records the existing lines as yours. On each change it follows unchanged runs of lines, then looks for moves among the removed lines. A new copy belongs to the writer. This can be ambiguous when the same sentence occurs several times. Each change records the old and new text. Very long notes with thousands of scattered changes are compared by pairing equal lines in order, which is less exact and much faster.
 
-An agent's step has a beginning and an end, and Zehin compares the folder at both. If steps of two sessions overlap, a changed line belongs to a session only if its own command contains that line.
+A write is put aside under its request id before the note is touched, and crossed off after. Whoever opens the memory next finishes what is left, each entry on its own, so one that fails does not hold up the others. The file an agent's write leaves beside a note when it is killed has its own name, `.zehin-entry-…`, and the editor does not take it for somebody's change.
 
-All of this happens under one lock per folder. Nobody waits longer than a few seconds for it, and the editor only for a moment: a save always goes through, at worst without a name. Notes and their journal are forced to the drive. Everything else can be made again and is only renamed into place.
+An agent's step has a beginning and an end, and Zehin compares the folder at both. If steps of two sessions overlap, a changed line belongs to a session only if its own command contains that line, or the words in which it differs from the line it replaced.
+
+All of this happens under one lock per folder. Nobody waits longer than a few seconds for it, and the editor only for a moment: a save always goes through. What you typed while an agent had the lock is put aside and signed by whoever has the lock next. Git and the search run before the lock is taken. Notes and their journal are forced to the drive. Everything else can be made again and is only renamed into place.
 
 ## Search
 

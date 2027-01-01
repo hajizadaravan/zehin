@@ -21,7 +21,7 @@ This shows every line it would add to the settings of Claude Code and Codex, and
 
 **From then on these agents can read every note in that folder**, and what they read goes to the company behind the agent, like everything else in a session. Choose the folder with that in mind.
 
-`zehin setup --remove --apply` takes out its own lines and leaves the rest as it is.
+`zehin setup --remove --apply` takes out its own lines and leaves the rest as it is. On Windows, uninstalling Zehin does this too.
 
 On Windows, call the command by its full path, `%LOCALAPPDATA%\Programs\Zehin\bin\zehin.exe`. Agents cannot call the Flatpak; use the other download for Linux.
 
@@ -75,12 +75,12 @@ You can use all of them yourself, in any terminal.
 |---|---|
 | `zehin find "words" "other words"` | finds the sentence that answers, with its note, line, date and author |
 | `zehin note "The server moved to OVH"` | adds a dated line to the note of the project. `--project "Name"` picks another one, `--said` marks it as your words, `--from <address>` as somebody else's |
-| `zehin done "What was done" --open "What waits for you"` | writes the session into the note of the day. A second call replaces the first |
+| `zehin done "What was done" --open "What waits for you"` | writes the session into the note of the day. A second call in the same session replaces the first |
 | `zehin rules` | all rules, yours and those of the project |
 | `zehin note --rule "Text"` | proposes a rule |
 | `zehin approve` | shows you what waits for your word |
 | `zehin project` | which project this folder belongs to |
-| `zehin status` | the last sessions, and what went wrong |
+| `zehin status` | the last sessions, entries that are not saved yet, and what went wrong |
 
 `zehin find` does not need every word to match. Give it two or three ways to say the same thing. When nothing fits well, it says so, shows the closest lines and names the words that are in no note.
 
@@ -92,19 +92,27 @@ Zehin follows every line from one version of a note to the next, so it knows the
 
 If two agents worked at the same moment, or something else changed a note, and the author cannot be told for sure, the line counts as changed outside. Zehin does not guess.
 
-**What came from outside does not reach the opening page by itself.** Neither does a rule written by an agent. A sentence copied from a website could otherwise give orders in every session. The page says how many lines are held back, and `zehin approve` lets you read and accept them. It only answers to you, in your own terminal, and not to an agent.
+**What came from outside does not reach the opening page by itself.** A sentence copied from a website could otherwise give orders in every session. The page says how many lines are held back. Text under a heading from outside is held back with it.
+
+**Rules are stricter.** The page does not show the rules note itself but the rules as you last accepted them. Removing one heading is enough to turn a rule around, so any change that was not made in the app waits for you, and the page says that there is one. Until then the accepted rules stay in force.
+
+`zehin approve` shows all of this, for rules with what was added and removed, and asks you. A rule an agent proposed goes above the first section of the note once you agree. The command only answers in your own terminal and turns away an agent. It is not a wall: a program that runs under your account could still change these files directly.
 
 This also concerns your own edits in another editor: Zehin cannot tell them from anybody else's. Agents still find them with `zehin find`, marked as outside.
 
 ## What is remembered beside the notes
 
-On this computer only, in `~/.local/state/zehin/memory/`: the author of each line, every change with the text before and after, the page each session was given, and what it searched for and found. It is there so that you can later see why an agent believed something. It contains old text of your notes, so keep it as private as the notes. It does not know which files an agent opened by itself.
+On this computer only, in `~/.local/state/zehin/memory/`: the author of each line, the rules you accepted, every change with the text before and after, the page each session was given, and what it searched for and found. It is there so that you can later see why an agent believed something. It contains old text of your notes, so keep it as private as the notes. It does not know which files an agent opened by itself.
 
 ## When something breaks
 
 - If two programs write at once, both texts stay.
 - If `zehin` is stopped halfway, the note is whole, and the next call finishes the entry.
+- If an entry cannot be saved, for instance because another program keeps writing to the note, Zehin keeps the text and tries again with every command. Other notes are not held up.
+- If one note cannot be read, the page names it and shows the rest. If nothing can be read, the page says that instead of staying empty.
 - If a file of the memory itself is damaged, it is made again from the notes. Only the authors of the lines concerned are lost.
+- If `memory.json` has a mistake in it, the last version that worked is used.
+- If you rename or move the notes folder, its history moves along.
 - An agent is never stopped by a fault in Zehin. The next page says that something failed, and `zehin status` says what.
 
 ## Still to come
