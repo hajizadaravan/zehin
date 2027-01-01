@@ -497,7 +497,8 @@ fn removal_needs_neither_the_record_nor_the_same_group() {
     let path = h.home.path().join(".claude/settings.json");
     h.output(&["setup", "--apply"]);
     let mut v: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    let other = json!({"type":"command","command":"/bin/zehin-backup","args":["now"]});
+    let other =
+        json!({"type":"command","command":"/bin/zehin-backup","args":["hook","--agent","claude"]});
     v["hooks"]["Stop"][0]["hooks"]
         .as_array_mut()
         .unwrap()
@@ -516,6 +517,37 @@ fn removal_needs_neither_the_record_nor_the_same_group() {
         serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(),
         json!({"hooks":{"Stop":[{"hooks":[other]}]}})
     );
+}
+
+// Moving the note away must not be a quiet way to be rid of the rules.
+#[test]
+fn accepted_rules_outlive_their_note_and_a_damaged_copy() {
+    let h = Home::new();
+    h.put("Rules.md", "## Never\n- Silmək\n");
+    h.put("A.md", "bir\n");
+    h.page("a", "startup");
+    let (rules, other) = (h.root.join("Rules.md"), h.root.join("Köhnə.md"));
+    fs::rename(&rules, &other).unwrap();
+    for _ in 0..2 {
+        let page = h.page("a", "startup");
+        assert!(page.contains("## Never\n- Silmək"), "{page}");
+        assert!(page.contains("Rules.md changed since the owner accepted it"));
+    }
+    fs::rename(&other, &rules).unwrap();
+    let page = h.page("a", "startup");
+    assert!(
+        page.contains("- Silmək") && !page.contains("changed"),
+        "{page}"
+    );
+
+    let accepted = h.dir().join("accepted").join(key("Rules.md"));
+    fs::write(&accepted, b"\xff").unwrap();
+    assert!(h.page("a", "startup").contains("## Never\n- Silmək"));
+    h.put("Rules.md", "## Always\n- Silmək\n");
+    fs::write(&accepted, b"\xff").unwrap();
+    let page = h.page("a", "startup");
+    assert!(!page.contains("- Silmək"), "{page}");
+    assert!(page.contains("are not shown until the owner accepts them"));
 }
 
 #[test]

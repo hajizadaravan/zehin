@@ -255,6 +255,13 @@ impl Memory {
         Ok(m)
     }
 
+    // One of our own files that cannot be read must not stop the rest.
+    pub(super) fn ours(&self, path: &Path) -> Option<Vec<u8>> {
+        fs::read(path)
+            .map_err(|e| report(&self.dir, &format!("{}: {e}", path.display())))
+            .ok()
+    }
+
     // What was typed in the app while somebody else had the lock.
     fn signed(&mut self) -> io::Result<()> {
         let mut list = vec![];
@@ -266,7 +273,10 @@ impl Memory {
             if hidden(&path) {
                 continue;
             }
-            match serde_json::from_slice::<(i64, String, String, String)>(&fs::read(&path)?) {
+            let Some(bytes) = self.ours(&path) else {
+                continue;
+            };
+            match serde_json::from_slice::<(i64, String, String, String)>(&bytes) {
                 Ok(typed) => list.push((typed, path)),
                 Err(_) => fs::remove_file(path)?,
             }
@@ -357,8 +367,15 @@ impl Memory {
     /// around, so the page shows this text and not the note.
     pub fn accepted(&self, note: &str, text: &str) -> io::Result<Option<String>> {
         let file = self.dir.join("accepted").join(key(note));
-        if let Some(text) = optional(fs::read_to_string(file))? {
-            return Ok(Some(text));
+        match optional(fs::read_to_string(&file)) {
+            Ok(Some(text)) => return Ok(Some(text)),
+            Ok(None) => (),
+            // Damaged. Ask for the rules again.
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                report(&self.dir, &format!("Accepted rules of {note}: {e}"));
+                fs::remove_file(file)?
+            }
+            Err(e) => return Err(e),
         }
         let mine = rows(text)
             .zip(self.authors(note, text))
@@ -549,12 +566,17 @@ impl Memory {
         self.remember(note, &text, &authors)?;
         self.known.remove(&from);
         self.flush()?;
-        let accepted = self.dir.join("accepted");
-        if let Some(rules) = optional(fs::read_to_string(accepted.join(key(&from))))? {
-            self.accept(note, &rules)?
-        }
-        for dir in ["seen", "who", "accepted"] {
+        for dir in ["seen", "who"] {
             optional(fs::remove_file(self.dir.join(dir).join(key(&from))))?;
+        }
+        // Under a name that holds no rules they would be gone without a
+        // word. There they stay with the old name.
+        if self.roles.rule(note) {
+            let accepted = self.dir.join("accepted");
+            optional(fs::rename(
+                accepted.join(key(&from)),
+                accepted.join(key(note)),
+            ))?;
         }
         Ok(())
     }

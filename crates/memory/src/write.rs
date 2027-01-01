@@ -218,7 +218,10 @@ impl Memory {
             if hidden(&path) {
                 continue;
             }
-            match serde_json::from_slice::<Pending>(&fs::read(&path)?) {
+            let Some(bytes) = self.ours(&path) else {
+                continue;
+            };
+            match serde_json::from_slice::<Pending>(&bytes) {
                 Ok(p) => list.push((path, p)),
                 Err(e) => {
                     report(&self.dir, &format!("Damaged entry {}: {e}", path.display()));

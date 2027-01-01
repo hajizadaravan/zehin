@@ -106,7 +106,14 @@ fn ours(hook: &Value, agent: &str) -> bool {
     };
     let name = program.trim_end_matches(['"', '\'']);
     let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    name.to_lowercase().starts_with("zehin") && rest.contains(&format!("--agent {agent}"))
+    let name = name.to_lowercase();
+    let known = ["zehin", "zehin-agent"].contains(&name.trim_end_matches(".exe"));
+    let this = || {
+        let exe = env::current_exe().unwrap_or_default();
+        exe.file_name()
+            .is_some_and(|n| n.to_string_lossy().to_lowercase() == name)
+    };
+    (known || this()) && rest.contains(&format!("--agent {agent}"))
 }
 
 // The groups of every event, as they are written in the text.

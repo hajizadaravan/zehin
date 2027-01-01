@@ -185,6 +185,21 @@ fn damaged_files_of_our_own_do_not_stop_the_memory() {
 }
 
 #[test]
+fn what_cannot_be_read_beside_the_notes_is_passed_over() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("A.md"), "bir\n").unwrap();
+    let dir = Memory::open(state.path(), root.path()).unwrap().dir;
+    for name in ["typed/folder", "pending/folder"] {
+        private(&dir.join(name)).unwrap()
+    }
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    m.write(entry("1", "iki")).unwrap();
+    assert!(m.waiting().unwrap().is_empty() && troubled(&dir));
+    assert_eq!(names(&mut m, "A.md"), ["old", "codex"]);
+}
+
+#[test]
 fn a_busy_memory_is_given_up_after_a_while() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
