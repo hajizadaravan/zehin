@@ -39,7 +39,7 @@ class Outside : public QObject
         win.workspace->refresh();
         QTRY_COMPARE(win.item("notice")->property("text").toString(),
                      "Changed outside. Both changes are in the note.");
-        QVERIFY(note->line(2).contains("12"));
+        QVERIFY2(note->line(2).contains("12"), qPrintable(note->line(2)));
         QTest::qWait(170);
         win.pictures("merged");
         win.workspace->acceptOffer();
@@ -57,7 +57,8 @@ class Outside : public QObject
         win.type("Our version. ");
         f.write(path, "Their version.");
         w->refresh();
-        QTRY_VERIFY(message(win).startsWith("This note was changed in two places at once."));
+        QTRY_VERIFY2(message(win).startsWith("This note was changed in two places at once."),
+                     qPrintable(message(win) + win.item("notice")->property("text").toString()));
         win.pictures("conflict");
         w->resolve(0);
         QCOMPARE(w->tabs()->note()->line(0), "Their version.");
@@ -90,7 +91,8 @@ class Outside : public QObject
         win.type("Mine. ");
         f.write(path, "Something else.\n");
         win.workspace->refresh();
-        QTRY_VERIFY(message(win).startsWith("This note was changed in two places at once."));
+        QTRY_VERIFY2(message(win).startsWith("This note was changed in two places at once."),
+                     qPrintable(message(win) + win.item("notice")->property("text").toString()));
         QVERIFY(win.workspace->rename("Site", "Web"));
         win.workspace->resolve(0);
         QVERIFY(win.workspace->tabs()->path().startsWith("Web/Ticket sales (outside change "));
@@ -273,7 +275,7 @@ class Outside : public QObject
         QVERIFY(QDir().mkdir(name));
         win.type("New. ");
         win.editor->note()->save();
-        QTRY_VERIFY(message(win).startsWith("Not saved. Something with the same name"));
+        QTRY_VERIFY2(message(win).startsWith("Not saved. Something with the same name"), qPrintable(message(win)));
         QVERIFY(win.editor->note()->dirty());
         win.pictures("save-failed");
         QVERIFY(QDir().rmdir(name));
@@ -285,8 +287,13 @@ class Outside : public QObject
 
     void reasonsAreSentences()
     {
+#ifdef Q_OS_WIN
+        QCOMPARE(explain("There is not enough space on the disk. (os error 112)"), "The disk is full.");
+        QCOMPARE(explain("The media is write protected. (os error 19)"), "This disk can only be read.");
+#else
         QCOMPARE(explain("No space left on device (os error 28)"), "The disk is full.");
         QCOMPARE(explain("Read-only file system (os error 30)"), "This disk can only be read.");
+#endif
         QCOMPARE(explain("permission denied"), "You are not allowed to change this file or folder.");
         QCOMPARE(explain("stream did not contain valid UTF-8"), "This file is not plain text.");
         QCOMPARE(explain("Something new (os error 9999)"), "Something new (os error 9999).");

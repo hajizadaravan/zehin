@@ -458,7 +458,9 @@ fn folder_and_note_can_share_a_title() {
     assert_eq!(to, Path::new("Archive/Project.md"));
     let item = v.trash(&to).unwrap();
     assert_eq!(v.restore(&item.id).unwrap(), to);
-    assert!(v.check_name(&sub, "project").is_ok());
+    // Windows and macOS take "project" and "Project" for one name.
+    let distinct = !d.path().join("ARCHIVE").exists();
+    assert_eq!(v.check_name(&sub, "project").is_ok(), distinct);
 }
 
 #[cfg(unix)]

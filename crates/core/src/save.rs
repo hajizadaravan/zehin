@@ -20,7 +20,7 @@ use std::{
     ffi::OsString,
     fs::{self, File},
     io,
-    path::{Path, PathBuf},
+    path::{Path, PathBuf, absolute},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -217,6 +217,8 @@ pub(crate) fn rescue(dir: &Path, text: &[u8], offer: bool) -> io::Result<PathBuf
 /// Versions are found by the path of their note, so they have to follow it.
 /// Works for a folder as well, after it has been moved.
 pub fn move_history(state: &Path, from: &Path, to: &Path) -> io::Result<()> {
+    // The same spelling as in Note::open. Qt writes Windows paths with slashes.
+    let (state, from, to) = (&absolute(state)?, &absolute(from)?, &absolute(to)?);
     let known = match fs::read_dir(state.join("versions")) {
         Ok(entries) => entries.flatten().map(|e| e.file_name()).collect(),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),

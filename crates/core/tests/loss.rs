@@ -398,7 +398,9 @@ fn versions_follow_a_renamed_note_and_folder() {
     let (old, new) = (path.parent().unwrap(), path.with_file_name("../moved"));
     let new = old.parent().unwrap().join(new.file_name().unwrap());
     fs::rename(old, &new).unwrap();
-    move_history(&state, old, &new).unwrap();
+    // However the two paths are written.
+    let dotted = |p: &Path| p.parent().unwrap().join(".").join(p.file_name().unwrap());
+    move_history(&state, &dotted(old), &dotted(&new)).unwrap();
     let n = Note::open(&new.join("a.md"), &state).unwrap();
     assert_eq!(n.saved_versions().unwrap().len(), 2);
 }

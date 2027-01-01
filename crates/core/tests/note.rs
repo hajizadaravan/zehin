@@ -10,7 +10,7 @@ use std::{
     thread,
     time::Duration,
 };
-use support::temp;
+use support::{outside, temp};
 use zehin_core::*;
 
 fn setup(bytes: &[u8]) -> (tempfile::TempDir, PathBuf, Note) {
@@ -125,7 +125,7 @@ fn typing_survives_a_busy_writer() {
     let file = p.clone();
     let writer = thread::spawn(move || {
         for i in 0..50 {
-            let mut f = OpenOptions::new().append(true).open(&file).unwrap();
+            let mut f = outside(|| OpenOptions::new().append(true).open(&file));
             f.write_all(format!("line {i}\n").as_bytes()).unwrap();
             thread::sleep(Duration::from_millis(5));
         }
@@ -335,6 +335,8 @@ fn a_crash_after_the_rename_does_not_repeat_a_saved_edit() {
     assert!(!n.recovered());
 }
 
+// Windows does not rename a folder with an open file in it.
+#[cfg(not(windows))]
 #[test]
 fn a_journal_survives_the_directory_being_recreated_between_edits() {
     let (dir, p, mut n) = setup(b"x");

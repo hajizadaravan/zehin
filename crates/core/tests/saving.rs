@@ -9,7 +9,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use support::temp;
+use support::{outside, temp};
 use zehin_core::*;
 
 fn setup(text: &str) -> (tempfile::TempDir, PathBuf, Note) {
@@ -297,11 +297,11 @@ fn a_restart_shows_what_was_on_the_screen() {
                 4 => drop(n.undo()),
                 5 => drop(n.redo()),
                 other => {
-                    let theirs = fs::read_to_string(&p).unwrap();
+                    let theirs = outside(|| fs::read_to_string(&p));
                     let mut theirs: Vec<_> = theirs.lines().map(str::to_owned).collect();
                     let at = pick(theirs.len() + 1);
                     theirs.insert(at, format!("theirs {round} {step}"));
-                    fs::write(&p, theirs.join("\n") + "\n").unwrap();
+                    outside(|| fs::write(&p, theirs.join("\n") + "\n"));
                     n.start(other == 6);
                     for _ in 0..pick(3) {
                         let line = pick(n.document().line_count());

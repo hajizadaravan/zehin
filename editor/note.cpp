@@ -98,7 +98,7 @@ bool Note::bringBack(const QString &version)
 void Note::answered(const QString &version)
 {
     z_note_answered(handle, view(version.toUtf8()));
-    const auto next = copyText(z_note_take_removed_version(handle));
+    const auto next = pathText(z_note_take_removed_version(handle));
     if (!next.isEmpty())
         emit textRemoved(next);
 }
@@ -126,7 +126,7 @@ Note::Note(QString path, ZNote *note)
     };
     z_note_on_ready(handle, ready, this);
     checkJournal();
-    const auto removed = copyText(z_note_take_removed_version(handle));
+    const auto removed = pathText(z_note_take_removed_version(handle));
     if (!removed.isEmpty())
         QTimer::singleShot(0, this, [this, removed] { emit textRemoved(removed); });
     if (z_note_recovered(handle)) {
@@ -339,7 +339,7 @@ void Note::collect(bool wait)
     const auto reason = event.kind == ZError ? copyText(z_error()) : QString();
     for (auto path = z_note_take_conflict(handle); path.len; path = z_note_take_conflict(handle))
         conflicts.append(pathText(path));
-    const auto removed = copyText(z_note_take_removed_version(handle));
+    const auto removed = pathText(z_note_take_removed_version(handle));
 
     // Reconciling the document can succeed even if the subsequent write
     // fails. Notify every view once, with positions mapped through all hunks.
