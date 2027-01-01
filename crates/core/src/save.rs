@@ -55,7 +55,11 @@ pub(crate) struct Known {
     pub missing: bool,
 }
 
+/// Called on the disk worker just before replacement. The returned
+/// callback holds any guard needed until the new text is in place.
+pub type OnSave = fn(&Path, &Path, Option<&[u8]>) -> Option<Box<dyn FnOnce(&[u8])>>;
 pub(crate) struct Task {
+    pub on_save: Option<OnSave>,
     pub path: PathBuf,
     pub state: PathBuf,
     pub save: bool,
@@ -592,6 +596,9 @@ impl Task {
         let mut journal = true;
         let mut unkept = None;
         let left = std::mem::replace(&mut self.known.scan, true);
+        let report = self
+            .on_save
+            .and_then(|f| f(&self.state, &self.path, current));
         // The sooner all is on disk, the smaller the chance that another
         // program writes in between.
         let swap = std::thread::scope(|s| {
@@ -649,6 +656,9 @@ impl Task {
                 return Err(e);
             }
         };
+        if let Some(report) = report {
+            report(&text);
+        }
         if let Some(version) = version.take() {
             version.keep()?;
         }

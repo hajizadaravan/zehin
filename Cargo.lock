@@ -551,6 +551,18 @@ name = "zehin-ffi"
 version = "0.1.0"
 dependencies = [
  "zehin-core",
+ "zehin-memory",
+]
+
+[[package]]
+name = "zehin-memory"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zehin-core",
 ]
 
 [[package]]

@@ -142,7 +142,8 @@ pub struct ZNote {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn z_note_open(path: ZText, state: ZText) -> Option<Box<ZNote>> {
-    result(Note::open(path.path(), state.path()).map(|inner| {
+    result(Note::open(path.path(), state.path()).map(|mut inner| {
+        inner.on_save = Some(zehin_memory::editor_save);
         Some(Box::new(ZNote {
             inner,
             buffer: String::new(),

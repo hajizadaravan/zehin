@@ -13,3 +13,4 @@ crate-type = ["staticlib"]
 
 [dependencies]
 zehin-core = { path = "../core" }
+zehin-memory = { path = "../memory" }

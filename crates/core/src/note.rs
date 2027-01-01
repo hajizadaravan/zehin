@@ -37,6 +37,7 @@ type Results = (mpsc::Sender<Outcome>, mpsc::Receiver<Outcome>);
 type Contents = LazyCell<Document, Box<dyn FnOnce() -> Document + Send>>;
 
 pub struct Note {
+    pub on_save: Option<save::OnSave>,
     path: PathBuf,
     state: PathBuf,
     doc: Contents,
@@ -197,6 +198,7 @@ impl Note {
             crossed: 0,
             saved: false,
             worker: None,
+            on_save: None,
             results: mpsc::channel(),
             wake,
         };
@@ -653,6 +655,7 @@ impl Note {
         self.typed.clear();
         self.journal.mark(save);
         Task {
+            on_save: self.on_save,
             path: self.path.clone(),
             state: self.state.clone(),
             save,

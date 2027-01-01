@@ -17,7 +17,7 @@ pub(crate) fn fit(stem: &str, tail: &str) -> String {
     )
 }
 
-pub(crate) fn key(bytes: &[u8]) -> u64 {
+pub fn key(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325u64, |h, b| {
         (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
     })
@@ -220,7 +220,7 @@ fn outside_path(path: &Path, mut put: impl FnMut(&Path) -> io::Result<()>) -> io
     unreachable!()
 }
 
-pub(crate) enum Swap {
+pub enum Swap {
     Done,
     /// The file was no longer the expected one. Nothing was touched.
     Raced,
@@ -230,7 +230,7 @@ pub(crate) enum Swap {
     Displaced,
 }
 
-pub(crate) fn replace_checked(
+pub fn replace_checked(
     path: &Path,
     expected: Option<&[u8]>,
     write: impl FnOnce(&mut File) -> io::Result<()>,

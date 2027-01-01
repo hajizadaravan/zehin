@@ -7,10 +7,11 @@ ui/        QML    windows, panels, settings
 app/       C++    open folder, tabs, folder tree, settings file
 editor/    C++    text layout, painting, cursor, input, screen readers
 crates/ffi Rust   plain C interface, zehin.h
+crates/memory Rust  roles, line authors, journal and dated entries
 crates/core Rust  files, Markdown, undo, merging, recovery, trash
 ```
 
-Each part knows only the ones below it. The core has never heard of Qt, so a command-line tool or a phone app can use it as it is. Memory and sync will be crates of their own beside it.
+Each part knows only the ones below it. The core has never heard of Qt, so a command-line tool or a phone app can use it as it is. The editor reports a successful save on the disk worker, while it still holds the memory folder lock.
 
 ## The editor
 
@@ -41,6 +42,7 @@ In the folder with the notes:
 | | |
 |---|---|
 | `*.md` | the notes |
+| `.zehin/memory.json` | optional names and folders for [memory](memory.md) |
 | `.trash/` | deleted notes and folders |
 | `.zehin/trash.json` | where each of them came from |
 
@@ -52,8 +54,13 @@ Outside it, on Linux:
 | `~/.local/state/zehin/` | recovery journals, open tabs, recent folders |
 | the same folder | the last 8 saved versions of each note; one that holds text another program removed stays for a month, up to 40 of them |
 | `search-…/` in the same folder | the search index, made again from the notes when it is missing or damaged |
+| `memory/` in the same folder | active folder, project locations, session records and line history |
 
-Nothing outside the notes folder is needed to read the notes.
+Nothing outside the notes folder is needed to read the notes. The local history contains copies of earlier text, including text you removed from a note. Keep it as private as the notes.
+
+## Line history
+
+The first time memory opens a folder it records the existing lines as yours. On each change it follows unchanged runs of lines, then looks for moves among the removed lines. A new copy belongs to the writer. This can be ambiguous when the same sentence occurs several times. Each change records the old and new text. A write carries a request id so a retry after interruption can finish the same entry once.
 
 ## Search
 
