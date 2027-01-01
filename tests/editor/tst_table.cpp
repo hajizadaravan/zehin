@@ -57,7 +57,7 @@ private slots:
         View v("| № | Tarix | Saat | Otaq | Fənn | Müəllim | Sual | Konspekt |\n"
                "|---:|---|---|---|---|---|---:|---|\n"
                "| 1 | **4 mart (Cümə axşamı)** | 13:00 | 14 | İnformasiya texnologiyalarının əsasları | "
-               "Nigar Əliyeva | 62 | [[Fənn/Kitab siyahısı — Mövzular\\|Sual-cavab]] |\n"
+               "Aysel Əliyeva | 62 | [[Fənn/Kitab siyahısı — Mövzular\\|Sual-cavab]] |\n"
                "| 2 | **16 mart (Çərşənbə axşamı)** | 09:30 | 120 | Diferensial tənliklər | "
                "Rauf Həsənov | 35 | [[Tənliklər/Semestr\\|Sual-cavab]] |\n",
             652);
@@ -76,7 +76,7 @@ private slots:
     void onlyLongWordsAreBroken()
     {
         View v("| Tarix | Fənn | Müəllim | Kafedra |\n|---|---|---|---|\n"
-               "| 05.01 | Proqramlaşdırma | Əliyeva Nigar | Riyaziyyat |", 320);
+               "| 05.01 | Proqramlaşdırma | Əliyeva Aysel | Riyaziyyat |", 320);
         const auto &parts = v.editor.layout(2).parts;
         QCOMPARE(parts.at(0).text->lineCount(), 1);
         QVERIFY(parts.at(1).text->lineCount() > 1);

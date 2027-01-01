@@ -22,7 +22,7 @@ A notes app for Linux. You type Markdown and look at a finished page, and what e
 <summary>The same note, as it is in the file</summary>
 
 ```markdown
-Doors open at **18:30**. Nigar has the keys.
+Doors open at **18:30**. Bring the keys.
 
 | Film | Starts | Seats left |
 | --- | ---: | ---: |

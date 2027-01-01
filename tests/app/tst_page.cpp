@@ -14,7 +14,7 @@ class Page : public QObject
 
     static inline const QByteArray text =
         "| Tarix | Fənn | Müəllim | Kafedra | Qeyd |\n| --- | --- | --- | --- | --- |\n"
-        "| 05.01 | Riyazi analiz | Əliyeva Nigar | Riyaziyyat | [[Sual-cavab]] |\n"
+        "| 05.01 | Riyazi analiz | Əliyeva Aysel | Riyaziyyat | [[Sual-cavab]] |\n"
         "| 09.01 | Proqramlaşdırma | Həsənov Rauf | İnformatika | **Zal 3** |\n\n"
         "Hazırlıq üçün bax: [[Sual-cavab]] və [cədvəl](https://example.com).\n\n- [ ] bilet çap et\n";
 
