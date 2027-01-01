@@ -72,6 +72,8 @@ class Settings : public QObject
 
     bool startEmpty() const { return startup == "empty"; }
 
+    QLocale locale() const { return language == "system" ? QLocale::system() : QLocale(language); }
+
     bool newNoteBeside() const { return beside; }
 
     bool takeChanges() const { return takeOutsideChanges; }

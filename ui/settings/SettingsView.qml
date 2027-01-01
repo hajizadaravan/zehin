@@ -29,6 +29,14 @@ Item {
     TextPage { id: typography }
     EditorPage { id: editor }
     Files { id: files }
+    DailyNotes { id: daily }
+    Connections { target: Workspace; function onDailyChanged() { daily.reload() } }
+    Timer {
+        interval: 60000
+        repeat: true
+        running: page.visible && (page.section === "daily" || !!page.query)
+        onTriggered: daily.refresh()
+    }
     Shortcuts { id: shortcuts }
     About { id: about }
     readonly property var pages: [
@@ -38,6 +46,7 @@ Item {
         {key:"editor",text:qsTr("Editor"),icon:"pen",rows:editor.rows},
         {key:"shortcuts",text:qsTr("Shortcuts"),icon:"keys",rows:shortcuts.rows},
         {key:"files",text:qsTr("Files"),icon:"folder",rows:files.rows},
+        {key:"daily",text:qsTr("Daily notes"),icon:"cal",rows:daily.rows},
         {key:"about",text:qsTr("About"),icon:"info",rows:about.rows}
     ]
     readonly property var current: pages.find(p => p.key === section) ?? pages[0]
@@ -129,7 +138,10 @@ Item {
     onHeightChanged: loose = true
     onVisibleChanged: {
         loose = true
-        if (visible) arrival.play(0, Style.pageTravel)
+        if (visible) {
+            Workspace.readDaily()
+            arrival.play(0, Style.pageTravel)
+        } else daily.save()
     }
     Connections { target: Settings; function onChanged() { page.loose = true } }
     Arrival { id: arrival }
@@ -146,6 +158,7 @@ Item {
     function act(spec: var) {
         if (spec.kind === "key") record(spec.key)
         else if (spec.key === "folder") chooseFolder()
+        else if (spec.key === "dailyReset") Workspace.resetDaily()
         else if (spec.key === "reset") reset.open()
         else if (spec.key === "version") Settings.showSource()
         else if (spec.key === "updates") Updates.replaced ? page.restart() : Updates.run()
@@ -276,6 +289,7 @@ Item {
                     SettingRow {
                         id: setting
                         spec: entry.modelData
+                        notes: daily
                         selected: spec.key === page.previewKey
                         onSelectedChanged: if (selected) page.chosen = setting
                         Component.onCompleted: if (selected) page.chosen = setting
@@ -313,7 +327,7 @@ Item {
             x: 64; y: 16
             width: parent.width - x - 20
             active: page.visible && page.wide && !!page.previewRow
-            sourceComponent: Preview { spec: page.previewRow ?? ({}); mark: page.markNow }
+            sourceComponent: Preview { today: daily.preview; spec: page.previewRow ?? ({}); mark: page.markNow }
         }
     }
     Fold {
@@ -338,7 +352,7 @@ Item {
         heading: qsTr("Reset all settings?")
         message: qsTr("This also restores the original keyboard shortcuts.")
         acceptText: qsTr("Reset")
-        onAccepted: { Settings.reset(); close() }
+        onAccepted: { Settings.reset(); Workspace.resetDaily(); close() }
     }
     Sheet {
         id: capture

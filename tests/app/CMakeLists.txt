@@ -22,6 +22,7 @@ set_tests_properties(controls DIRECTORY "${PROJECT_SOURCE_DIR}/tests" PROPERTIES
 app_test(motion)
 app_test(outside)
 app_test(follow)
+app_test(quickopen)
 app_test(page)
 app_test(settings)
 app_test(keyboard)

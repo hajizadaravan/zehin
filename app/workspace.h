@@ -27,6 +27,8 @@ class Workspace : public QObject
     Q_PROPERTY(SearchModel *search READ search CONSTANT)
     Q_PROPERTY(LinksModel *links READ links CONSTANT)
     Q_PROPERTY(QuickOpen *quickOpen READ quickOpen CONSTANT)
+    Q_PROPERTY(QString dailyFolder READ dailyFolder NOTIFY dailyChanged)
+    Q_PROPERTY(QString dailyFormat READ dailyFormat NOTIFY dailyChanged)
     Q_PROPERTY(QVariantMap banner READ banner NOTIFY bannerChanged)
     Q_PROPERTY(QVariantList deleted READ deleted NOTIFY deletedChanged)
     Q_PROPERTY(QVariantList drafts READ drafts NOTIFY draftsChanged)
@@ -91,7 +93,14 @@ class Workspace : public QObject
     // Opens a note at a line, with the text between two columns selected.
     Q_INVOKABLE bool openAt(QString path, int line, int from, int to, bool inNewTab);
     Q_INVOKABLE bool openDaily();
+    QString dailyFolder() const;
+    QString dailyFormat() const;
+    Q_INVOKABLE QVariantMap dailyPreview(QString folder, QString format) const;
+    Q_INVOKABLE bool setDaily(QString folder, QString format);
+    Q_INVOKABLE void resetDaily();
+    Q_INVOKABLE void readDaily();
   signals:
+    void dailyChanged();
     void bannerChanged();
     void deletedChanged();
     void draftsChanged();
@@ -105,7 +114,14 @@ class Workspace : public QObject
     void editTitle();
     void startWriting();
 
+  protected:
+    virtual QDate today() const { return QDate::currentDate(); }
+
   private:
+    QJsonObject daily, obsidian;
+    friend class QuickOpen;
+    QString nameError(const QString &path) const;
+    bool openNamed(QString path, bool inNewTab);
     Settings preferences{this};
 
     struct Issue
