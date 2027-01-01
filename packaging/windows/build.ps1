@@ -3,6 +3,8 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # Run with PowerShell 7 in an x64 Visual Studio developer environment.
+# -Test runs the tests, otherwise the script makes the installer.
+param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location "$PSScriptRoot\..\.."
@@ -14,11 +16,19 @@ if (!(Test-Path "$ssl\include\openssl\evp.h") -or !(Test-Path "$ssl\bin\libcrypt
 }
 $env:Path = "$ssl\bin;$env:Path"
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt" "-DOPENSSL_ROOT_DIR=$ssl"
-cmake --build build --target zehin tst_updates tst_note tst_session --parallel 4
-# Without a console Qt sends test results to the debugger.
-$env:QT_FORCE_STDERR_LOGGING = '1'
-ctest --test-dir build -R '^(updates|note|session)$' --output-on-failure
-cargo test --locked --release --target-dir build\cargo -p zehin-core -p zehin-ffi
+if ($Test) {
+    cmake --build build --parallel 4
+    # Without a console Qt sends test results to the debugger.
+    $env:QT_FORCE_STDERR_LOGGING = '1'
+    # Show every failure, not only the first one.
+    $PSNativeCommandUseErrorActionPreference = $false
+    ctest --test-dir build -j4 --timeout 120 --output-on-failure
+    $failed = $LASTEXITCODE
+    cargo test --locked --release --no-fail-fast --target-dir build\cargo -p zehin-core -p zehin-ffi
+    if ($failed -or $LASTEXITCODE) { throw 'Tests failed' }
+    return
+}
+cmake --build build --target zehin --parallel 4
 
 $package = "$PWD\build\package"
 New-Item -ItemType Directory -Force "$package\licenses" | Out-Null
@@ -51,7 +61,8 @@ $setup = Start-Process build\zehin-windows-x86_64.exe -ArgumentList '/VERYSILENT
 if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
 $app = Get-ItemPropertyValue 'HKCU:\Software\Zehin\Installer' Executable
 if ((Read-ZehinVersion $app) -ne $version) { throw 'Installed version mismatch' }
-$window = Start-Process $app -PassThru -RedirectStandardError build\launch.log
+$notes = (New-Item -ItemType Directory "$env:RUNNER_TEMP\notes").FullName
+$window = Start-Process $app -ArgumentList "`"$notes`"" -PassThru -RedirectStandardError build\launch.log
 try {
     for ($i = 0; $i -lt 30 -and !$window.HasExited; $i++) {
         Start-Sleep -Milliseconds 500
@@ -60,7 +71,23 @@ try {
     }
     Get-Content build\launch.log
     if ($window.HasExited -or $window.MainWindowHandle -eq 0) { throw 'Zehin did not open a window' }
-    Write-Host "Zehin $version opened successfully."
+
+    # Write a note the way a person does and look for it on the disk.
+    Start-Sleep 2
+    $keys = New-Object -ComObject WScript.Shell
+    if (!$keys.AppActivate($window.Id)) { throw 'Cannot give the keyboard to Zehin' }
+    $keys.SendKeys('^n')
+    Start-Sleep 1
+    $keys.SendKeys('Windows check{ENTER}')
+    Start-Sleep 1
+    $keys.SendKeys('Typed on Windows')
+    Start-Sleep 3
+    $window.Refresh()
+    if (!$window.Responding) { throw 'Zehin stopped responding' }
+    Get-ChildItem $notes -Filter *.md | ForEach-Object { "$($_.Name): $(Get-Content $_ -Raw)" }
+    if (!(Select-String -Path "$notes\Windows check.md" -Pattern 'Typed on Windows' -Quiet)) { throw 'The note was not saved' }
+    if (!$window.CloseMainWindow() -or !$window.WaitForExit(10000)) { throw 'Zehin did not close' }
+    Write-Host "Zehin $version saved a note and closed."
 } finally {
-    if (!$window.HasExited) { $null = $window.CloseMainWindow() }
+    if (!$window.HasExited) { $window.Kill() }
 }

@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-name: Windows installer
+name: Windows
 on:
   workflow_dispatch:
   push:
@@ -10,10 +10,19 @@ on:
     paths:
       - '.github/workflows/windows.yml'
       - 'packaging/windows/**'
+      - 'CMakeLists.txt'
 permissions:
   contents: read
 jobs:
-  installer:
+  windows:
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: installer
+          - part: tests
+            option: -Test
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
@@ -40,12 +49,13 @@ jobs:
           }
           @('[Paths]', 'Prefix=..') | Set-Content C:\Qt\bin\qt.conf
           "C:\Qt\bin" >> $env:GITHUB_PATH
-      - name: Build and test the installer
+      - name: Build and check
         shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          pwsh -NoProfile -File packaging\windows\build.ps1
+          pwsh -NoProfile -File packaging\windows\build.ps1 ${{ matrix.option }}
       - uses: actions/upload-artifact@v4
+        if: matrix.part == 'installer'
         with:
           name: zehin-windows-x86_64
           path: build/zehin-windows-x86_64.exe
