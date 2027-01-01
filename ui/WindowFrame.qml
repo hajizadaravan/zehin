@@ -117,7 +117,7 @@ Window {
         contentItem: Item {
             Icon {
                 anchors.centerIn: parent
-                name: button.modelData
+                name: button.modelData === "wmax" && frame.visibility === Window.Maximized ? "wrestore" : button.modelData
                 color: button.foreground
             }
         }
