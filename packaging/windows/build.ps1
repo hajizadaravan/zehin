@@ -107,10 +107,13 @@ try {
     if (!$window.CloseMainWindow() -or !$window.WaitForExit(10000)) { throw 'Zehin did not close' }
     Write-Host "Zehin $version saved a note and closed."
 
-    # Two other versions are there, and one of them is open.
+    # Other versions are there, and one of them is open.
     $root = Split-Path (Split-Path $app)
     $launcher = "$root\zehin.exe"
-    foreach ($other in '0.1.2701.1-alpha', '0.1.2701.2-alpha') { Copy-Item -Recurse (Split-Path $app) "$root\$other" }
+    foreach ($other in '0.1.2701.1-alpha', '0.1.2701.2-alpha', '0.1.2701.3-alpha') { Copy-Item -Recurse (Split-Path $app) "$root\$other" }
+    # Notes that someone keeps next to a version are not Setup's to remove.
+    New-Item -ItemType Directory "$root\0.1.2701.3-alpha\My notes" | Out-Null
+    Set-Content "$root\0.1.2701.3-alpha\My notes\Mine.md" 'Mine'
     $window = Start-Process "$root\0.1.2701.2-alpha\zehin.exe" -ArgumentList "`"$notes`"" -PassThru
     Start-Sleep 4
     function Install([string[]]$more = @()) {
@@ -132,6 +135,7 @@ try {
     if (!$window.WaitForExit(1000)) { throw 'Setup left the old version open' }
     if (!(Select-String -Path "$notes\Before setup.md" -Pattern 'Kept by Setup' -Quiet)) { throw 'Setup lost writing' }
     if (Test-Path "$root\0.1.2701.2-alpha") { throw 'The closed version was left behind' }
+    if (!(Test-Path "$root\0.1.2701.3-alpha\My notes\Mine.md")) { throw 'Setup removed notes' }
     Start-Process $launcher -ArgumentList "`"$notes`""
     Start-Sleep 4
     $open = @(Get-Process zehin)

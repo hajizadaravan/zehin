@@ -17,6 +17,7 @@ class Workspace : public QObject
     QML_SINGLETON
     Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
     Q_PROPERTY(QString folderName READ folderName NOTIFY folderChanged)
+    Q_PROPERTY(QUrl documents READ documents CONSTANT)
     Q_PROPERTY(QStringList recent READ recent NOTIFY folderChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(TreeModel *tree READ tree CONSTANT)
@@ -52,6 +53,8 @@ class Workspace : public QObject
     QString folder() const { return root; }
 
     QString folderName() const { return QDir(root).dirName(); }
+    // Without it the folder dialog would begin inside the program's own folder.
+    QUrl documents() const;
 
     QStringList recent() const { return history; }
 

@@ -207,6 +207,7 @@ WindowFrame {
     FolderDialog {
         id: picker
         property bool creating
+        currentFolder: Workspace.documents
         title: creating ? qsTr("Choose where to create the folder") : qsTr("Open a folder")
         onAccepted: {
             if (creating) {

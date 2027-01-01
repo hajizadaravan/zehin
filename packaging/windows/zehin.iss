@@ -149,6 +149,26 @@ begin
       Result := 'Zehin is still open and may need an answer from you. Close its window, then try again.';
 end;
 
+// Someone may have put notes next to the program. Only a folder that holds
+// nothing but what the new version holds too is Setup's to remove.
+function HoldsOnlyZehin(const Folder: String): Boolean;
+var
+  Found: TFindRec;
+  Here: String;
+begin
+  Result := True;
+  if FindFirst(Folder + '\*', Found) then
+  try
+    repeat
+      Here := ExpandConstant('{app}\{#AppVersion}\') + Found.Name;
+      if not (FileExists(Here) or DirExists(Here)) then
+        Result := False;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
 // Windows does not delete a program that runs, so an open version stays complete.
 procedure RemoveOtherVersions;
 var
@@ -164,10 +184,13 @@ begin
         and (Pos(Copy(Found.Name, 1, 1), '0123456789') > 0) then
       begin
         Folder := ExpandConstant('{app}\') + Found.Name;
-        if FileExists(Folder + '\zehin.exe') then
-          DeleteFile(Folder + '\zehin.exe');
-        if not FileExists(Folder + '\zehin.exe') then
-          DelTree(Folder, True, True, True);
+        if HoldsOnlyZehin(Folder) then
+        begin
+          if FileExists(Folder + '\zehin.exe') then
+            DeleteFile(Folder + '\zehin.exe');
+          if not FileExists(Folder + '\zehin.exe') then
+            DelTree(Folder, True, True, True);
+        end;
       end;
     until not FindNext(Found);
   finally

@@ -77,6 +77,11 @@ bool Workspace::fail(QString reason)
     return false;
 }
 
+QUrl Workspace::documents() const
+{
+    return QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+}
+
 void Workspace::saveSession()
 {
     if (!vault)
