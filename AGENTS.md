@@ -89,5 +89,5 @@ A new interface text needs its Azerbaijani translation in the same commit; a tes
 - Use Qt under the LGPL. Do not use Qt modules that are available only under the GPL or a commercial license.
 - Ask before adding a dependency that needs a network service, a beta toolkit or a non-permissive license.
 - Ask before anything that costs money, publishes something or deletes user data.
-- The version in `CMakeLists.txt` reads `0.1.2701.79-alpha`: main version, big update, year and month, build number, stage. The build number grows by one with every install and never starts over. The stage is `alpha`, then `beta`; a stable version has none.
+- The version in `CMakeLists.txt` reads `0.1.2701.80-alpha`: main version, big update, year and month, build number, stage. The build number grows by one with every install and never starts over. The stage is `alpha`, then `beta`; a stable version has none.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `feat(editor): …`, `fix(core): …`, `docs: …`.
