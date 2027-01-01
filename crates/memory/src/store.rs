@@ -149,8 +149,17 @@ impl Memory {
             checksum,
             lines,
         };
-        write_atomic(&self.dir.join("seen").join(&id), text.as_bytes())?;
-        save(&self.dir.join("who").join(id), &runs)?;
+        let seen = self.dir.join("seen").join(&id);
+        let who = self.dir.join("who").join(id);
+        if !self.dir.join("ready").exists() {
+            // Before the inventory is published the baseline can simply
+            // be rebuilt. Do not wait on the drive twice per note.
+            cache(&seen, text.as_bytes())?;
+            cache(&who, &serde_json::to_vec(&runs)?)?;
+        } else {
+            write_atomic(&seen, text.as_bytes())?;
+            save(&who, &runs)?;
+        }
         self.known.insert(note.into(), checksum);
         Ok(())
     }
@@ -249,6 +258,12 @@ impl Memory {
     }
 
     pub fn scan(&mut self, by: &Observation) -> io::Result<bool> {
+        // A stamp alone is not enough: the editor or a direct command may
+        // have advanced the inventory since the previous folder walk.
+        use zehin_core::search::Stamp;
+        let file = self.dir.join("stamps.json");
+        let mut stamps: HashMap<String, (Stamp, u64)> = load(&file).unwrap_or_default();
+        let mut refresh = false;
         let mut missing = self
             .known
             .keys()
@@ -269,24 +284,42 @@ impl Memory {
                 name.to_owned()
             };
             missing.remove(&name);
+            let stamp = Stamp::read(&self.root, name.clone())?;
+            if stamps
+                .get(&name)
+                .is_some_and(|(s, k)| s == &stamp && self.known.get(&name) == Some(k))
+            {
+                continue;
+            }
             let path = self.root.join(&entry.path);
             if !path.canonicalize()?.starts_with(&self.root) {
                 continue;
             }
             let raw = fs::read(path)?;
             if let Ok(text) = std::str::from_utf8(&raw) {
+                if Stamp::read(&self.root, name.clone())? != stamp {
+                    continue;
+                }
                 changed |= self.observe(&name, text, by)?;
+                refresh = true;
+                let checksum = self.known[&name];
+                stamps.insert(name, (stamp, checksum));
             }
         }
         for name in missing {
             if !self.root.join(&name).try_exists()? {
                 self.observe(&name, "", by)?;
                 self.known.remove(&name);
+                stamps.remove(&name);
+                refresh = true;
                 changed = true;
             }
         }
         if changed {
             self.flush()?
+        }
+        if refresh {
+            cache(&file, &serde_json::to_vec(&stamps)?)?;
         }
         Ok(changed)
     }

@@ -203,3 +203,16 @@ pub fn editor_save(app_state: &Path, path: &Path, current: Option<&[u8]>) -> Opt
         }
     }))
 }
+
+/// Publish disposable state in one rename. A lost step must never hold up
+/// an agent waiting for a platter. Notes and the journal use durable writes.
+pub fn cache(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let mut tmp = tempfile::NamedTempFile::new_in(
+        path.parent()
+            .ok_or_else(|| invalid("Missing state folder"))?,
+    )?;
+    tmp.write_all(bytes)?;
+    tmp.persist(path)?;
+    Ok(())
+}
