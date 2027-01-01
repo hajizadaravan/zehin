@@ -1,0 +1,45 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# Install the release before the newest one and let it update itself.
+name: Update on Windows
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $new, $old = gh release list --exclude-drafts --limit 2 --json tagName --jq '.[].tagName[1:]'
+          gh release download "v$old" --pattern zehin-windows-x86_64.exe
+          $setup = Start-Process .\zehin-windows-x86_64.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
+          function Find-App { Get-ItemPropertyValue 'HKCU:\Software\Zehin\Installer' Executable }
+          $app = Find-App
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\zehin" | Out-Null
+          Set-Content "$env:LOCALAPPDATA\zehin\settings.json" '{"automaticUpdates": true}'
+          $window = Start-Process $app -PassThru
+          for ($i = 0; $i -lt 240 -and (Find-App) -eq $app; $i++) { Start-Sleep 1 }
+          Write-Host "From $app after $i s to $(Find-App)"
+          $window.Refresh()
+          if ($window.HasExited) { throw 'The open window was closed' }
+          if ((Find-App) -eq $app) {
+              Get-ChildItem "$env:LOCALAPPDATA\State\zehin" -Recurse -ErrorAction Ignore
+              throw 'Zehin did not update itself'
+          }
+          Start-Process (Find-App) -ArgumentList '--version' -Wait -RedirectStandardOutput version.txt
+          $line = (Get-Content version.txt -Raw).Trim()
+          if ($line -ne "zehin $new") { throw "Expected $new, found $line" }
+          $window.Kill()
+          Write-Host "$old updated itself to $new"
