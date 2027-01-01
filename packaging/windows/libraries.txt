@@ -1,0 +1,10 @@
+Zehin uses the Qt 6.12.1 libraries under the GNU Lesser General Public
+License, version 3. You can replace these shared libraries with compatible
+builds. The LGPL and GPL texts are included here. Qt source is available at
+https://download.qt.io/archive/qt/6.12/6.12.1/submodules/
+
+This package includes OpenSSL 3 from the OpenSSL Project, under the
+Apache License, version 2.0. See https://www.openssl.org/.
+
+The source for Zehin is available under the Mozilla Public License 2.0 at
+https://github.com/hajizadaravan/zehin/releases
