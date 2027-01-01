@@ -176,6 +176,16 @@ On a 200 Hz monitor, Zehin dropped no frames in three [scrolling tests](tests/be
 
 The Linux executable alone took **10.5 MB** on disk with debug symbols stripped. Qt and your notes take additional space.
 
+## A memory you share with your agents
+
+This is the part Zehin is being built towards, and it is not in the alpha yet.
+
+You tell Claude Code or Codex something once, and it goes into your notes as an ordinary sentence. The next agent can read it there, from any project. So can you, and you can correct it.
+
+When something new contradicts an old note, Zehin will point at the old sentence and leave the decision to you. It will also show which agent and model wrote what.
+
+If you do not use AI, you can leave all of this off. [How the memory will work](docs/memory.md).
+
 ## What works, and what does not yet
 
 | Works today | Comes next, in this order |
