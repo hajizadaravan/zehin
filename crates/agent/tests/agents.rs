@@ -362,3 +362,43 @@ fn accounts_of_t3_code_are_found_and_a_shared_file_is_written_once() {
     h.output(&["setup", "--remove", "--apply"]);
     assert_eq!(fs::read_to_string(&shared).unwrap(), "{}\n");
 }
+
+#[test]
+fn a_second_account_beside_the_usual_folder_is_found_without_any_other_program() {
+    let h = Home::new();
+    let at = |path: &str| h.home.path().join(path);
+    let yes = [
+        ".claude/projects",
+        ".claude-work/projects",
+        ".claude2/projects",
+        ".codex_team/sessions",
+    ];
+    // Other tools, and copies.
+    let no = [
+        ".claude-mem/logs",
+        ".claude-router/projects.d",
+        ".claude-backup/projects",
+        ".claude.old/projects",
+        ".claudette/projects",
+    ];
+    for dir in yes.iter().chain(&no) {
+        fs::create_dir_all(at(dir)).unwrap()
+    }
+    h.output(&["setup", "--apply"]);
+    let file = |dir: &str| match dir.split_once('/').unwrap().0 {
+        codex if codex.starts_with(".codex") => format!("{codex}/hooks.json"),
+        claude => format!("{claude}/settings.json"),
+    };
+    for dir in yes {
+        let text = fs::read_to_string(at(&file(dir))).expect(dir);
+        assert!(text.contains("SessionStart"), "{dir}")
+    }
+    for dir in no {
+        assert!(!at(&file(dir)).exists(), "{dir}")
+    }
+    h.output(&["setup", "--remove", "--apply"]);
+    for dir in yes {
+        let left = fs::read_to_string(at(&file(dir))).unwrap_or_default();
+        assert!(!left.contains("zehin"), "{dir}")
+    }
+}

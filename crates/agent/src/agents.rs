@@ -7,6 +7,7 @@
 use crate::session::{Event, Reply};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeSet,
     env, fs, io,
     path::{Path, PathBuf},
 };
@@ -34,6 +35,8 @@ pub struct Agent {
     home: &'static str,
     /// What is in that folder only when the agent is used here.
     sign: &'static str,
+    /// What is in every folder that somebody has used the agent with.
+    used: &'static [&'static str],
     pub files: &'static [(&'static str, Form)],
     pub events: &'static [&'static str],
     /// Its name in the settings of T3 Code.
@@ -53,6 +56,7 @@ const NONE: Agent = Agent {
     variable: "",
     home: "",
     sign: "",
+    used: &[],
     files: &[],
     events: &[
         "SessionStart",
@@ -73,6 +77,7 @@ pub const AGENTS: [Agent; 8] = [
         id: "claude",
         variable: "CLAUDE_CONFIG_DIR",
         home: ".claude",
+        used: &["projects", ".credentials.json"],
         files: &[("settings.json", Form::Groups)],
         events: &[
             "SessionStart",
@@ -91,6 +96,7 @@ pub const AGENTS: [Agent; 8] = [
         id: "codex",
         variable: "CODEX_HOME",
         home: ".codex",
+        used: &["sessions", "auth.json"],
         files: &[("hooks.json", Form::Groups)],
         driver: "codex",
         session: "CODEX_THREAD_ID",
@@ -125,6 +131,7 @@ pub const AGENTS: [Agent; 8] = [
         id: "copilot",
         variable: "COPILOT_HOME",
         home: ".copilot",
+        used: &["session-state"],
         files: &[("hooks/zehin.json", Form::Hooks)],
         driver: "githubCopilot",
         session: "COPILOT_AGENT_SESSION_ID",
@@ -153,6 +160,7 @@ pub const AGENTS: [Agent; 8] = [
         id: "grok",
         variable: "GROK_HOME",
         home: ".grok",
+        used: &["sessions", "auth.json"],
         files: &[
             ("hooks/zehin.json", Form::Hooks),
             ("rules/zehin.md", Form::Words),
@@ -203,7 +211,7 @@ pub fn program(name: &str) -> bool {
 /// The settings folders of an agent, each one once.
 pub struct Homes {
     pub folders: Vec<PathBuf>,
-    /// How many accounts T3 Code has for it.
+    /// How many of them are accounts.
     pub accounts: usize,
 }
 
@@ -249,32 +257,57 @@ impl Agent {
             .or_else(|| self.usual())
     }
 
+    // For a second account people set the variable to a folder beside the
+    // usual one, such as `~/.claude-work`. Other tools have names like that
+    // too, and so do copies.
+    fn beside(&self) -> Vec<PathBuf> {
+        let account = |name: &str| {
+            let rest = name.strip_prefix(self.home).unwrap_or_default();
+            let copy = ["bak", "backup", "old", "copy", "orig"];
+            !rest.is_empty()
+                && !rest.starts_with(char::is_alphabetic)
+                && !(rest.to_lowercase().split(|c: char| !c.is_alphabetic()))
+                    .any(|word| copy.contains(&word))
+        };
+        let all = env::home_dir().and_then(|home| fs::read_dir(home).ok());
+        let mut all: Vec<_> = (all.into_iter().flatten().flatten())
+            .filter(|e| e.file_name().to_str().is_some_and(account))
+            .map(|e| e.path())
+            .filter(|path| self.used.iter().any(|name| path.join(name).exists()))
+            .collect();
+        all.sort();
+        all
+    }
+
     /// Its own folder, also when the agent was never used here.
     pub fn home(&self) -> io::Result<PathBuf> {
         self.own().ok_or_else(|| invalid("No home directory"))
     }
 
     pub fn homes(&self) -> Homes {
-        let mut folders = vec![];
-        let mut accounts = 0;
-        folders.extend(self.own());
-        if let Some((data, settings)) = t3() {
+        let mut folders: Vec<_> = self.own().into_iter().collect();
+        folders.extend(self.usual());
+        folders.extend(self.beside());
+        let t3 = t3();
+        if let Some((_, settings)) = &t3 {
             let all = settings["providerInstances"].as_object();
             let all = all.into_iter().flat_map(|all| all.values());
             for account in all.filter(|a| a["driver"] == self.driver) {
-                accounts += usize::from(account["enabled"] != false);
                 let set = account["environment"].as_array();
                 let set = set.into_iter().flatten();
                 let named = set
                     .filter(|e| !self.variable.is_empty() && e["name"] == self.variable)
                     .find_map(|e| expanded(e["value"].as_str()?));
                 let chosen = || expanded(account["config"]["homePath"].as_str()?);
-                folders.extend(named.or_else(chosen).or_else(|| self.usual()))
+                folders.extend(named.or_else(chosen))
             }
-            if self.id == "antigravity" {
-                let made = fs::read_dir(data.join("providers/antigravity"));
-                folders.extend(made.into_iter().flatten().flatten().map(|e| e.path()))
-            }
+        }
+        let real = folders.iter().filter_map(|f| f.canonicalize().ok());
+        let accounts = real.collect::<BTreeSet<_>>().len();
+        // T3 Code runs Antigravity in a folder that it makes itself.
+        if let Some((data, _)) = t3.filter(|_| self.id == "antigravity") {
+            let made = fs::read_dir(data.join("providers/antigravity"));
+            folders.extend(made.into_iter().flatten().flatten().map(|e| e.path()))
         }
         let mut seen = vec![];
         folders.retain(|folder| {

@@ -572,7 +572,7 @@ struct Choice {
     name: &'static str,
     title: &'static str,
     on: bool,
-    /// How many accounts T3 Code has for it.
+    /// How many accounts it has on this computer.
     accounts: usize,
     untried: bool,
     /// It hears Zehin with its first step, not when the session begins.

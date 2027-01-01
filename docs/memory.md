@@ -43,7 +43,15 @@ On Windows, call the command by its full path, `%LOCALAPPDATA%\Programs\Zehin\bi
 | Cursor | `~/.cursor/hooks.json` | **nothing yet**, written after its documentation | |
 | Any other | its own instructions | | give it the sentence that the app shows, and hope that it follows it |
 
-If you have moved the settings of an agent with its own variable, such as `CLAUDE_CONFIG_DIR`, Zehin looks there. **T3 Code** can hold several accounts of one agent, each with its own settings. Zehin finds them, and one switch covers them all.
+**It does not matter where you start an agent.** The lines are in the agent's own settings, so they hold in a terminal and in every program that runs the agent with those settings. Of such programs only T3 Code has been tried.
+
+**Several accounts.** One switch covers all accounts of an agent, and the app shows how many there are and which files it would change. Zehin finds them in these places:
+
+- the usual folder, and the one that the agent's own variable names, such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME`
+- folders beside the usual one that have been used, such as `~/.claude-work` or `~/.codex-2`, for Claude Code, Codex, GitHub Copilot CLI and Grok
+- the accounts of T3 Code
+
+For an account anywhere else, run the setup once with its variable: `CLAUDE_CONFIG_DIR=~/elsewhere zehin setup --folder ~/Notes --agents claude --apply`. Take it out the same way, with `--remove`.
 
 All of this was tried on Linux. On Windows the commands are part of Setup but have not been tried with real agents yet.
 
