@@ -308,6 +308,33 @@
     </message>
 </context>
 <context>
+    <name>DailyNotes</name>
+    <message>
+        <source>Folder</source>
+        <translation>Qovluq</translation>
+    </message>
+    <message>
+        <source>Leave this empty to keep daily notes in the main folder.</source>
+        <translation>Gündəlik qeydləri əsas qovluqda saxlamaq üçün bu xananı boş qoyun.</translation>
+    </message>
+    <message>
+        <source>Date format</source>
+        <translation>Tarix formatı</translation>
+    </message>
+    <message>
+        <source>Use YYYY for the year, MM for the month and DD for the day. Put words in brackets, as in [Journal] YYYY-MM-DD.</source>
+        <translation>İl üçün YYYY, ay üçün MM, gün üçün DD yazın. Sözləri kvadrat mötərizəyə alın, məsələn, [Gündəlik] YYYY-MM-DD.</translation>
+    </message>
+    <message>
+        <source>Today’s note</source>
+        <translation>Bugünkü qeyd</translation>
+    </message>
+    <message>
+        <source>Use defaults</source>
+        <translation>İlkin ayarlara qayıt</translation>
+    </message>
+</context>
+<context>
     <name>DraftsView</name>
     <message>
         <source>Unsaved text</source>
@@ -861,6 +888,14 @@
         <translation>Yerlər (96</translation>
     </message>
     <message>
+        <source>Today’s note</source>
+        <translation>Bugünkü qeyd</translation>
+    </message>
+    <message>
+        <source>Main folder</source>
+        <translation>Əsas qovluq</translation>
+    </message>
+    <message>
         <source>Notes</source>
         <translation>Qeydlər</translation>
     </message>
@@ -919,6 +954,10 @@
     <message>
         <source>214 words</source>
         <translation>214 söz</translation>
+    </message>
+    <message>
+        <source>Zehin uses this folder’s Obsidian settings until you change them here.</source>
+        <translation>Burada dəyişiklik edənə qədər Zehin bu qovluqdakı Obsidian ayarlarından istifadə edir.</translation>
     </message>
     <message>
         <source>Select a shortcut, then press the new keys.</source>
@@ -1173,6 +1212,10 @@
     <message>
         <source>Files</source>
         <translation>Fayllar</translation>
+    </message>
+    <message>
+        <source>Daily notes</source>
+        <translation>Gündəlik qeydlər</translation>
     </message>
     <message>
         <source>About</source>
@@ -1829,6 +1872,14 @@
     <message>
         <source>There is no heading called “%1” in this note.</source>
         <translation>Bu qeyddə «%1» adlı başlıq yoxdur.</translation>
+    </message>
+    <message>
+        <source>Open a notes folder first.</source>
+        <translation>Əvvəlcə qeydlər qovluğunu açın.</translation>
+    </message>
+    <message>
+        <source>The name is too long.</source>
+        <translation>Ad çox uzundur.</translation>
     </message>
 </context>
 </TS>

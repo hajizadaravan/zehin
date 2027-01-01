@@ -81,6 +81,7 @@ void TreeModel::load(ZVault *v, const QStringList &folders)
     }
     visible = listed();
     endResetModel();
+    emit loaded();
     emit rebuilt();
     emit filterChanged();
 }

@@ -9,6 +9,8 @@ import Zehin.App
 Column {
     id: sample
     required property var spec
+    required property var today
+    readonly property string dailyPath: today.path
     readonly property string section: spec.page
     readonly property string key: spec.key
     readonly property int headingWidth: Settings.headings === "wide" ? 112 : Settings.headings === "narrow" ? 88 : 100
@@ -125,6 +127,23 @@ Column {
                 }
             }
             Column {
+                visible: sample.section === "daily"
+                width: parent.width
+                Line { value: qsTr("Today’s note"); face: Style.actionFont }
+                Line { visible: !!sample.today.error; value: sample.today.error; ink: Style.bad; emphasis: true }
+                Line {
+                    visible: !!sample.dailyPath
+                    value: sample.dailyPath.includes("/") ? sample.dailyPath.slice(0, sample.dailyPath.lastIndexOf("/")) : qsTr("Main folder")
+                    emphasis: sample.key === "dailyFolder"
+                }
+                Line {
+                    visible: !!sample.dailyPath
+                    value: sample.dailyPath.slice(sample.dailyPath.lastIndexOf("/") + 1)
+                    emphasis: sample.key !== "dailyFolder"
+                    face: Style.headingFont
+                }
+            }
+            Column {
                 visible: sample.section === "files"
                 width: parent.width
                 Line { value: Workspace.folderName || qsTr("Notes"); emphasis: sample.key === "folder"; face: Style.actionFont }
@@ -217,7 +236,8 @@ Column {
     Label {
         width: parent.width
         wrapMode: Text.Wrap
-        text: sample.spec.kind === "key" ? qsTr("Select a shortcut, then press the new keys.") : sample.spec.hint ?? sample.spec.label
+        text: sample.section === "daily" ? qsTr("Zehin uses this folder’s Obsidian settings until you change them here.")
+            : sample.spec.kind === "key" ? qsTr("Select a shortcut, then press the new keys.") : sample.spec.hint ?? sample.spec.label
         color: Style.ink2
     }
 }

@@ -59,6 +59,7 @@ class TreeModel : public QAbstractListModel
   signals:
     void filterChanged();
     void rebuilt();
+    void loaded(); // The entries changed, not just the visible rows.
 
   private:
     struct Entry

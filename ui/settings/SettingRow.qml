@@ -9,12 +9,13 @@ import Zehin.App
 Rectangle {
     id: row
     required property var spec
+    required property DailyNotes notes
     required property bool selected
     readonly property var config: Settings
     readonly property string field: spec.setting ?? spec.key
     readonly property var value: config[field]
     readonly property bool samples: spec.kind === "theme" || spec.kind === "palette"
-    readonly property bool stacked: samples || width < 430
+    readonly property bool stacked: samples || spec.kind === "daily" || width < 430
     signal preview()
     signal requested()
     objectName: "setting-" + spec.key
@@ -39,25 +40,42 @@ Rectangle {
         Label {
             visible: !!text
             width: parent.width
-            text: row.spec.hint ?? ""
+            text: row.spec.key === "dailyReset" ? row.notes.preview.error || row.notes.preview.path : row.spec.hint ?? ""
             font: Style.smallFont
             wrapMode: Text.Wrap
             lineHeightMode: Text.FixedHeight
             lineHeight: 17
-            color: row.selected ? Style.ink : Style.ink3
+            color: row.spec.key === "dailyReset" && row.notes.preview.error ? Style.bad : row.selected ? Style.ink : Style.ink3
         }
     }
     Loader {
         id: control
         x: row.stacked ? 12 : parent.width - width - 28
         y: row.stacked ? labels.height + 18 : (parent.height - height) / 2
-        width: row.samples ? parent.width - 40 : implicitWidth
+        width: row.samples || row.spec.kind === "daily" ? parent.width - 40 : implicitWidth
         sourceComponent: row.samples ? sampleControl
+            : row.spec.kind === "daily" ? dailyControl
             : row.spec.kind === "slider" ? sliderControl
             : row.spec.kind === "segments" ? segmentsControl
             : row.spec.kind === "drop" ? choiceControl
             : row.spec.kind === "key" ? keyControl
             : row.spec.kind === "action" ? actionControl : toggleControl
+    }
+    Component {
+        id: dailyControl
+        TextInputLine {
+            readonly property bool folder: row.spec.key === "dailyFolder"
+            objectName: row.spec.key
+            Accessible.name: row.spec.label
+            enabled: !!Workspace.folder
+            onHighlight: row.selected
+            text: folder ? row.notes.folder : row.notes.format
+            onTextEdited: {
+                if (folder) row.notes.folder = text
+                else row.notes.format = text
+            }
+            onEditingFinished: row.notes.save()
+        }
     }
     Component {
         id: sampleControl

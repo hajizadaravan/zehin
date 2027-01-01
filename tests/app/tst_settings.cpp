@@ -334,7 +334,7 @@ class SettingsTest : public QObject
         QTRY_COMPARE(check(), "");
         win.pictures("az-notes");
         win.frame->setProperty("mode", "settings");
-        for (auto section : {"general", "appearance", "text", "editor", "files", "shortcuts", "about"})
+        for (auto section : {"general", "appearance", "text", "editor", "files", "daily", "shortcuts", "about"})
         {
             win.item("settingsView")->setProperty("section", section);
             QTRY_COMPARE(check(), "");
@@ -357,6 +357,42 @@ class SettingsTest : public QObject
         QCOMPARE(name(0), "Tags");
         QVERIFY(name(3).contains("January"));
         QCOMPARE(win.editor->layout(5).label.text->text(), "Warning");
+    }
+
+    void dailySettings()
+    {
+        Folder f;
+        fillFolder(f);
+        Window win;
+        openSample(win, f);
+        win.frame->setProperty("mode", "settings");
+        auto *page = win.item("settingsView");
+        page->setProperty("section", "daily");
+        QCoreApplication::processEvents();
+        auto *root = win.frame->contentItem();
+        auto *folder = seek(root, "dailyFolder");
+        auto *format = seek(root, "dailyFormat");
+        QVERIFY(folder && format);
+        const auto edit = [&](QQuickItem *field, const QString &text) {
+            field->forceActiveFocus();
+            QTest::keyClick(win.frame, Qt::Key_A, Qt::ControlModifier);
+            QInputMethodEvent event;
+            event.setCommitString(text);
+            QCoreApplication::sendEvent(field, &event);
+            QTest::keyClick(win.frame, Qt::Key_Return);
+        };
+        edit(folder, "Günlər");
+        QCOMPARE(win.workspace->dailyFolder(), "Günlər");
+        edit(format, "YYYY/[Plan] DD-MM");
+        QCOMPARE(win.workspace->dailyFormat(), "YYYY/[Plan] DD-MM");
+        edit(format, "YYYY:MM");
+        QCOMPARE(win.workspace->dailyFormat(), "YYYY/[Plan] DD-MM");
+        edit(format, "YYYY/MM/DD");
+        QVERIFY(win.workspace->openDaily());
+        QCOMPARE(win.workspace->tabs()->path(), "Günlər/" + QDate::currentDate().toString("yyyy/MM/dd") + ".md");
+        page->setProperty("section", "general");
+        win.item("settingsFilter")->setProperty("text", "date format");
+        QTRY_VERIFY(seek(root, "dailyFormat"));
     }
 
     void fileSettings()
@@ -491,7 +527,7 @@ class SettingsTest : public QObject
         Window win;
         openSample(win, f);
         win.frame->setProperty("mode", "settings");
-        for (auto section : {"general", "appearance", "text", "editor", "files", "shortcuts", "about"})
+        for (auto section : {"general", "appearance", "text", "editor", "files", "daily", "shortcuts", "about"})
         {
             win.item("settingsView")->setProperty("section", section);
             QTest::qWait(60);

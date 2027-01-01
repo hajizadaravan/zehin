@@ -139,8 +139,7 @@ Settings *Settings::create(QQmlEngine *engine, QJSEngine *)
     QQmlEngine::setObjectOwnership(settings, QQmlEngine::CppOwnership);
     auto *translator = new QTranslator(engine);
     const auto translate = [engine, settings, translator] {
-        const auto locale =
-            settings->language == "system" ? QLocale::system() : QLocale(settings->language);
+        const auto locale = settings->locale();
         const auto language = QLocale::languageToCode(locale.language());
         if (translator->property("language") == language)
             return;

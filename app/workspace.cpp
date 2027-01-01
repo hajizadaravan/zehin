@@ -87,6 +87,9 @@ void Workspace::saveSession()
     if (!vault)
         return;
     auto session = pages.session();
+    if (!daily.isEmpty())
+        session["daily"] = daily;
+    session["recentNotes"] = QJsonArray::fromStringList(chooser.recent);
     session["folders"] = QJsonArray::fromStringList(files.openFolders());
     if (!writeObject(sessionFile, session))
         fail(tr("Could not save the list of open tabs."));
@@ -170,6 +173,9 @@ bool Workspace::openFolder(QUrl url)
     sessionFile = storage + key + ".json";
     auto session = readObject(sessionFile);
     vault = std::move(opened);
+    daily = session["daily"].toObject();
+    readDaily();
+    chooser.recent = session["recentNotes"].toVariant().toStringList();
     files.load(vault.get(), session["folders"].toVariant().toStringList());
     pages.reset(root, preferences.startEmpty() ? QJsonObject() : session);
     reloadTrash();
@@ -279,6 +285,7 @@ bool Workspace::relocate(QString path, ZText result)
         for (auto &copy : issue.copies)
             if (under(copy, path))
                 copy = to + copy.mid(path.size());
+    chooser.relocate(path, to);
     files.relocate(path, to);
     files.setFilter({});
     files.load(vault.get());

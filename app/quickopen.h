@@ -45,6 +45,29 @@ class QuickOpen : public QAbstractListModel
     void changed();
 
   private:
+    friend class Workspace;
+    struct Entry
+    {
+        QString path, key;
+        int title;
+        int age = 0;
+    };
+    struct Row
+    {
+        QString path, title, folder;
+        QVariantList marks, folderMarks;
+        bool isNew = false;
+    };
+    QList<Entry> notes;
+    QHash<QString, int> positions;
+    QList<Row> rows;
+    QStringList recent;
+    void load();
+    void remember();
+    void relocate(const QString &from, const QString &to);
+    void update();
+    QString fold(const QString &text) const;
+    QVariantList highlights(const QString &text, QStringView key, const QStringList &parts) const;
     Workspace *workspace;
     QString words;
 };

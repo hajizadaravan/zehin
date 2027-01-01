@@ -143,21 +143,81 @@ void Workspace::createWanted()
 {
     if (!vault || wanted.isEmpty())
         return;
-    const auto steps = std::exchange(wanted, {}).split('/');
-    for (const auto &step : steps)
-        if (z_vault_check_name(vault.get(), {}, view(step.toUtf8())) == ZReserved)
-        {
-            fail(tr("This name is reserved or contains characters that cannot be used in a file name."));
-            return;
-        }
-    QString dir;
-    for (const auto &step : steps.first(steps.size() - 1))
+    openNamed(std::exchange(wanted, {}), true);
+}
+
+QString Workspace::nameError(const QString &path) const
+{
+    if (!vault)
+        return tr("Open a notes folder first.");
+    const auto steps = path.split('/');
+    for (int i = 0; i < steps.size(); ++i)
     {
-        const auto next = dir.isEmpty() ? step : dir + '/' + step;
-        dir = files.isFolder(next) ? next : newFolder(dir, step);
-        if (dir.isEmpty())
-            return;
+        const auto name = steps.at(i).toUtf8();
+        const int status = z_vault_check_name(vault.get(), {}, view(name));
+        if (status == ZEmpty)
+            return tr("Enter a name.");
+        if (status == ZReserved)
+            return tr("This name is reserved or contains characters that cannot be used in a file name.");
+        if (name.size() > (i == steps.size() - 1 ? 252 : 255))
+            return tr("The name is too long.");
     }
-    if (!createNote(dir, steps.last()).isEmpty())
-        emit startWriting();
+    return {};
+}
+
+// Named destinations must not acquire a numbered suffix, even if another
+// program creates the note between looking it up and opening it.
+bool Workspace::openNamed(QString path, bool inNewTab)
+{
+    if (const auto error = nameError(path); !error.isEmpty())
+        return fail(error);
+
+    auto steps = path.split('/');
+    const auto title = steps.takeLast();
+    QDir dir(root);
+    if (dir.canonicalPath() != dir.absolutePath())
+        return fail(tr("This folder is not reachable."));
+    for (const auto &step : steps)
+    {
+        const QFileInfo next(dir.filePath(step));
+        if (next.isSymLink() || (!next.exists() && !dir.mkdir(step)) || !dir.cd(step) ||
+            dir.canonicalPath() != dir.absolutePath())
+            return fail(tr("Could not create this folder. Choose another name or location."));
+    }
+
+    QString name = title + ".md";
+    if (!dir.exists(name))
+    {
+        // The core also recognises .MD and names with decomposed accents.
+        const auto normalized = title.normalized(QString::NormalizationForm_C);
+        for (const auto &other : dir.entryList(QDir::Files | QDir::NoSymLinks, QDir::NoSort))
+            if (other.endsWith(".md", Qt::CaseInsensitive) &&
+                other.chopped(3).normalized(QString::NormalizationForm_C) == normalized)
+            {
+                name = other;
+                break;
+            }
+    }
+    path = QDir(root).relativeFilePath(dir.filePath(name));
+    QFile file(dir.filePath(name));
+    if (!file.exists() && pages.indexOf(path) < 0)
+    {
+        if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly) && !file.exists())
+            return fail(explain(file.errorString()));
+        file.close();
+    }
+    const QFileInfo info(file);
+    if (info.isSymLink() || !info.isFile() || info.canonicalFilePath() != info.absoluteFilePath())
+        return fail(tr("The file is no longer here."));
+    files.setFilter({});
+    if (!files.contains(path))
+    {
+        if (z_vault_refresh(vault.get()) == ZError)
+            return fail(explain(copyText(z_error())));
+        files.load(vault.get());
+    }
+    if (!pages.open(path, inNewTab))
+        return false;
+    emit startWriting();
+    return true;
 }
