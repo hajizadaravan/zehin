@@ -9,6 +9,7 @@ T.Slider {
     id: slider
 
     property bool over: hovered
+    property bool onHighlight: false
     implicitWidth: Style.sliderWidth
     implicitHeight: Style.sliderHeight
     focusPolicy: Qt.StrongFocus
@@ -24,32 +25,42 @@ T.Slider {
         }
     }
 
-    background: Rectangle {
+    // The line stops short of the thumb on both sides. The thumb grows under the
+    // pointer and turns into a thin needle while it is dragged.
+    readonly property real middle: handle.x + handle.width / 2
+    readonly property real clearing: thumb.width / 2 + Style.radius
+
+    background: Item {
         y: (slider.height - height) / 2
         height: Style.trackHeight
-        color: Style.link2
         Rectangle {
-            width: slider.handle.x + slider.handle.width / 2
+            width: Math.max(0, slider.middle - slider.clearing)
             height: parent.height
             color: Style.ink
         }
+        Rectangle {
+            x: slider.middle + slider.clearing
+            width: Math.max(0, parent.width - x)
+            height: parent.height
+            color: slider.onHighlight ? Style.link3 : Style.link2
+        }
     }
 
-    handle: Rectangle {
+    handle: Item {
         x: slider.visualPosition * (slider.availableWidth - width)
         y: (slider.height - height) / 2
         width: Style.thumbWidth
-        height: Style.thumbHeight
-        radius: Style.smallRadius
-        color: Style.ink
+        height: Style.sliderHeight
         Rectangle {
-            anchors.fill: parent
-            anchors.margins: -Style.radius
-            radius: Style.radius + Style.smallRadius
-            border.width: Style.radius
-            border.color: Style.link
-            color: Style.clear
-            visible: slider.over || slider.pressed
+            id: thumb
+            objectName: "thumb"
+            anchors.centerIn: parent
+            width: slider.pressed ? Style.needleWidth : Style.thumbWidth
+            height: slider.pressed ? Style.sliderHeight : slider.over ? Style.thumbReach : Style.thumbHeight
+            radius: Style.smallRadius
+            color: Style.ink
+            Behavior on width { NumberAnimation { duration: Style.toggleTime; easing.type: Style.curve } }
+            Behavior on height { NumberAnimation { duration: Style.toggleTime; easing.type: Style.curve } }
         }
     }
 

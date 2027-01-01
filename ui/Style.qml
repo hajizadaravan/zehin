@@ -119,6 +119,8 @@ QtObject {
     readonly property int sliderHeight: 24
     readonly property int thumbWidth: 12
     readonly property int thumbHeight: 18
+    readonly property int thumbReach: 22
+    readonly property int needleWidth: 4
     readonly property int trackHeight: 4
     readonly property int valueWidth: 52
     readonly property int inputWidth: 180
