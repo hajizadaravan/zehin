@@ -21,7 +21,7 @@ ctest --test-dir build -R '^updates$' --output-on-failure
 
 $package = "$PWD\build\package"
 New-Item -ItemType Directory -Force "$package\licenses" | Out-Null
-Copy-Item build\app\zehin.exe $package
+Copy-Item build\zehin.exe $package
 Copy-Item "$ssl\bin\libcrypto-3-x64.dll" $package
 Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC143.CRT\*.dll" $package
 windeployqt --release --no-compiler-runtime --no-translations --qmldir ui "$package\zehin.exe"
