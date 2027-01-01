@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Output, Stdio},
 };
 use zehin_memory::{directory, key, today};
@@ -28,7 +28,11 @@ impl Home {
         directory(&self.state, &self.root.canonicalize().unwrap())
     }
     fn cmd(&self) -> Command {
-        let mut c = Command::new(env!("CARGO_BIN_EXE_zehin-agent"));
+        self.program(env!("CARGO_BIN_EXE_zehin-agent").as_ref())
+    }
+    /// Every start goes through here, so no test reaches the real settings.
+    fn program(&self, path: &Path) -> Command {
+        let mut c = Command::new(path);
         c.current_dir(self.home.path())
             .env("ZEHIN_STATE", &self.state)
             .env("ZEHIN_FOLDER", &self.root)
@@ -455,11 +459,7 @@ fn a_moved_program_replaces_its_own_lines_only() {
     let once = fs::read_to_string(&path).unwrap();
     let moved = h.home.path().join("zehin");
     fs::copy(env!("CARGO_BIN_EXE_zehin-agent"), &moved).unwrap();
-    let mut c = Command::new(&moved);
-    c.env("ZEHIN_STATE", &h.state)
-        .env("ZEHIN_FOLDER", &h.root)
-        .env("HOME", h.home.path())
-        .env("CODEX_HOME", h.home.path().join(".codex"));
+    let mut c = h.program(&moved);
     c.args(["setup", "--apply"]);
     // Another test may fork while the copy is still open for writing.
     let out = loop {
