@@ -57,6 +57,13 @@ impl Session {
             report(&m.dir, &e)
         }
     }
+    /// Somebody without a session of their own. What they write is never
+    /// the next version of what they wrote before.
+    pub fn nameless(&self) -> bool {
+        ["you-", "terminal-"]
+            .iter()
+            .any(|p| self.author.session.starts_with(p))
+    }
     pub fn idle(&self) -> bool {
         !self.wrote && !self.worked
     }
@@ -86,32 +93,56 @@ struct Step {
     start: i64,
     overlap: bool,
 }
-fn steps(m: &Memory) -> io::Result<Vec<(PathBuf, Step)>> {
+// Our own files in a folder. A damaged one is reported once and removed.
+fn files<T: Default + serde::de::DeserializeOwned>(
+    m: &Memory,
+    dir: &str,
+) -> io::Result<Vec<(PathBuf, T)>> {
     let mut found = vec![];
-    for entry in fs::read_dir(m.dir.join("steps"))? {
+    for entry in fs::read_dir(m.dir.join(dir))? {
         let path = entry?.path();
-        let step = load::<Step>(&path).unwrap_or_else(|e| {
-            report(&m.dir, &e);
-            Step::default()
-        });
-        if now().saturating_sub(step.start) > 900_000 {
-            fs::remove_file(path)?
-        } else {
-            found.push((path, step))
+        if hidden(&path) {
+            continue;
+        }
+        match load(&path) {
+            Ok(value) => found.push((path, value)),
+            Err(e) => {
+                report(&m.dir, &e);
+                fs::remove_file(path)?
+            }
         }
     }
+    Ok(found)
+}
+fn steps(m: &Memory) -> io::Result<Vec<(PathBuf, Step)>> {
+    let mut found = files::<Step>(m, "steps")?;
+    found.retain(|(path, step)| {
+        let fresh = now().saturating_sub(step.start) <= 900_000;
+        if !fresh {
+            let _ = fs::remove_file(path);
+        }
+        fresh
+    });
     Ok(found)
 }
 
 // The journal keeps what happened. These files only serve the next few weeks.
 fn prune(m: &Memory) -> io::Result<()> {
+    sweep(&m.dir)?;
+    for entry in fs::read_dir(&m.dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            sweep(&path)?
+        }
+    }
     for dir in ["sessions", "receipts"] {
         for entry in optional(fs::read_dir(m.dir.join(dir)))?
             .into_iter()
             .flatten()
         {
             let entry = entry?;
-            let age = entry.metadata()?.modified()?.elapsed().unwrap_or_default();
+            let age = entry.metadata()?.modified()?;
+            let age = age.elapsed().unwrap_or_default();
             if age.as_secs() > 60 * 86_400 {
                 fs::remove_file(entry.path())?
             }
@@ -120,8 +151,8 @@ fn prune(m: &Memory) -> io::Result<()> {
     Ok(())
 }
 
-/// Set by the agents for every command they run.
-pub fn inside_agent() -> bool {
+// Set by the agents for every command they run.
+fn inside_agent() -> bool {
     [
         "ZEHIN_SESSION",
         "CLAUDECODE",
@@ -132,45 +163,110 @@ pub fn inside_agent() -> bool {
     .any(|k| env::var_os(k).is_some())
 }
 
+// An agent can clear its variables, but not who started the command.
+#[cfg(target_os = "linux")]
+fn started_by_agent() -> bool {
+    let mut id = std::os::unix::process::parent_id();
+    while id > 1 {
+        let Ok(stat) = fs::read_to_string(format!("/proc/{id}/stat")) else {
+            break;
+        };
+        let (Some(a), Some(b)) = (stat.find('('), stat.rfind(')')) else {
+            break;
+        };
+        let command = fs::read(format!("/proc/{id}/cmdline")).unwrap_or_default();
+        let program = command.split(|b| *b == 0).take(2).any(|arg| {
+            let arg = String::from_utf8_lossy(arg);
+            let name = arg.rsplit('/').next().unwrap_or_default();
+            matches!(name, "claude" | "codex") || arg.contains("/claude-code/")
+        });
+        if program || matches!(&stat[a + 1..b], "claude" | "codex") {
+            return true;
+        }
+        let parent = stat[b + 1..].split_whitespace().nth(1);
+        id = parent.and_then(|p| p.parse().ok()).unwrap_or(0);
+    }
+    false
+}
+#[cfg(not(target_os = "linux"))]
+fn started_by_agent() -> bool {
+    false
+}
+
+/// Accepting is for the owner alone. This stops an agent that tries it on
+/// its way, not a program that is made to get around it.
+pub fn owner_only() -> io::Result<()> {
+    if io::stdin().is_terminal()
+        && io::stdout().is_terminal()
+        && !inside_agent()
+        && !started_by_agent()
+    {
+        Ok(())
+    } else {
+        Err(invalid("Only you can approve, in your own terminal"))
+    }
+}
+
+pub fn nobody_approves(m: &Memory) -> io::Result<()> {
+    if steps(m)?.iter().any(|(_, s)| s.command.contains("approve")) {
+        return Err(invalid(
+            "An agent is running a command about approving right now. Try again when it has finished",
+        ));
+    }
+    Ok(())
+}
+
 pub fn busy(m: &Memory) -> io::Result<bool> {
     Ok(!steps(m)?.is_empty())
 }
 
 pub fn read(m: &Memory, id: &str) -> Session {
-    load(&m.dir.join("sessions").join(key(id))).unwrap_or_else(|e| {
+    let path = m.dir.join("sessions").join(key(id));
+    load(&path).unwrap_or_else(|e| {
         report(&m.dir, &e);
+        let _ = fs::remove_file(path);
         Session::default()
     })
 }
 
 pub fn recent(m: &Memory) -> io::Result<Vec<Session>> {
-    let mut sessions = vec![];
-    for e in fs::read_dir(m.dir.join("sessions"))? {
-        match load::<Session>(&e?.path()) {
-            Ok(s) if !s.author.session.is_empty() => sessions.push(s),
-            Ok(_) => (),
-            Err(e) => report(&m.dir, &e),
-        }
-    }
+    let mut sessions = files::<Session>(m, "sessions")?
+        .into_iter()
+        .map(|(_, s)| s)
+        .filter(|s| !s.author.session.is_empty())
+        .collect::<Vec<_>>();
     sessions.sort_by_key(|s| std::cmp::Reverse(s.updated));
     Ok(sessions)
 }
 
-pub fn current(m: &Memory, cwd: &Path, text: &str) -> io::Result<Session> {
-    let mut id = ["ZEHIN_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]
-        .into_iter()
-        .find_map(|k| env::var(k).ok());
-    if id.is_none() {
-        let mut ids = HashSet::new();
-        for (_, step) in steps(m)? {
-            if step.cwd == cwd && step.command.contains("zehin") && step.command.contains(text) {
-                ids.insert(step.author.session);
-            }
-        }
-        if ids.len() == 1 {
-            id = ids.into_iter().next()
-        }
+// One agent can run inside another and then has the variables of both. What
+// each of them is running right now tells them apart.
+fn identity(m: &Memory, cwd: &Path, text: &str) -> io::Result<Option<String>> {
+    if let Ok(id) = env::var("ZEHIN_SESSION") {
+        return Ok(Some(id));
     }
+    let steps = steps(m)?;
+    let mut ids = steps
+        .iter()
+        .map(|(_, s)| s)
+        .filter(|s| s.cwd == cwd && s.command.contains("zehin") && s.command.contains(text))
+        .map(|s| &s.author.session)
+        .collect::<Vec<_>>();
+    ids.dedup();
+    if let [id] = ids[..] {
+        return Ok(Some(id.clone()));
+    }
+    let ids = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]
+        .into_iter()
+        .filter_map(|k| env::var(k).ok());
+    Ok(ids.max_by_key(|id| {
+        let open = steps.iter().any(|(_, s)| &s.author.session == id);
+        (open, read(m, id).updated)
+    }))
+}
+
+pub fn current(m: &Memory, cwd: &Path, text: &str) -> io::Result<Session> {
+    let id = identity(m, cwd, text)?;
     // Nobody else types into a terminal while no agent is at work.
     let owner = id.is_none()
         && !inside_agent()
@@ -192,11 +288,18 @@ pub fn current(m: &Memory, cwd: &Path, text: &str) -> io::Result<Session> {
             ..Default::default()
         };
     }
+    if session.nameless() {
+        session.daily.clear();
+        session.entry.clear()
+    }
     Ok(session)
 }
 
 pub fn status(m: &Memory) -> io::Result<String> {
     let mut out = String::new();
+    for (note, text, reason) in m.waiting()? {
+        out += &format!("Not saved yet in {note}: {} ({reason})\n", text.trim())
+    }
     let mut shown = HashSet::new();
     for s in recent(m)? {
         if shown.insert(s.author.agent.clone()) || s.worked && !s.wrote {
@@ -218,9 +321,9 @@ pub fn status(m: &Memory) -> io::Result<String> {
 }
 
 // Redirect to a file so a large untracked tree cannot block on a full pipe.
-fn git(cwd: &Path, dir: &Path) -> Option<Git> {
+fn git(cwd: &Path) -> Option<Git> {
     let start = Instant::now();
-    let mut output = tempfile::tempfile_in(dir).ok()?;
+    let mut output = tempfile::tempfile().ok()?;
     let mut cmd = Command::new("git");
     #[cfg(windows)]
     {
@@ -285,6 +388,36 @@ pub struct Event {
     stop_hook_active: Option<bool>,
 }
 
+impl Event {
+    pub fn starts(&self) -> bool {
+        self.hook_event_name == "SessionStart"
+    }
+}
+
+/// What does not need the lock, done before others have to wait for it.
+pub struct Ready {
+    event: Event,
+    cwd: PathBuf,
+    git: Option<Git>,
+}
+impl Ready {
+    pub fn new(state: &Path, root: &Path, event: Event) -> Self {
+        let cwd = event.cwd.canonicalize();
+        let cwd = cwd.unwrap_or_else(|_| event.cwd.clone());
+        let file = directory(state, root)
+            .join("sessions")
+            .join(key(&event.session_id));
+        let s = load::<Session>(&file).unwrap_or_default();
+        let needed = match event.hook_event_name.as_str() {
+            "SessionStart" => s.git.is_none(),
+            "Stop" | "SessionEnd" => !s.worked && s.git.is_some(),
+            _ => false,
+        };
+        let git = if needed { git(&cwd) } else { None };
+        Self { event, cwd, git }
+    }
+}
+
 fn input(value: &Value, out: &mut String) {
     match value {
         Value::String(s) => {
@@ -297,7 +430,12 @@ fn input(value: &Value, out: &mut String) {
     }
 }
 
-pub fn hook(m: &mut Memory, agent: &str, e: Event) -> io::Result<String> {
+pub fn start(page: &str) -> Value {
+    json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":page}})
+}
+
+pub fn hook(m: &mut Memory, agent: &str, ready: Ready) -> io::Result<String> {
+    let Ready { event: e, cwd, git } = ready;
     if !matches!(agent, "claude" | "codex") || e.session_id.is_empty() {
         return Err(invalid("Unknown agent or session"));
     }
@@ -307,7 +445,7 @@ pub fn hook(m: &mut Memory, agent: &str, e: Event) -> io::Result<String> {
     if let Some(model) = e.model {
         s.author.model = model
     }
-    s.cwd = e.cwd.canonicalize().unwrap_or(e.cwd);
+    s.cwd = cwd;
     if let Some(path) = e.transcript_path {
         s.transcript = path
     }
@@ -330,7 +468,7 @@ pub fn hook(m: &mut Memory, agent: &str, e: Event) -> io::Result<String> {
         "SessionStart" => {
             s.ended = false;
             if s.git.is_none() {
-                s.git = git(&s.cwd, &m.dir)
+                s.git = git
             }
             // The page matters more than a complete history.
             if open.is_empty()
@@ -342,11 +480,9 @@ pub fn hook(m: &mut Memory, agent: &str, e: Event) -> io::Result<String> {
                 report(&m.dir, &e)
             }
             let source = e.source.unwrap_or_default();
-            let page = crate::page::opening(m, &s, source == "compact")?;
+            let page = crate::page::opening(m, &s, source == "compact");
             s.log(m, "page", json!({"source":source,"text":page}));
-            reply = Some(
-                json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":page}}),
-            );
+            reply = Some(start(&page));
         }
         "PreToolUse" => {
             if !others {
@@ -393,7 +529,7 @@ pub fn hook(m: &mut Memory, agent: &str, e: Event) -> io::Result<String> {
         "Stop" | "SessionEnd" => {
             if !s.worked
                 && let Some(before) = &s.git
-                && let Some(after) = git(&s.cwd, &m.dir)
+                && let Some(after) = git
             {
                 s.worked = *before != after
             }

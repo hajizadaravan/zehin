@@ -5,17 +5,19 @@
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
+    path::Path,
 };
 use zehin_core::search::{Index, ask::Answer};
-use zehin_memory::{Memory, rows};
+use zehin_memory::{Memory, rows, shown};
 
 pub const NOTHING: &str = "Nothing in the notes seems to answer this.";
 pub const UNCLEAR: &str = "Nothing in the notes clearly answers this. The closest lines:";
 
-pub fn search(m: &Memory, phrases: &[String]) -> io::Result<Shown> {
-    let mut index = Index::new(&m.root, &m.state);
+/// Reading the notes takes the most time and needs no lock.
+pub fn ask(root: &Path, state: &Path, phrases: &[String]) -> io::Result<Answer> {
+    let mut index = Index::new(root, state);
     index.refresh(|| false)?;
-    display(m, &index.ask(phrases)?)
+    index.ask(phrases)
 }
 
 pub struct Shown {
@@ -49,7 +51,9 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
         if !seen.insert((&p.path, &p.sentence)) {
             continue;
         }
-        let Ok(path) = m.path(&p.path) else { continue };
+        // The search found it here. A name agents may not write to can
+        // still be read.
+        let path = m.root.join(&p.path);
         if !authors.contains_key(&p.path) {
             let Ok(raw) = fs::read_to_string(&path) else {
                 continue;
@@ -64,7 +68,7 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
         let who = writers[p.line - 1].label();
         let header = format!(
             "{}:{} · {} · {} · {}\n",
-            path.display(),
+            shown(&path),
             p.line,
             cut(&p.heading, 125),
             p.date,

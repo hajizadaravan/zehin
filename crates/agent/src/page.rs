@@ -12,8 +12,13 @@ use zehin_memory::*;
 
 pub fn project(m: &Memory, cwd: &Path, set: Option<&str>) -> io::Result<Option<String>> {
     let file = m.dir.join("projects.json");
-    let mut map: BTreeMap<PathBuf, String> = load(&file)?;
+    let map = load::<BTreeMap<PathBuf, String>>(&file);
     if let Some(p) = set {
+        // A damaged list cannot be read, but it can be started again.
+        let mut map = map.unwrap_or_else(|e| {
+            report(&m.dir, &e);
+            BTreeMap::new()
+        });
         let p = p.replace('\\', "/");
         let path = resolve(&m.root, &p)?;
         if !path.is_dir() {
@@ -23,6 +28,7 @@ pub fn project(m: &Memory, cwd: &Path, set: Option<&str>) -> io::Result<Option<S
         save(&file, &map)?;
         return Ok(Some(p));
     }
+    let map = map?;
     Ok(cwd.ancestors().find_map(|dir| map.get(dir).cloned()))
 }
 
@@ -95,68 +101,142 @@ struct Page {
     held: BTreeMap<String, Vec<(usize, String)>>,
     waiting: Vec<String>,
     rules: Vec<Rule>,
-    review: BTreeMap<(String, String), Vec<(usize, String)>>,
+    changed: Vec<Changed>,
+    trouble: Vec<String>,
+}
+
+/// Rules that are not the accepted ones, or were never accepted.
+pub struct Changed {
+    note: String,
+    accepted: Option<String>,
+    text: String,
 }
 
 /// Something only the owner can settle.
 pub enum Ask {
     Lines {
         note: String,
-        who: String,
         lines: Vec<(usize, String)>,
+    },
+    Change {
+        change: Changed,
+        who: String,
     },
     Rule(Proposal),
 }
 impl Ask {
     pub fn title(&self) -> String {
         match self {
-            Ask::Lines { note, who, lines } => {
-                format!("\n{note} · {} lines · {who}", lines.len())
+            Ask::Lines { note, lines } => {
+                format!("\n{note} · {} lines changed outside Zehin", lines.len())
+            }
+            Ask::Change { change, who } if change.accepted.is_some() => {
+                format!("\n{} · rules changed by {who}", change.note)
+            }
+            Ask::Change { change, who } => {
+                format!("\n{} · new rules by {who}", change.note)
             }
             Ask::Rule(p) => format!("\nNew rule proposed by {}", p.author.label()),
         }
     }
-    pub fn lines(&self) -> Vec<&str> {
+    pub fn lines(&self) -> Vec<String> {
         match self {
-            Ask::Lines { lines, .. } => lines.iter().map(|(_, s)| s.as_str()).collect(),
-            Ask::Rule(p) => vec![&p.text],
+            Ask::Lines { lines, .. } => lines.iter().map(|(_, s)| s.clone()).collect(),
+            Ask::Change { change, .. } => change.lines(),
+            Ask::Rule(p) => vec![p.text.clone()],
         }
     }
     pub fn answer(self, m: &mut Memory, cwd: &Path, yes: bool) -> io::Result<()> {
         match self {
-            Ask::Lines { note, lines, .. } if yes => {
+            Ask::Lines { note, lines } if yes => {
                 for (i, text) in lines {
                     m.approve(&note, i, &text)?
                 }
             }
-            Ask::Lines { .. } => (),
-            Ask::Rule(p) => {
-                if yes {
-                    let note = m
-                        .roles
-                        .rules
-                        .first()
-                        .ok_or_else(|| invalid("No rules note configured"))?
-                        .clone();
-                    let mut author = p.author.clone();
-                    author.approved = true;
-                    m.write(Request {
-                        author,
-                        cwd: cwd.into(),
-                        note,
-                        text: p.text.clone(),
-                        replace: vec![],
-                    })?;
+            Ask::Change { change, .. } if yes => {
+                let now = optional(fs::read_to_string(m.path(&change.note)?))?;
+                if now.unwrap_or_default() != change.text {
+                    return Err(invalid("The rules changed during review"));
                 }
-                let file = m.dir.join("proposed.json");
-                let mut list: Vec<Proposal> = load(&file)?;
-                list.retain(|q| q.author.id != p.author.id);
-                save(&file, &list)?;
+                m.accept(&change.note, &change.text)?
+            }
+            Ask::Lines { .. } | Ask::Change { .. } => (),
+            Ask::Rule(p) => {
+                let id = p.author.id.clone();
+                let result = if yes { adopt(m, cwd, p) } else { Ok(()) };
+                if result.is_ok() || m.kept(&id) {
+                    let file = m.dir.join("proposed.json");
+                    let mut list: Vec<Proposal> = load(&file)?;
+                    list.retain(|q| q.author.id != id);
+                    save(&file, &list)?;
+                }
+                return result;
             }
         }
         Ok(())
     }
 }
+
+// Write the rule into the note and into the accepted rules, each as it is.
+// Other changes in the note keep waiting.
+fn adopt(m: &mut Memory, cwd: &Path, p: Proposal) -> io::Result<()> {
+    let note = m.roles.rules.first().cloned();
+    let note = note.ok_or_else(|| invalid("No rules note configured"))?;
+    let old = optional(fs::read_to_string(m.path(&note)?))?.unwrap_or_default();
+    let accepted = m.accepted(&note, &old)?.unwrap_or_default();
+    let text = if !p.text.starts_with("- ") && rows(&old).any(|l| l.starts_with("- ")) {
+        format!("- {}", p.text)
+    } else {
+        p.text
+    };
+    let id = p.author.id.clone();
+    let result = m.write(Request {
+        author: Author {
+            approved: true,
+            ..p.author
+        },
+        cwd: cwd.into(),
+        note: note.clone(),
+        text: text.clone(),
+        replace: vec![],
+        top: true,
+    });
+    if (result.is_ok() || m.kept(&id)) && !rows(&accepted).any(|l| l == text) {
+        m.accept(&note, &insert(&accepted, &text, true))?
+    }
+    result
+}
+
+impl Changed {
+    // What is added and removed, under the heading it belongs to.
+    fn lines(&self) -> Vec<String> {
+        let old = self.accepted.as_deref().unwrap_or_default();
+        let nobody = Author::default();
+        let before = vec![nobody.clone(); rows(old).count()];
+        let after = rows(&self.text).collect::<Vec<_>>();
+        let mut out = vec![];
+        let mut title = None;
+        for h in history::follow(old, &before, &self.text, &nobody, None).hunks {
+            if h.before.trim_end() == h.after.trim_end() {
+                continue;
+            }
+            let above = &after[..(h.at - 1).min(after.len())];
+            let heading = above.iter().rposition(|l| depth(l) > 0);
+            if heading != title
+                && let Some(i) = heading
+            {
+                out.push(format!("  {}", after[i]))
+            }
+            title = heading;
+            for (sign, text) in [("-", h.before), ("+", h.after)] {
+                let lines = rows(&text).filter(|l| !l.trim().is_empty());
+                out.extend(lines.map(|l| format!("{sign} {l}")))
+            }
+        }
+        out
+    }
+}
+
 // A line with the indented ones under it, which mean nothing alone.
 struct Rule {
     local: bool,
@@ -165,95 +245,144 @@ struct Rule {
     text: String,
 }
 
-// The block of properties before a note's own text.
-fn properties(text: &str) -> usize {
-    let mut lines = rows(text).map(str::trim_end);
-    if lines.next() != Some("---") {
-        return 0;
+fn parse(text: &str, local: bool, m: &Memory) -> Vec<Rule> {
+    let mut rules: Vec<Rule> = vec![];
+    let mut first = 0;
+    let mut pin = false;
+    let mut title = String::new();
+    // Headings also end the rule before them.
+    let mut open = false;
+    for line in rows(text).skip(properties(text)) {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let marked = line.contains("beyin:pin");
+        let depth = depth(line);
+        if depth > 0 {
+            if depth <= first {
+                first = 0
+            }
+            let heading = line[depth..].trim();
+            if marked || m.roles.first.iter().any(|h| h == heading) {
+                first = depth
+            }
+            title = line.into();
+            open = false;
+            continue;
+        }
+        if marked && line.trim().starts_with("<!--") && line.trim().ends_with("-->") {
+            pin = true;
+            continue;
+        }
+        if line.trim_matches(['-', '*', '_', ' ']).is_empty() {
+            continue;
+        }
+        if line.starts_with([' ', '\t'])
+            && open
+            && let Some(rule) = rules.last_mut()
+        {
+            rule.first |= marked;
+            rule.text += &format!("\n{line}");
+            continue;
+        }
+        rules.push(Rule {
+            local,
+            first: first > 0 || pin || marked,
+            heading: title.clone(),
+            text: line.into(),
+        });
+        open = true;
+        pin = false;
     }
-    lines.position(|l| l == "---").map_or(0, |i| i + 2)
+    rules
 }
 
 impl Page {
-    fn read(&mut self, m: &Memory, name: &str, rule: Option<bool>) -> io::Result<Vec<String>> {
-        let mut result = vec![];
-        let Some(text) = optional(fs::read_to_string(m.path(name)?))? else {
-            return Ok(result);
+    // One part that cannot be read must not take the others away.
+    fn part<T: Default>(&mut self, m: &Memory, name: &str, result: io::Result<T>) -> T {
+        result.unwrap_or_else(|e| {
+            report(&m.dir, &format!("{name}: {e}"));
+            if !self.trouble.iter().any(|t| t == name) {
+                self.trouble.push(name.into())
+            }
+            T::default()
+        })
+    }
+
+    fn rules_of(&mut self, m: &Memory, name: &str, local: bool) {
+        let read = || {
+            let text = optional(fs::read_to_string(m.path(name)?))?.unwrap_or_default();
+            Ok((m.accepted(name, &text)?, text))
         };
-        let mut first = 0;
-        let mut pin = false;
-        let mut title = String::new();
-        // Lines that are left out also end the rule before them.
-        let mut last = None;
+        let (accepted, text) = self.part(m, name, read());
+        if self.trouble.iter().any(|t| t == name) {
+            // What was accepted does not depend on the note.
+            let old = m.accepted(name, "").ok().flatten().unwrap_or_default();
+            self.rules.extend(parse(&old, local, m));
+            return;
+        }
+        let old = accepted.as_deref().unwrap_or_default();
+        self.rules.extend(parse(old, local, m));
+        if !alike(old, &text) {
+            self.changed.push(Changed {
+                note: name.into(),
+                accepted,
+                text,
+            })
+        }
+    }
+
+    // The lines of a note that may be shown. In the days only single tasks
+    // are, so there nothing depends on what stands above a line.
+    fn read(&mut self, m: &Memory, name: &str, day: bool) -> Vec<String> {
+        let text = m
+            .path(name)
+            .and_then(|path| optional(fs::read_to_string(path)));
+        let Some(text) = self.part(m, name, text) else {
+            return vec![];
+        };
+        let mut result = vec![];
         let skip = properties(&text);
+        // A strange heading or item can turn around what is under it.
+        let mut under = 0;
+        let mut item = None;
         for (i, (line, who)) in rows(&text).zip(m.authors(name, &text)).enumerate() {
             if i < skip || line.trim().is_empty() {
                 continue;
             }
-            if who.withheld() && !who.approved {
+            let depth = depth(line);
+            let indent = line.len() - line.trim_start().len();
+            if depth > 0 && depth <= under {
+                under = 0
+            }
+            if depth > 0 || item.is_some_and(|n| indent <= n) {
+                item = None
+            }
+            let strange = who.withheld() && !who.approved;
+            if strange && depth > 0 && under == 0 {
+                under = depth
+            } else if strange && item.is_none() {
+                item = Some(indent)
+            }
+            if strange || !day && (under > 0 || item.is_some()) {
                 let held = self.held.entry(name.into()).or_default();
                 held.push((i, line.into()));
-                continue;
-            }
-            if let Some(local) = rule {
-                if !who.owner() && !who.approved {
-                    let key = (name.to_owned(), who.label());
-                    self.review.entry(key).or_default().push((i, line.into()));
-                    continue;
-                }
-                let heading = line.trim_start_matches('#');
-                let depth = line.len() - heading.len();
-                if depth > 0 && heading.starts_with(' ') {
-                    if depth <= first {
-                        first = 0
-                    }
-                    if m.roles.first.iter().any(|h| h == heading.trim())
-                        || line.contains("beyin:pin")
-                    {
-                        first = depth
-                    }
-                    title = line.into();
-                    continue;
-                }
-                let marked = line.contains("beyin:pin");
-                if marked && line.trim().starts_with("<!--") && line.trim().ends_with("-->") {
-                    pin = true;
-                    continue;
-                }
-                if line.trim_matches(['-', '*', '_', ' ']).is_empty() {
-                    continue;
-                }
-                if line.starts_with([' ', '\t'])
-                    && last == Some(self.rules.len())
-                    && let Some(rule) = self.rules.last_mut()
-                {
-                    rule.first |= marked;
-                    rule.text += &format!("\n{line}");
-                    continue;
-                }
-                self.rules.push(Rule {
-                    local,
-                    first: first > 0 || pin || marked,
-                    heading: title.clone(),
-                    text: line.into(),
-                });
-                last = Some(self.rules.len());
-                pin = false;
             } else {
                 result.push(line.into())
             }
         }
-        Ok(result)
+        result
     }
-    fn collect(m: &Memory, cwd: &Path) -> io::Result<Self> {
+    fn collect(m: &Memory, cwd: &Path) -> Self {
         let mut p = Page::default();
         for name in &m.roles.rules {
-            p.read(m, name, Some(false))?;
+            p.rules_of(m, name, false)
         }
-        for name in project_rules(m, cwd)? {
-            p.read(m, &name, Some(true))?;
+        let local = project_rules(m, cwd);
+        for name in p.part(m, "projects.json", local) {
+            p.rules_of(m, &name, true)
         }
-        Ok(p)
+        p
     }
     fn warnings(&self, m: &Memory) -> String {
         let mut out = String::new();
@@ -263,21 +392,40 @@ impl Page {
                 lines.len()
             )
         }
-        for ((name, who), lines) in &self.review {
-            out += &format!(
-                "{} rule lines by {who} in {name} wait for the owner's zehin approve.\n",
-                lines.len()
-            )
+        for c in &self.changed {
+            out += &if c.accepted.is_some() {
+                format!(
+                    "{} changed since the owner accepted it. Shown are the accepted rules. The owner can see the change with zehin approve.\n",
+                    c.note
+                )
+            } else {
+                format!(
+                    "The rules in {} are not shown until the owner accepts them with zehin approve.\n",
+                    c.note
+                )
+            }
         }
-        if troubled(&m.dir) || troubled(&m.state.join("memory")) {
+        if !self.trouble.is_empty() {
+            let names = self.trouble.join(", ");
+            out += &format!("Could not read {}. ", clip(&names, 300, ""))
+        }
+        let late = m.waiting().map_or(0, |w| w.len());
+        if late > 0 {
+            out += &format!("Entries not saved yet: {late}. ")
+        }
+        if late > 0
+            || !self.trouble.is_empty()
+            || troubled(&m.dir)
+            || troubled(&m.state.join("memory"))
+        {
             out += "Something failed. Run zehin status.\n"
         }
         out
     }
 }
 
-pub fn rules(m: &Memory, cwd: &Path) -> io::Result<String> {
-    let p = Page::collect(m, cwd)?;
+pub fn rules(m: &Memory, cwd: &Path) -> String {
+    let p = Page::collect(m, cwd);
     let mut s = String::new();
     let mut heading = "";
     for r in &p.rules {
@@ -287,40 +435,53 @@ pub fn rules(m: &Memory, cwd: &Path) -> io::Result<String> {
         }
         s += &format!("{}\n", r.text)
     }
-    s += &p.warnings(m);
-    Ok(s)
+    s + &p.warnings(m)
 }
 
 pub fn asks(m: &Memory, cwd: &Path) -> io::Result<Vec<Ask>> {
-    let mut p = Page::collect(m, cwd)?;
+    let mut p = Page::collect(m, cwd);
     for name in m.roles.about.iter().chain(&m.roles.open) {
-        p.read(m, name, None)?;
+        p.read(m, name, false);
     }
-    if let Some(name) = target(m, cwd, None)?
+    let project = target(m, cwd, None);
+    if let Some(name) = p.part(m, "projects.json", project)
         && !p.held.contains_key(&name)
-        && !m.roles.rules.contains(&name)
+        && !m.roles.rule(&name)
     {
-        p.read(m, &name, None)?;
+        p.read(m, &name, false);
     }
-    waiting(&mut p, m)?;
-    let held = p
-        .held
-        .into_iter()
-        .map(|(note, lines)| ((note, "changed outside Zehin".to_owned()), lines));
+    waiting(&mut p, m);
+    let held = p.held.into_iter();
     let mut asks = held
-        .chain(p.review)
-        .map(|((note, who), lines)| Ask::Lines { note, who, lines })
+        .map(|(note, lines)| Ask::Lines { note, lines })
         .collect::<Vec<_>>();
+    for change in p.changed {
+        let mut who = vec![];
+        for author in m.authors(&change.note, &change.text) {
+            let name = match author.label().as_str() {
+                "" | "outside" | "unknown" => "something outside Zehin".into(),
+                name => name.to_owned(),
+            };
+            if !author.owner() && !author.approved && !who.contains(&name) {
+                who.push(name)
+            }
+        }
+        if who.is_empty() {
+            who.push("somebody".into())
+        }
+        let who = who.join(", ");
+        asks.push(Ask::Change { change, who })
+    }
     let proposals: Vec<Proposal> = load(&m.dir.join("proposed.json"))?;
     asks.extend(proposals.into_iter().map(Ask::Rule));
     Ok(asks)
 }
 
 // Open questions live in the days, where the owner can tick them.
-fn waiting(p: &mut Page, m: &Memory) -> io::Result<()> {
+fn waiting(p: &mut Page, m: &Memory) {
     for day in days(14) {
         let name = format!("{}/{day}.md", m.roles.daily);
-        let lines = p.read(m, &name, None)?;
+        let lines = p.read(m, &name, true);
         // The rest of a day is never on the page, so nothing of it is held.
         if let Some(held) = p.held.get_mut(&name) {
             held.retain(|(_, l)| unticked(l));
@@ -331,7 +492,6 @@ fn waiting(p: &mut Page, m: &Memory) -> io::Result<()> {
         let open = lines.into_iter().filter(|l| unticked(l));
         p.waiting.extend(open.map(|l| format!("{l} ({day})")))
     }
-    Ok(())
 }
 fn unticked(line: &str) -> bool {
     line.trim_start().starts_with("- [ ]")
@@ -356,37 +516,38 @@ fn size(s: &str) -> usize {
     s.chars().count()
 }
 
-pub fn opening(m: &Memory, s: &Session, compact: bool) -> io::Result<String> {
-    let mut p = Page::collect(m, &s.cwd)?;
+pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
+    let mut p = Page::collect(m, &s.cwd);
     let mut about = vec![];
     for name in &m.roles.about {
-        about.extend(p.read(m, name, None)?)
+        about.extend(p.read(m, name, false))
     }
     let mut project = vec![];
     let mut rest = String::new();
-    if let Some(name) = target(m, &s.cwd, None)?
-        && !m.roles.rules.contains(&name)
-        && !project_rules(m, &s.cwd)?.contains(&name)
+    let note = target(m, &s.cwd, None);
+    if let Some(name) = p.part(m, "projects.json", note)
+        && !m.roles.rule(&name)
     {
-        project = p.read(m, &name, None)?;
+        project = p.read(m, &name, false);
         rest = format!(", the rest is in {name}");
     }
-    let mut sessions = vec![];
-    for session in recent(m)?
-        .into_iter()
+    let sessions = recent(m);
+    let sessions = p
+        .part(m, "sessions", sessions)
+        .iter()
         .filter(|other| other.author.session != s.author.session && !other.idle())
         .take(3)
-    {
-        sessions.push(session.status())
-    }
-    waiting(&mut p, m)?;
+        .map(Session::status)
+        .collect();
+    waiting(&mut p, m);
     for name in &m.roles.open {
-        let items = p.read(m, name, None)?;
+        let items = p.read(m, name, false);
         p.waiting.extend(items);
     }
     p.waiting
         .extend(project.iter().filter(|l| unticked(l)).cloned());
-    let proposals: Vec<Proposal> = load(&m.dir.join("proposed.json"))?;
+    let proposals = load::<Vec<Proposal>>(&m.dir.join("proposed.json"));
+    let proposals = p.part(m, "proposed.json", proposals);
     if !proposals.is_empty() {
         p.waiting.push(format!(
             "{} proposed rules. Run zehin approve.",
@@ -400,10 +561,10 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> io::Result<String> {
     let found = env::split_paths(&path).any(|dir| dir.join(&program).is_file());
     let mut how = format!(
         "My notes are in `{}`: my decisions, rules, projects. This page is only part of them. If the answer or a choice in the work could be there, search first: `zehin find \"words\" \"other words\"`.\nWrite down a decision with `zehin note \"…\"`, adding `--said` if it is mine. When you finish, `zehin done \"…\"`.\n",
-        m.root.display()
+        shown(&m.root)
     );
     if !found && let Ok(exe) = env::current_exe() {
-        how += &format!("Run zehin as `{}`.\n", exe.display())
+        how += &format!("Run zehin as `{}`.\n", shown(&exe))
     }
     if compact {
         how += "After compaction, record decisions you have not written down yet.\n"
@@ -465,7 +626,7 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> io::Result<String> {
     }
     let fixed = size(&global) + size(&local) + size(&more);
     if fixed + size(&how) + size(&trouble) > limit {
-        return Ok(take(&format!("{more}{trouble}{how}"), limit));
+        return take(&format!("{more}{trouble}{how}"), limit);
     }
     free -= fixed;
     // The shortest first: what it does not need goes to the longer ones.
@@ -487,7 +648,5 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> io::Result<String> {
         free -= size(text);
     }
     let [(about, _), (project, _), (sessions, _), (waiting, _)] = parts;
-    Ok(format!(
-        "{about}{global}{more}{how}{project}{local}{sessions}{waiting}{trouble}"
-    ))
+    format!("{about}{global}{more}{how}{project}{local}{sessions}{waiting}{trouble}")
 }

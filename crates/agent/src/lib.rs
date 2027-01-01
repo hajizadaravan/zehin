@@ -10,8 +10,8 @@ mod session;
 mod setup;
 use std::{
     env,
-    io::{self, BufRead, IsTerminal, Write},
-    path::Path,
+    io::{self, BufRead, Write},
+    path::{Path, PathBuf},
 };
 use zehin_memory::*;
 
@@ -167,22 +167,25 @@ fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<S
             let old = old.unwrap_or_default();
             (note, entry(&old, &day, &format!("{text}{source}")), vec![])
         };
-        if m.roles.rules.contains(&note)
-            || m.roles
-                .project_rules
-                .iter()
-                .any(|file| Path::new(&note).ends_with(file))
-        {
+        if m.roles.rule(&note) {
             return Err(invalid("Propose a rule with zehin note --rule"));
         }
         let new = !m.path(&note)?.exists();
-        m.write(Request {
+        let id = author.id.clone();
+        let saved = m.write(Request {
             author,
             cwd: cwd.into(),
             note: note.clone(),
             text: entry,
             replace,
-        })?;
+            top: false,
+        });
+        if saved.is_err() && m.kept(&id) {
+            // It will be saved. Do not ask the agent for it again.
+            s.wrote = true;
+            s.store(m)?
+        }
+        saved?;
         let new = if new { " (new note)" } else { "" };
         out += &format!("Saved in {note}{new}.\n");
     }
@@ -203,6 +206,7 @@ fn approve(
 ) -> io::Result<String> {
     let asks = {
         let mut m = Memory::open(state, folder)?;
+        session::nobody_approves(&m)?;
         if !session::busy(&m)? {
             m.scan(&Observation::outside())?;
         }
@@ -225,9 +229,40 @@ fn approve(
             return Err(invalid("Review interrupted"));
         }
         let yes = matches!(answer.trim().to_lowercase().as_str(), "y" | "yes");
-        ask.answer(&mut Memory::open(state, folder)?, cwd, yes)?;
+        let mut m = Memory::open(state, folder)?;
+        session::nobody_approves(&m)?;
+        ask.answer(&mut m, cwd, yes)?;
     }
     Ok(String::new())
+}
+
+fn hook(state: &Path, agent: &str, input: &mut impl BufRead) -> io::Result<String> {
+    let event: session::Event = serde_json::from_reader(input)?;
+    let starts = event.starts();
+    let folder = active(state)?;
+    let result = (|| {
+        let ready = session::Ready::new(state, &folder.canonicalize()?, event);
+        session::hook(&mut Memory::open(state, &folder)?, agent, ready)
+    })();
+    match result {
+        // Silence would look as if there were no rules.
+        Err(e) if starts => {
+            report(&place(state), &e);
+            let page = format!(
+                "Zehin could not read my notes in `{}`: {e}. You have none of my rules or decisions now. Tell me so, and see `zehin status`.\n",
+                shown(&folder)
+            );
+            Ok(session::start(&page).to_string())
+        }
+        result => result,
+    }
+}
+
+// Where to report a fault even when the memory does not open.
+fn place(state: &Path) -> PathBuf {
+    active(state)
+        .map(|root| directory(state, &root.canonicalize().unwrap_or(root)))
+        .unwrap_or_else(|_| state.join("memory"))
 }
 
 fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> io::Result<String> {
@@ -244,26 +279,32 @@ fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> i
     if cmd == "setup" {
         return setup::setup(&state, rest);
     }
+    if cmd == "hook" && rest.len() == 2 && rest[0] == "--agent" {
+        return hook(&state, &rest[1], input);
+    }
     let folder = active(&state)?;
     let cwd = env::current_dir()?.canonicalize()?;
     if cmd == "approve" && rest.is_empty() {
-        if !io::stdin().is_terminal() || !io::stdout().is_terminal() || session::inside_agent() {
-            return Err(invalid("Only you can approve, in your own terminal"));
-        }
+        session::owner_only()?;
         return approve(&state, &folder, &cwd, input, out);
     }
+    let answer = if cmd == "find" && !rest.is_empty() {
+        Some(find::ask(&folder.canonicalize()?, &state, rest)?)
+    } else {
+        None
+    };
     let mut m = Memory::open(&state, &folder)?;
+    if let Some(answer) = answer {
+        let shown = find::display(&m, &answer)?;
+        let s = session::current(&m, &cwd, &rest[0])?;
+        s.log(
+            &m,
+            "search",
+            serde_json::json!({"phrases":rest,"found":shown.found}),
+        );
+        return Ok(shown.text);
+    }
     match cmd.as_str() {
-        "find" if !rest.is_empty() => {
-            let shown = find::search(&m, rest)?;
-            let s = session::current(&m, &cwd, &rest[0])?;
-            s.log(
-                &m,
-                "search",
-                serde_json::json!({"phrases":rest,"found":shown.found}),
-            );
-            Ok(shown.text)
-        }
         "project" if rest.len() <= 1 => Ok(format!(
             "{}\n",
             page::project(&m, &cwd, rest.first().map(String::as_str))?
@@ -271,11 +312,8 @@ fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> i
                 .unwrap_or("No project")
         )),
         "note" | "done" => write(&mut m, &cwd, cmd, rest),
-        "rules" if rest.is_empty() => page::rules(&m, &cwd),
+        "rules" if rest.is_empty() => Ok(page::rules(&m, &cwd)),
         "status" if rest.is_empty() => session::status(&m),
-        "hook" if rest.len() == 2 && rest[0] == "--agent" => {
-            session::hook(&mut m, &rest[1], serde_json::from_reader(input)?)
-        }
         _ => Err(invalid(HELP)),
     }
 }
@@ -295,10 +333,7 @@ pub fn run(
         Ok(()) => 0,
         Err(e) if args.first().is_some_and(|arg| arg == "hook") => {
             if let Ok(state) = state() {
-                let dir = active(&state)
-                    .map(|root| directory(&state, &root.canonicalize().unwrap_or(root)))
-                    .unwrap_or_else(|_| state.join("memory"));
-                report(&dir, &e);
+                report(&place(&state), &e);
             }
             0
         }

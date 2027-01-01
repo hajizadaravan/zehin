@@ -169,9 +169,11 @@ fn rules_are_whole_pins_survive_compaction_and_agent_edits_wait() {
     h.event("a", "PostToolUse", json!({}));
     h.output(&["note", "--rule", "proposal"]);
     assert!(!h.cmd().arg("approve").output().unwrap().status.success());
-    assert!(!h.output(&["rules"]).contains("Agent added"));
+    let rules = h.output(&["rules"]);
+    assert!(rules.contains("Last required") && !rules.contains("Agent added"));
     let page = h.page("b", "startup");
     assert!(page.contains("zehin approve") && !page.contains("Agent added"));
+    assert!(page.contains("## Keep\nLast required"));
     assert_eq!(
         fs::read_to_string(h.root.join("Rules.md")).unwrap(),
         "Agent added this"
@@ -234,7 +236,7 @@ fn broken_and_missing_files_fail_open() {
     let h = Home::new();
     h.page("a", "startup");
     h.put(".zehin/memory.json", "{");
-    assert!(h.event("a", "SessionStart", json!({})).is_empty());
+    assert!(h.page("a", "startup").contains("failed"));
     h.put(".zehin/memory.json", "{}");
     assert!(h.page("a", "startup").contains("failed"));
     assert_eq!(
@@ -252,9 +254,16 @@ fn broken_and_missing_files_fail_open() {
     assert!(h.event("a", "PreToolUse", json!({})).is_empty());
     assert_eq!(fs::read_dir(h.dir().join("steps")).unwrap().count(), 1);
     fs::write(h.dir().join("projects.json"), "bad").unwrap();
-    assert!(h.event("a", "SessionStart", json!({})).is_empty());
+    assert!(
+        h.page("a", "startup")
+            .contains("Could not read projects.json")
+    );
+    h.output(&["project", "Projects/Yeni.md"]);
+    assert!(!h.page("a", "startup").contains("Could not read"));
     let dir = h.dir();
     fs::rename(&h.root, h.home.path().join("moved")).unwrap();
+    let page = h.page("a", "startup");
+    assert!(page.contains("could not read my notes") && page.contains("none of my rules"));
     assert!(h.event("a", "PreToolUse", json!({})).is_empty());
     assert!(
         !h.cmd()
@@ -386,7 +395,7 @@ fn writes_in_parallel_and_retry_after_kill() {
     let mut b = put("second");
     assert!(a.wait().unwrap().success() && b.wait().unwrap().success());
     let mut child = put("third");
-    let pending = h.dir().join("pending.json");
+    let pending = h.dir().join("pending").join(key("third"));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while !pending.exists()
         && child.try_wait().unwrap().is_none()
@@ -468,9 +477,45 @@ fn a_moved_program_replaces_its_own_lines_only() {
         once.matches("--agent").count(),
         twice.matches("--agent").count()
     );
-    fs::write(&path, twice.replace("hook --agent", "hook --quiet --agent")).unwrap();
-    let out = h.cmd().args(["setup", "--apply"]).output().unwrap();
-    assert!(String::from_utf8(out.stderr).unwrap().contains("by hand"));
+    // Back to this program, one line no longer works and one waits longer.
+    h.output(&["setup", "--apply"]);
+    let broken = once
+        .replacen("hook --agent", "hook --quiet --agent", 1)
+        .replacen("\"timeout\":3", "\"timeout\":9", 1);
+    assert!(broken.contains("--quiet") && broken.contains(":9"));
+    fs::write(&path, broken).unwrap();
+    h.output(&["setup", "--apply"]);
+    let fixed = fs::read_to_string(&path).unwrap();
+    assert!(!fixed.contains("--quiet") && fixed.contains("\"timeout\":9"));
+    assert_eq!(fixed.matches("--agent").count(), 5);
+}
+
+#[test]
+fn removal_needs_neither_the_record_nor_the_same_group() {
+    let h = Home::new();
+    fs::create_dir(h.home.path().join(".claude")).unwrap();
+    let path = h.home.path().join(".claude/settings.json");
+    h.output(&["setup", "--apply"]);
+    let mut v: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let other = json!({"type":"command","command":"/bin/zehin-backup","args":["now"]});
+    v["hooks"]["Stop"][0]["hooks"]
+        .as_array_mut()
+        .unwrap()
+        .push(other.clone());
+    v["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] = json!(60);
+    v["hooks"]["PreToolUse"][0]["matcher"] = json!("Bash");
+    fs::write(&path, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    for entry in fs::read_dir(h.state.join("memory")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.to_string_lossy().contains("setup-") {
+            fs::remove_file(path).unwrap()
+        }
+    }
+    h.output(&["setup", "--remove", "--apply"]);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(),
+        json!({"hooks":{"Stop":[{"hooks":[other]}]}})
+    );
 }
 
 #[test]
@@ -488,48 +533,79 @@ fn a_weak_result_says_so_and_names_words_found_nowhere() {
     assert_eq!(last["found"], json!([["Server.md", 1]]));
 }
 
-// A real terminal, because the command refuses anything else.
+// A real terminal, because the command refuses anything else. It is started
+// apart from this test, which an agent may be running.
+#[cfg(target_os = "linux")]
+fn approve(h: &Home, shell: &str, answers: &str, variable: &str) -> String {
+    let out = h.home.path().join("approve.log");
+    let _ = fs::remove_file(&out);
+    fs::write(h.home.path().join("answers"), answers).unwrap();
+    let script = format!(
+        "sleep 0.1; script -qec \"'{}' approve\" /dev/null <answers >part 2>&1; mv part approve.log",
+        env!("CARGO_BIN_EXE_zehin-agent")
+    );
+    h.cmd()
+        .env_remove("ZEHIN_SESSION")
+        .env_remove("ZEHIN_AGENT")
+        .env(variable, "x")
+        .get_envs()
+        .fold(&mut Command::new("setsid"), |c, (k, v)| match v {
+            Some(v) => c.env(k, v),
+            None => c.env_remove(k),
+        })
+        .current_dir(h.home.path())
+        .args(["--fork", shell, "-c", &script])
+        .status()
+        .unwrap();
+    for _ in 0..500 {
+        if let Ok(text) = fs::read_to_string(&out) {
+            return text;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("no answer")
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn only_the_owner_accepts_outside_lines_and_rules() {
     let h = Home::new();
-    h.put("Rules.md", "Köhnə qayda\n");
+    h.put("Rules.md", "# Rules\n- Köhnə qayda\n\n## Never\n- Silmək\n");
+    h.put("About me.md", "Ada\n");
     h.page("a", "startup");
-    h.put("Rules.md", "Köhnə qayda\nBaşqa redaktordan\n");
+    h.put(
+        "Rules.md",
+        "# Rules\n- Köhnə qayda\n\n- Silmək\n- Başqa redaktordan\n",
+    );
+    h.put("About me.md", "Ada\n## Bunlar səhvdir:\nÇörəkçi\n");
     h.output(&["note", "--rule", "Agentin təklifi"]);
     let page = h.page("a", "startup");
-    assert!(page.contains("held back") && !page.contains("Başqa redaktordan"));
-    let approve = |agent: bool| {
-        let mut c = Command::new("script");
-        c.args([
-            "-qec",
-            &format!("'{}' approve", env!("CARGO_BIN_EXE_zehin-agent")),
-        ])
-        .arg("/dev/null")
-        .current_dir(h.home.path())
-        .env("ZEHIN_STATE", &h.state)
-        .env("ZEHIN_FOLDER", &h.root)
-        .env_remove("CLAUDECODE")
-        .env_remove("CLAUDE_CODE_SESSION_ID")
-        .env_remove("CODEX_THREAD_ID")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped());
-        if agent {
-            c.env("CODEX_THREAD_ID", "x");
-        }
-        let mut child = c.spawn().unwrap();
-        child.stdin.take().unwrap().write_all(b"y\ny\n").unwrap();
-        let out = child.wait_with_output().unwrap().stdout;
-        String::from_utf8(out).unwrap()
-    };
-    assert!(approve(true).contains("Only you can approve"));
-    let asked = approve(false);
-    assert!(asked.contains("Başqa redaktordan") && asked.contains("Agentin təklifi"));
-    let page = h.page("a", "startup");
-    for rule in ["Köhnə qayda", "Başqa redaktordan", "Agentin təklifi"] {
-        assert!(page.lines().any(|l| l == rule), "{page}")
+    assert!(page.contains("## Never\n- Silmək") && !page.contains("Başqa redaktordan"));
+    assert!(page.contains("held back") && !page.contains("Çörəkçi"));
+    let refused = "Only you can approve";
+    assert!(approve(&h, "sh", "y\n", "CODEX_THREAD_ID").contains(refused));
+    let claude = h.home.path().join("claude");
+    std::os::unix::fs::symlink("/bin/sh", &claude).unwrap();
+    assert!(approve(&h, claude.to_str().unwrap(), "y\n", "OTHER").contains(refused));
+    h.event(
+        "a",
+        "PreToolUse",
+        json!({"tool_input":{"command":"setsid zehin approve"}}),
+    );
+    assert!(approve(&h, "sh", "y\n", "OTHER").contains("An agent is running"));
+    h.event("a", "PostToolUse", json!({}));
+    // No to the changed note, yes to the proposed rule.
+    let asked = approve(&h, "sh", "y\nn\ny\n", "OTHER");
+    for line in ["- ## Never", "+ - Başqa redaktordan", "Agentin təklifi"] {
+        assert!(asked.contains(line), "{asked}")
     }
-    assert!(approve(false).contains("Nothing waits"));
+    let page = h.page("a", "startup");
+    assert!(page.contains("- Köhnə qayda\n- Agentin təklifi\n## Never\n- Silmək"));
+    assert!(!page.contains("Başqa redaktordan") && page.contains("Çörəkçi"));
+    assert!(!approve(&h, "sh", "y\n", "OTHER").contains("Agentin təklifi"));
+    let page = h.page("a", "startup");
+    assert!(page.contains("- Başqa redaktordan") && !page.contains("## Never"));
+    assert!(approve(&h, "sh", "", "OTHER").contains("Nothing waits"));
 }
 
 #[test]
@@ -580,4 +656,100 @@ fn a_note_with_sections_gets_one_for_the_day() {
     let found = h.output(&["find", "saat açılır"]);
     assert!(found.contains(&format!("{} · you", today())), "{found}");
     assert!(h.output(&["note", "--help"]).starts_with("Usage"));
+}
+
+#[test]
+fn a_note_that_cannot_be_read_leaves_the_rest_of_the_page() {
+    let h = Home::new();
+    h.put("Rules.md", "- Do not rush.\n");
+    h.put("About me.md", "Ada\n");
+    h.put(
+        ".zehin/memory.json",
+        r#"{"about":["Bad.md","About me.md"]}"#,
+    );
+    fs::write(h.root.join("Bad.md"), b"\xff").unwrap();
+    let page = h.page("a", "startup");
+    assert!(page.contains("Could not read Bad.md") && page.contains("Ada"));
+    fs::write(h.root.join("Rules.md"), b"\xff").unwrap();
+    let page = h.page("a", "startup");
+    assert!(page.contains("Rules.md") && page.contains("- Do not rush."));
+}
+
+#[test]
+fn an_agent_inside_another_and_one_without_a_session() {
+    let h = Home::new();
+    h.page("a", "startup");
+    h.page("b", "startup");
+    let both = |text: &str| {
+        let out = h
+            .cmd()
+            .env_remove("ZEHIN_SESSION")
+            .env_remove("ZEHIN_AGENT")
+            .env("CLAUDE_CODE_SESSION_ID", "b")
+            .env("CODEX_THREAD_ID", "a")
+            .args(["note", text])
+            .output();
+        success(out.unwrap());
+    };
+    h.event(
+        "b",
+        "PreToolUse",
+        json!({"tool_input":{"command":"codex exec work"}}),
+    );
+    h.event(
+        "a",
+        "PreToolUse",
+        json!({"tool_input":{"command":"zehin note 'from the inner one'"}}),
+    );
+    both("from the inner one");
+    h.event("a", "PostToolUse", json!({}));
+    h.event("a", "SessionEnd", json!({}));
+    both("from the outer one");
+    assert!(h.output(&["find", "inner"]).contains("· Codex"));
+    assert!(h.output(&["find", "outer"]).contains("· Claude Code"));
+    for text in ["first job", "second job"] {
+        let mut c = h.cmd();
+        c.env_remove("ZEHIN_SESSION").env_remove("ZEHIN_AGENT");
+        success(c.args(["done", text]).output().unwrap());
+    }
+    let daily = fs::read_to_string(h.root.join(format!("Daily/{}.md", today()))).unwrap();
+    assert!(daily.contains("first job") && daily.contains("second job"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_name_with_a_colon_is_found_and_an_entry_that_waits_is_named() {
+    let h = Home::new();
+    h.put("Plan: yay.md", "Dəniz kənarında bir həftə.\n");
+    assert!(
+        h.output(&["find", "dəniz həftə"])
+            .contains("Plan: yay.md:1")
+    );
+    h.put("Work.md", "bir\n");
+    h.output(&["project", "Work.md"]);
+    let projects = h.root.join("Work.md");
+    h.output(&["status"]);
+    let m = zehin_memory::Memory::open(&h.state, &h.root).unwrap();
+    let request = zehin_memory::Request {
+        author: zehin_memory::Author {
+            id: "w".into(),
+            ..zehin_memory::Author::named("codex")
+        },
+        cwd: h.root.clone(),
+        note: "Work.md".into(),
+        text: "gözləyən".into(),
+        replace: vec![],
+        top: false,
+    };
+    let text = json!({"request":request,"time":1,"base":"bir\n","after":"bir\ngözləyən\n","expected":"bir\n","staged":"bir\ngözləyən\n"});
+    let dir = m.dir.join("pending");
+    drop(m);
+    zehin_memory::private(&dir).unwrap();
+    fs::write(dir.join(key("w")), text.to_string()).unwrap();
+    fs::write(&projects, b"\xff").unwrap();
+    assert!(
+        h.output(&["status"])
+            .contains("Not saved yet in Work.md: gözləyən")
+    );
+    assert!(h.page("a", "startup").contains("Entries not saved yet: 1."));
 }
