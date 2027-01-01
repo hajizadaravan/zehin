@@ -63,7 +63,10 @@ fn handler(agent: &str, event: &str) -> io::Result<Value> {
         json!({"type":"command","command":exe,"args":["hook","--agent",agent]})
     } else {
         let command = if cfg!(windows) {
-            format!("\"{}\" hook --agent codex", exe.display())
+            // PowerShell takes a quoted path for a text, cmd does not.
+            let exe = exe.display().to_string();
+            let mark = if exe.contains(' ') { "\"" } else { "" };
+            format!("{mark}{exe}{mark} hook --agent codex")
         } else {
             format!(
                 "'{}' hook --agent codex",
