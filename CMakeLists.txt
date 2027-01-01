@@ -4,7 +4,7 @@
 
 cmake_minimum_required(VERSION 3.24)
 # main . big update . year and month . build number, which grows with every install
-project(Zehin VERSION 0.1.2701.81 HOMEPAGE_URL "https://github.com/hajizadaravan/zehin" LANGUAGES CXX)
+project(Zehin VERSION 0.1.2701.82 HOMEPAGE_URL "https://github.com/hajizadaravan/zehin" LANGUAGES CXX)
 # alpha, beta, or empty for a stable version
 set(ZEHIN_STAGE alpha)
 string(JOIN "-" ZEHIN_VERSION ${PROJECT_VERSION} ${ZEHIN_STAGE})
