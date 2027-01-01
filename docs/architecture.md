@@ -51,8 +51,15 @@ Outside it, on Linux:
 | `~/.config/zehin/settings.json` | settings and shortcuts |
 | `~/.local/state/zehin/` | recovery journals, open tabs, recent folders |
 | the same folder | the last 8 saved versions of each note; one that holds text another program removed stays for a month, up to 40 of them |
+| `search-…/` in the same folder | the search index, made again from the notes when it is missing or damaged |
 
 Nothing outside the notes folder is needed to read the notes.
+
+## Search
+
+The index knows, for every word, the lines it stands in, and for every note, the links it holds. It lives on disk in 128 files; memory keeps only a small table of contents. After a note changes, the one file that holds it is written again. Reading, searching and writing happen on a worker thread, and a newer question cancels the older one. Another process may use the same index at the same time.
+
+A link leads to the same note whether you click it or see it in the list of links to a note: both ask the same code in `crates/core/src/search/links.rs`.
 
 ## Folders open twice
 

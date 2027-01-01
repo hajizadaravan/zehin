@@ -40,6 +40,18 @@ Click a cell and type. Tab and Shift+Tab go from cell to cell, Enter goes to the
 
 Properties at the top of a note, between two `---` lines, are shown as a strip under the title. Click one to change its text.
 
+## Finding a note
+
+**Search.** Type into the field above the folders, or press Ctrl+K. The folders make room for the results: notes whose name fits come first, and under every note stand the lines with your words. Click a line to open the note at that place. A word also finds its longer forms, so `seat` finds `seats`, and `e` finds `ə`, `i` finds `ı`. Put words in quotation marks to find them exactly as they stand. Esc brings the folders back.
+
+**Go to a note.** Ctrl+P lists the notes you opened last. Type a part of a name, or parts of the folder and the name, and press Enter. If there is no such note, the last row creates it.
+
+**Links to this note.** The arrow above the note shows how many other notes link to it. Click it, or press Ctrl+Shift+K, to see the lines with those links beside the note.
+
+## Daily notes
+
+The calendar button, or Ctrl+D, opens the note of today and creates it if there is none. A new folder gets `Daily/2026-12-31.md`. If you chose a folder and a date format for daily notes in Obsidian, Zehin uses the same. You can change both in Settings, under Daily notes. Templates are still to come.
+
 ## Reading
 
 The eye above the note, or Ctrl+E, switches to the reading mode. There the signs stay hidden, a click never changes the text, and the arrow keys, Page Up, Page Down and Space turn the page. Links open, tasks can be ticked and text can be copied. The same button brings you back to writing.
@@ -49,7 +61,10 @@ The eye above the note, or Ctrl+E, switches to the reading mode. There the signs
 | | |
 |---|---|
 | New note | Ctrl+N |
-| Filter notes by name | Ctrl+K |
+| Search in all notes | Ctrl+K |
+| Go to a note by its name | Ctrl+P |
+| Today's note | Ctrl+D |
+| Links to this note | Ctrl+Shift+K |
 | Open a folder | Ctrl+O |
 | Close a tab, bring it back | Ctrl+W, Ctrl+Shift+T |
 | Next tab | Ctrl+Tab |
@@ -119,6 +134,6 @@ Reports are stored in a database in Frankfurt that only the developer can read, 
 | Notes | the folder you chose |
 | Deleted notes | `.trash` in the same folder |
 | Settings and shortcuts | `~/.config/zehin/settings.json` |
-| Unsaved text, open tabs and earlier versions | `~/.local/state/zehin`, which only you can read |
+| Unsaved text, open tabs, earlier versions and the search index | `~/.local/state/zehin`, which only you can read |
 
 Only the first one matters for reading your notes. To move to another computer, copy that folder.
