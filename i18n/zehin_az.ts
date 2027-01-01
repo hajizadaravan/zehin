@@ -652,7 +652,7 @@
     <name>GoTo</name>
     <message>
         <source>Go to a note…</source>
-        <translation>Qeydin adını yaz…</translation>
+        <translation>Qeydin adını yazın…</translation>
     </message>
     <message>
         <source>Go to a note</source>
@@ -672,7 +672,7 @@
     </message>
     <message>
         <source>The notes you open will be listed here.</source>
-        <translation>Açdığın qeydlər burada görünəcək.</translation>
+        <translation>Açdığınız qeydlər burada görünəcək.</translation>
     </message>
 </context>
 <context>
@@ -706,7 +706,7 @@
     </message>
     <message>
         <source>Write [[%1]] in another note, and its line appears here.</source>
-        <translation>Başqa qeyddə [[%1]] yaz, həmin sətir burada görünəcək.</translation>
+        <translation>Başqa qeyddə [[%1]] yazın, həmin sətir burada görünəcək.</translation>
     </message>
 </context>
 <context>
@@ -1132,7 +1132,7 @@
         <translation>Qeydə keç</translation>
     </message>
     <message>
-        <source>Today&apos;s note</source>
+        <source>Today’s note</source>
         <translation>Bugünkü qeyd</translation>
     </message>
     <message>
@@ -1377,7 +1377,7 @@
         <translation>Təmizlə</translation>
     </message>
     <message>
-        <source>Today&apos;s note</source>
+        <source>Today’s note</source>
         <translation>Bugünkü qeyd</translation>
     </message>
     <message>

@@ -112,7 +112,7 @@ Item {
         IconButton {
             objectName: "dailyNote"
             name: "day"
-            text: qsTr("Today's note")
+            text: qsTr("Today’s note")
             shortcutText: Settings.shortcuts.daily
             implicitWidth: Style.field
             implicitHeight: Style.field

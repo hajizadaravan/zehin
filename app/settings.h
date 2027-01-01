@@ -74,6 +74,8 @@ class Settings : public QObject
 
     QLocale locale() const { return language == "system" ? QLocale::system() : QLocale(language); }
 
+    bool opensNewTab() const { return !sameTab; }
+
     bool newNoteBeside() const { return beside; }
 
     bool takeChanges() const { return takeOutsideChanges; }

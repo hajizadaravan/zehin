@@ -166,5 +166,5 @@ bool Workspace::openDaily()
     const auto preview = dailyPreview(dailyFolder(), dailyFormat());
     if (const auto error = preview["error"].toString(); !error.isEmpty())
         return fail(error);
-    return openNamed(preview["path"].toString().chopped(3), true);
+    return openNamed(preview["path"].toString().chopped(3), preferences.opensNewTab());
 }
