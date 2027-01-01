@@ -27,6 +27,16 @@ pub struct Passage {
     pub score: f64,
 }
 
+/// Words alone cannot prove that an answer is absent. When the evidence is
+/// thin, say so beside the closest lines instead of hiding them.
+#[derive(Debug, Default)]
+pub struct Answer {
+    pub passages: Vec<Passage>,
+    pub clear: bool,
+    /// Asked words that occur in no note.
+    pub absent: Vec<String>,
+}
+
 // Match inflections on either side of the query. Require a substantial
 // shared root for productive endings. Short names and numbers stay exact.
 fn root(w: &str) -> &str {
@@ -127,6 +137,8 @@ struct Candidate {
 
 struct Query {
     terms: Vec<String>,
+    // As typed, for showing.
+    typed: Vec<String>,
     phrases: Vec<Vec<usize>>,
     df: Vec<usize>,
     pages: usize,
@@ -137,6 +149,7 @@ struct Query {
 impl Query {
     fn new(phrases: &[String]) -> Self {
         let mut terms = vec![];
+        let mut typed = vec![];
         let mut groups = vec![];
         let mut content = HashSet::new();
         let mut dates = vec![];
@@ -209,6 +222,7 @@ impl Query {
                 }
                 let i = terms.iter().position(|t| t == word).unwrap_or_else(|| {
                     terms.push(word.to_owned());
+                    typed.push(original.to_owned());
                     terms.len() - 1
                 });
                 if word.len() > 2 && !original.chars().any(|c| c.is_uppercase() || c.is_numeric()) {
@@ -225,6 +239,7 @@ impl Query {
         Self {
             df: vec![0; terms.len()],
             terms,
+            typed,
             phrases: groups,
             pages: 0,
             content,
@@ -233,7 +248,7 @@ impl Query {
         }
     }
 
-    // Distinguish an answer from a mention of the project alone. Several
+    // Tell an answer from a mention of the project alone. Several
     // short phrasings need agreement on the subject outside proper names.
     // A full question has more grammatical words and needs less coverage.
     fn sufficient(&self, c: &Candidate) -> bool {
@@ -268,7 +283,9 @@ impl Query {
                 count += 1
             }
         }
-        if self.terms.len() > 1 && count < 2 {
+        // One common word proves little, unless it was asked on its own.
+        let alone = |g: &Vec<usize>| g.len() == 1 && scores[g[0]] > 0.;
+        if self.terms.len() > 1 && count < 2 && !self.phrases.iter().any(alone) {
             return 0.;
         }
         let mut fit = 0_f64;
@@ -284,11 +301,11 @@ impl Query {
 }
 
 impl Index {
-    pub fn ask(&mut self, phrases: &[String]) -> io::Result<Vec<Passage>> {
+    pub fn ask(&mut self, phrases: &[String]) -> io::Result<Answer> {
         self.repair(&|| false)?;
         let mut q = Query::new(phrases);
         if q.terms.is_empty() {
-            return Ok(vec![]);
+            return Ok(Answer::default());
         }
         let mut keys: HashMap<_, Vec<_>> = HashMap::new();
         for (i, w) in q.terms.iter().enumerate() {
@@ -436,9 +453,13 @@ impl Index {
             })
             .collect::<Vec<_>>();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-        if !ranked.iter().take(3).any(|(_, c)| q.sufficient(c)) {
-            return Ok(vec![]);
-        }
+        let clear = ranked.iter().take(3).any(|(_, c)| q.sufficient(c));
+        let absent =
+            q.df.iter()
+                .zip(&q.typed)
+                .filter(|(n, _)| **n == 0)
+                .map(|(_, w)| w.clone())
+                .collect();
         let mut result = vec![];
         let mut verified = HashMap::new();
         for (score, c) in ranked.into_iter().take(64) {
@@ -495,7 +516,11 @@ impl Index {
                 .then_with(|| b.date.cmp(&a.date))
                 .then_with(|| b.score.total_cmp(&a.score))
         });
-        Ok(result)
+        Ok(Answer {
+            passages: result,
+            clear,
+            absent,
+        })
     }
 }
 
@@ -512,17 +537,29 @@ mod tests {
         fs::write(&path, old).unwrap();
         let mut index = Index::new(root.path(), state.path());
         index.refresh(|| false).unwrap();
-        let a = index.ask(&["çiçək rəng".into(), "dağlar".into()]).unwrap();
+        let a = index
+            .ask(&["çiçək rəng".into(), "dağlar".into()])
+            .unwrap()
+            .passages;
         assert_eq!(a[0].sentence, "Çiçəklərin rəngləri soldu.");
         assert_eq!(a[0].heading, "Plan / Dağlar 2026-07-03");
         assert_eq!(a[0].date, "2026-07-03");
-        assert_eq!(index.ask(&["işçi haber".into()]).unwrap()[0].line, 4);
-        assert_eq!(index.ask(&["paint boat".into()]).unwrap()[0].line, 5);
-        let a = index.ask(&["XQ 23".into()]).unwrap();
+        assert_eq!(
+            index.ask(&["işçi haber".into()]).unwrap().passages[0].line,
+            4
+        );
+        assert_eq!(
+            index.ask(&["paint boat".into()]).unwrap().passages[0].line,
+            5
+        );
+        let a = index.ask(&["XQ 23".into()]).unwrap().passages;
         assert_eq!(a.len(), 2);
         assert_eq!(a[0].date, "2026-09-01");
         assert_eq!(a[1].date, "2026-08-01");
+        let a = index.ask(&["XQQ".into(), "hosting bill".into()]).unwrap();
+        assert_eq!(a.passages[0].sentence, "- XQQ 230");
+        assert_eq!(a.absent, ["hosting", "bill"]);
         fs::write(path, "Changed by hand").unwrap();
-        assert!(index.ask(&["XQ 23".into()]).unwrap().is_empty());
+        assert!(index.ask(&["XQ 23".into()]).unwrap().passages.is_empty());
     }
 }

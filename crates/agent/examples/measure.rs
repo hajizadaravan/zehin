@@ -23,7 +23,8 @@ struct Case {
 struct Hit {
     note: Option<usize>,
     sentence: bool,
-    empty: bool,
+    // Shown as an answer, rather than as the closest lines.
+    clear: bool,
 }
 
 type Report = BTreeMap<String, Hit>;
@@ -41,7 +42,8 @@ fn main() -> io::Result<()> {
     let mut index = Index::new(&m.root, &state);
     index.refresh(|| false)?;
     for mode in ["phrases", "question"] {
-        let (mut notes, mut sentences, mut none, mut total, mut absent) = (0, 0, 0, 0, 0);
+        let (mut notes, mut sentences, mut none, mut total, mut absent, mut doubted) =
+            (0, 0, 0, 0, 0, 0);
         for c in &cases {
             let args = if mode == "phrases" {
                 &c.phrases
@@ -49,22 +51,26 @@ fn main() -> io::Result<()> {
                 std::slice::from_ref(&c.question)
             };
             let hits = index.ask(args)?;
-            let (shown, paths) = zehin_agent::find::display(&m, &hits)?;
+            let shown = zehin_agent::find::display(&m, &hits)?;
+            let hits = hits.passages;
             let hit = Hit {
-                note: paths
+                note: shown
+                    .found
                     .iter()
-                    .position(|p| c.notes.contains(p))
+                    .position(|(p, _)| c.notes.contains(p))
                     .map(|n| n + 1),
-                sentence: c.sentence.iter().any(|s| shown.contains(s)),
-                empty: paths.is_empty(),
+                sentence: c.sentence.iter().any(|s| shown.text.contains(s)),
+                clear: !shown.found.is_empty()
+                    && !shown.text.starts_with(zehin_agent::find::UNCLEAR),
             };
             let key = format!("{} {mode}", c.id);
             let missed = if c.notes.is_empty() {
                 absent += 1;
-                none += usize::from(hit.empty);
-                !hit.empty
+                none += usize::from(!hit.clear);
+                hit.clear
             } else {
                 total += 1;
+                doubted += usize::from(!hit.clear);
                 let right = hit.note.is_some_and(|n| n <= 3);
                 notes += usize::from(right);
                 sentences += usize::from(hit.sentence);
@@ -88,7 +94,7 @@ fn main() -> io::Result<()> {
             report.insert(key, hit);
         }
         eprintln!(
-            "{mode}: first three {notes}/{total}, sentence {sentences}/{total}, no source {none}/{absent}"
+            "{mode}: first three {notes}/{total}, sentence {sentences}/{total}, doubted {doubted}/{total}; absent answers doubted {none}/{absent}"
         );
     }
     serde_json::to_writer_pretty(io::stdout(), &report)?;

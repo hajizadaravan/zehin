@@ -6,16 +6,22 @@ use std::{
     collections::{HashMap, HashSet},
     fs, io,
 };
-use zehin_core::search::{Index, ask::Passage};
+use zehin_core::search::{Index, ask::Answer};
 use zehin_memory::{Memory, rows};
 
 pub const NOTHING: &str = "Nothing in the notes seems to answer this.";
+pub const UNCLEAR: &str = "Nothing in the notes clearly answers this. The closest lines:";
 
-pub fn search(m: &Memory, phrases: &[String]) -> io::Result<String> {
+pub fn search(m: &Memory, phrases: &[String]) -> io::Result<Shown> {
     let mut index = Index::new(&m.root, &m.state);
     index.refresh(|| false)?;
-    let ranked = index.ask(phrases)?;
-    Ok(display(m, &ranked)?.0)
+    display(m, &index.ask(phrases)?)
+}
+
+pub struct Shown {
+    pub text: String,
+    /// Note and line of every passage, best first.
+    pub found: Vec<(String, usize)>,
 }
 
 fn cut(s: &str, n: usize) -> String {
@@ -30,13 +36,13 @@ fn cut(s: &str, n: usize) -> String {
     s.push_str(marker);
     s
 }
-pub fn display(m: &Memory, ranked: &[Passage]) -> io::Result<(String, Vec<String>)> {
+pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
     let mut result = String::new();
-    let mut notes = vec![];
+    let mut found = vec![];
     let mut seen = HashSet::new();
     let mut authors = HashMap::new();
     let mut entries = vec![];
-    for p in ranked {
+    for p in &answer.passages {
         if entries.len() >= 6 {
             break;
         }
@@ -67,9 +73,20 @@ pub fn display(m: &Memory, ranked: &[Passage]) -> io::Result<(String, Vec<String
         entries.push((p, header));
     }
     if entries.is_empty() {
-        return Ok((format!("{NOTHING}\n"), vec![]));
+        return Ok(Shown {
+            text: format!("{NOTHING}\n"),
+            found,
+        });
     }
-    let mut left = 4000usize;
+    if !answer.clear {
+        result = format!("{UNCLEAR}\n");
+        if !answer.absent.is_empty() {
+            let words = answer.absent.join(", ");
+            result += &format!("In no note: {}\n", cut(&words, 200));
+        }
+        result.push('\n');
+    }
+    let mut left = 4000 - result.chars().count();
     let mut budget = vec![];
     for (p, h) in &entries {
         let fixed = h.chars().count() + 4;
@@ -95,7 +112,10 @@ pub fn display(m: &Memory, ranked: &[Passage]) -> io::Result<(String, Vec<String
     }
     for (((p, h), s), (before, after)) in entries.iter().zip(budget).zip(context) {
         result += &format!("{h}{before}> {s}\n{after}\n");
-        notes.push(p.path.clone());
+        found.push((p.path.clone(), p.line));
     }
-    Ok((result, notes))
+    Ok(Shown {
+        text: result,
+        found,
+    })
 }

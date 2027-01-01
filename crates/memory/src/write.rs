@@ -19,9 +19,11 @@ pub struct Request {
     pub author: Author,
     pub cwd: PathBuf,
     pub note: String,
-    pub line: String,
-    // Only replace an entry still belonging to this session.
-    pub replace: Option<String>,
+    // One or more lines, separated by a line feed.
+    pub text: String,
+    // The session's own earlier entry. Lines somebody has changed since
+    // are no longer part of it and stay.
+    pub replace: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -33,30 +35,36 @@ struct Pending {
 
 impl Request {
     fn edit(&self, old: &str, authors: &[Author]) -> io::Result<String> {
-        if self.line.contains(['\r', '\n']) || self.line.trim().is_empty() {
-            return Err(invalid("Expected one non-empty line"));
-        }
-        let mut text = old.to_owned();
-        if let Some(id) = &self.replace {
-            let mut offset = old.len() - old.strip_prefix('\u{feff}').unwrap_or(old).len();
-            for (line, writer) in rows(old).zip(authors) {
-                if writer.id == *id && writer.session == self.author.session {
-                    text.replace_range(offset..offset + line.len(), &self.line);
-                    return Ok(text);
-                }
-                offset += line.len();
-                offset += if old[offset..].starts_with("\r\n") {
-                    2
-                } else {
-                    1
-                };
-            }
+        if self.text.contains('\r') || self.text.trim().is_empty() {
+            return Err(invalid("Expected text"));
         }
         let eol = if old.contains("\r\n") { "\r\n" } else { "\n" };
+        let block = self.text.replace('\n', eol);
+        let mut text = String::new();
+        let mut placed = false;
+        for (line, writer) in old.split_inclusive('\n').zip(authors) {
+            if writer.session != self.author.session || !self.replace.contains(&writer.id) {
+                text.push_str(line);
+            } else if !placed {
+                if line.starts_with('\u{feff}') {
+                    text.push('\u{feff}')
+                }
+                text.push_str(&block);
+                text.push_str(eol);
+                placed = true;
+            }
+        }
+        if placed {
+            if !old.ends_with('\n') && text.ends_with(eol) {
+                text.truncate(text.len() - eol.len())
+            }
+            return Ok(text);
+        }
+        text = old.to_owned();
         if !old.is_empty() && !old.ends_with('\n') && old != "\u{feff}" {
             text.push_str(eol)
         }
-        text.push_str(&self.line);
+        text.push_str(&block);
         if old.is_empty() || old.ends_with('\n') {
             text.push_str(eol)
         }
@@ -72,6 +80,11 @@ impl Memory {
         }
         if self.completed(id)? {
             return Ok(());
+        }
+        if self.dir.join("pending.json").exists() {
+            return Err(invalid(
+                "An earlier entry is not saved yet. Run zehin status",
+            ));
         }
         let path = self.path(&request.note)?;
         let base = optional(fs::read_to_string(&path))?;
@@ -98,7 +111,19 @@ impl Memory {
 
     pub(super) fn recover(&mut self) -> io::Result<()> {
         if let Some(bytes) = optional(fs::read(self.dir.join("pending.json")))? {
-            self.finish(serde_json::from_slice(&bytes)?)?;
+            let result = serde_json::from_slice(&bytes)
+                .map_err(|e| invalid(&format!("Damaged entry: {e}")))
+                .and_then(|p| self.finish(p));
+            // A full or read-only disk may recover. Anything else would
+            // fail the same way for ever, so keep the text and move on.
+            if let Err(e) = result {
+                if e.kind() != io::ErrorKind::InvalidData {
+                    return Err(e);
+                }
+                let aside = self.dir.join(format!("unsaved-{}.json", unique()));
+                fs::rename(self.dir.join("pending.json"), &aside)?;
+                return Err(invalid(&format!("{e}. Kept in {}", aside.display())));
+            }
         }
         Ok(())
     }
@@ -126,21 +151,24 @@ impl Memory {
             let text = current.as_deref().unwrap_or_default();
             let base = p.base.as_deref().unwrap_or_default();
             if text != p.after {
-                if current.is_none() && p.base.is_some() {
-                    return Err(invalid("Note was removed during the write"));
-                }
-                let Merge::Clean(bytes) =
-                    merge(base.as_bytes(), p.after.as_bytes(), text.as_bytes())
-                else {
-                    return Err(invalid(
-                        "The note changed during the write. Review pending.json",
-                    ));
+                let merged = match merge(base.as_bytes(), p.after.as_bytes(), text.as_bytes()) {
+                    Merge::Clean(bytes) if current.is_some() || p.base.is_none() => {
+                        String::from_utf8(bytes).map_err(|_| invalid("Invalid note text"))?
+                    }
+                    // Somebody else wrote in the same place. Add to what is
+                    // there now, unless the entry already arrived.
+                    _ if text.replace("\r\n", "\n").contains(r.text.trim()) => text.to_owned(),
+                    _ => r.edit(text, &self.authors(&r.note, text))?,
                 };
-                if bytes != text.as_bytes() {
+                if merged != text {
+                    self.record(&r.note, text, &Observation::outside())?;
+                    if let Some(dir) = path.parent() {
+                        fs::create_dir_all(dir)?
+                    }
                     match disk::replace_checked(
                         &path,
                         current.as_deref().map(str::as_bytes),
-                        |f| f.write_all(&bytes),
+                        |f| f.write_all(merged.as_bytes()),
                         || Ok(()),
                     )? {
                         disk::Swap::Raced => continue,
@@ -149,13 +177,11 @@ impl Memory {
                         }
                         disk::Swap::Done => (),
                     }
+                    self.record(&r.note, &merged, &by)?;
+                } else {
+                    self.record(&r.note, &p.after, &by)?;
+                    self.record(&r.note, text, &Observation::outside())?;
                 }
-                self.record(&r.note, &p.after, &by)?;
-                self.record(
-                    &r.note,
-                    std::str::from_utf8(&bytes).map_err(|_| invalid("Invalid note text"))?,
-                    &Observation::outside(),
-                )?;
             } else {
                 self.record(&r.note, text, &by)?;
             }

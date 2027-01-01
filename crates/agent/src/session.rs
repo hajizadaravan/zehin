@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{
     collections::HashSet,
     env, fs,
-    io::{self, Read, Seek},
+    io::{self, IsTerminal, Read, Seek},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -22,14 +22,20 @@ pub struct Session {
     pub worked: bool,
     pub wrote: bool,
     pub nothing: bool,
-    pub entry: Option<String>,
+    pub entry: Vec<String>,
     pub daily: String,
+    pub heading: String,
     pub summary: String,
-    pub open: String,
     transcript: String,
     reminded: bool,
     ended: bool,
-    git: Option<String>,
+    git: Option<Git>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
+struct Git {
+    commit: String,
+    status: String,
 }
 impl Session {
     fn path(&self, m: &Memory) -> PathBuf {
@@ -38,6 +44,21 @@ impl Session {
     pub fn store(&mut self, m: &Memory) -> io::Result<()> {
         self.updated = now();
         cache(&self.path(m), &serde_json::to_vec(self)?)
+    }
+    /// What was searched and shown, for whoever later asks why an agent
+    /// believed something.
+    pub fn log(&self, m: &Memory, kind: &str, detail: Value) {
+        let commit = self.git.as_ref().map_or("", |g| &g.commit);
+        let mut event = json!({"type":kind,"time":now(),"session":self.author.session,"agent":self.author.agent,"model":self.author.model,"cwd":self.cwd,"commit":commit});
+        if let (Some(event), Value::Object(detail)) = (event.as_object_mut(), detail) {
+            event.extend(detail)
+        }
+        if let Err(e) = m.event(event) {
+            report(&m.dir, &e)
+        }
+    }
+    pub fn idle(&self) -> bool {
+        !self.wrote && !self.worked
     }
     pub fn status(&self) -> String {
         let state = if self.wrote {
@@ -69,7 +90,10 @@ fn steps(m: &Memory) -> io::Result<Vec<(PathBuf, Step)>> {
     let mut found = vec![];
     for entry in fs::read_dir(m.dir.join("steps"))? {
         let path = entry?.path();
-        let step: Step = load(&path)?;
+        let step = load::<Step>(&path).unwrap_or_else(|e| {
+            report(&m.dir, &e);
+            Step::default()
+        });
         if now().saturating_sub(step.start) > 900_000 {
             fs::remove_file(path)?
         } else {
@@ -77,6 +101,46 @@ fn steps(m: &Memory) -> io::Result<Vec<(PathBuf, Step)>> {
         }
     }
     Ok(found)
+}
+
+// The journal keeps what happened. These files only serve the next few weeks.
+fn prune(m: &Memory) -> io::Result<()> {
+    for dir in ["sessions", "receipts"] {
+        for entry in optional(fs::read_dir(m.dir.join(dir)))?
+            .into_iter()
+            .flatten()
+        {
+            let entry = entry?;
+            let age = entry.metadata()?.modified()?.elapsed().unwrap_or_default();
+            if age.as_secs() > 60 * 86_400 {
+                fs::remove_file(entry.path())?
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Set by the agents for every command they run.
+pub fn inside_agent() -> bool {
+    [
+        "ZEHIN_SESSION",
+        "CLAUDECODE",
+        "CLAUDE_CODE_SESSION_ID",
+        "CODEX_THREAD_ID",
+    ]
+    .into_iter()
+    .any(|k| env::var_os(k).is_some())
+}
+
+pub fn busy(m: &Memory) -> io::Result<bool> {
+    Ok(!steps(m)?.is_empty())
+}
+
+pub fn read(m: &Memory, id: &str) -> Session {
+    load(&m.dir.join("sessions").join(key(id))).unwrap_or_else(|e| {
+        report(&m.dir, &e);
+        Session::default()
+    })
 }
 
 pub fn recent(m: &Memory) -> io::Result<Vec<Session>> {
@@ -107,12 +171,22 @@ pub fn current(m: &Memory, cwd: &Path, text: &str) -> io::Result<Session> {
             id = ids.into_iter().next()
         }
     }
-    let id = id.unwrap_or_else(|| format!("terminal-{}", key(&cwd.to_string_lossy())));
-    let mut session: Session = load(&m.dir.join("sessions").join(key(&id)))?;
+    // Nobody else types into a terminal while no agent is at work.
+    let owner = id.is_none()
+        && !inside_agent()
+        && io::stdin().is_terminal()
+        && io::stdout().is_terminal()
+        && !busy(m)?;
+    let id = id.unwrap_or_else(|| {
+        let who = if owner { "you" } else { "terminal" };
+        format!("{who}-{}-{}", today(), key(&cwd.to_string_lossy()))
+    });
+    let mut session = read(m, &id);
     if session.author.session.is_empty() {
         session.cwd = cwd.into();
         session.author = Author {
-            agent: env::var("ZEHIN_AGENT").unwrap_or_else(|_| "unknown".into()),
+            agent: env::var("ZEHIN_AGENT")
+                .unwrap_or_else(|_| if owner { "you" } else { "unknown" }.into()),
             session: id,
             model: env::var("ZEHIN_MODEL").unwrap_or_default(),
             ..Default::default()
@@ -130,8 +204,11 @@ pub fn status(m: &Memory) -> io::Result<String> {
         }
     }
     for dir in [&m.dir, &m.state.join("memory")] {
-        if let Some(errors) = optional(fs::read_to_string(dir.join("errors.jsonl")))? {
-            out += &errors
+        let errors = optional(fs::read(dir.join("errors.jsonl")))?.unwrap_or_default();
+        let errors = String::from_utf8_lossy(&errors);
+        let errors = errors.lines().collect::<Vec<_>>();
+        for line in &errors[errors.len().saturating_sub(5)..] {
+            out += &format!("{line}\n")
         }
     }
     if out.is_empty() {
@@ -141,7 +218,7 @@ pub fn status(m: &Memory) -> io::Result<String> {
 }
 
 // Redirect to a file so a large untracked tree cannot block on a full pipe.
-fn git(cwd: &Path, dir: &Path) -> Option<String> {
+fn git(cwd: &Path, dir: &Path) -> Option<Git> {
     let start = Instant::now();
     let mut output = tempfile::tempfile_in(dir).ok()?;
     let mut cmd = Command::new("git");
@@ -183,7 +260,15 @@ fn git(cwd: &Path, dir: &Path) -> Option<String> {
     output.rewind().ok()?;
     let mut bytes = vec![];
     output.read_to_end(&mut bytes).ok()?;
-    Some(format!("{:x}", zehin_core::disk::key(&bytes)))
+    let commit = String::from_utf8_lossy(&bytes)
+        .lines()
+        .find_map(|l| l.strip_prefix("# branch.oid "))
+        .unwrap_or_default()
+        .into();
+    Some(Git {
+        commit,
+        status: format!("{:x}", zehin_core::disk::key(&bytes)),
+    })
 }
 
 #[derive(Deserialize)]
@@ -216,7 +301,7 @@ pub fn hook(m: &mut Memory, agent: &str, e: Event) -> io::Result<String> {
     if !matches!(agent, "claude" | "codex") || e.session_id.is_empty() {
         return Err(invalid("Unknown agent or session"));
     }
-    let mut s: Session = load(&m.dir.join("sessions").join(key(&e.session_id)))?;
+    let mut s = read(m, &e.session_id);
     s.author.session = e.session_id;
     s.author.agent = agent.to_owned();
     if let Some(model) = e.model {
@@ -247,10 +332,18 @@ pub fn hook(m: &mut Memory, agent: &str, e: Event) -> io::Result<String> {
             if s.git.is_none() {
                 s.git = git(&s.cwd, &m.dir)
             }
-            if open.is_empty() {
-                m.scan(&Observation::outside())?;
+            // The page matters more than a complete history.
+            if open.is_empty()
+                && let Err(e) = m.scan(&Observation::outside())
+            {
+                report(&m.dir, &e)
             }
-            let page = crate::page::opening(m, &s, e.source.as_deref() == Some("compact"))?;
+            if let Err(e) = prune(m) {
+                report(&m.dir, &e)
+            }
+            let source = e.source.unwrap_or_default();
+            let page = crate::page::opening(m, &s, source == "compact")?;
+            s.log(m, "page", json!({"source":source,"text":page}));
             reply = Some(
                 json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":page}}),
             );
@@ -304,13 +397,15 @@ pub fn hook(m: &mut Memory, agent: &str, e: Event) -> io::Result<String> {
             {
                 s.worked = *before != after
             }
+            // A refused or interrupted step never reports its end.
+            for (path, step) in open {
+                if step.author.session == s.author.session {
+                    fs::remove_file(path)?
+                }
+            }
             if e.hook_event_name == "SessionEnd" {
                 s.ended = true;
-                for (path, step) in open {
-                    if step.author.session == s.author.session {
-                        fs::remove_file(path)?
-                    }
-                }
+                s.log(m, "end", json!({"worked":s.worked,"wrote":s.wrote}));
             } else if s.worked && !s.wrote && !s.reminded && !e.stop_hook_active.unwrap_or(false) {
                 s.reminded = true;
                 reply = Some(

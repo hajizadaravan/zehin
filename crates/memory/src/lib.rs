@@ -26,6 +26,17 @@ pub fn now() -> i64 {
 pub fn today() -> String {
     jiff::Zoned::now().date().to_string()
 }
+pub fn clock() -> String {
+    jiff::Zoned::now().strftime("%H:%M").to_string()
+}
+/// The last `n` days, newest first.
+pub fn days(n: i32) -> Vec<String> {
+    let today = jiff::Zoned::now().date();
+    (0..n)
+        .filter_map(|i| today.checked_sub(jiff::Span::new().days(i)).ok())
+        .map(|d| d.to_string())
+        .collect()
+}
 pub fn unique() -> String {
     format!(
         "{}-{}",
@@ -162,6 +173,13 @@ pub fn report(dir: &Path, error: &dyn std::fmt::Display) {
     });
 }
 
+/// Old trouble is over. Warn only while it may still matter.
+pub fn troubled(dir: &Path) -> bool {
+    fs::metadata(dir.join("errors.jsonl"))
+        .and_then(|m| m.modified())
+        .is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() < 86_400))
+}
+
 type Saved = Box<dyn FnOnce(&[u8])>;
 /// The editor still saves when memory is disabled or damaged. Never
 /// attribute text already on disk to the person typing in the window.
@@ -177,7 +195,8 @@ pub fn editor_save(app_state: &Path, path: &Path, current: Option<&[u8]>) -> Opt
         .ok()?
         .to_str()?
         .replace('\\', "/");
-    let mut m = Memory::open(&state, &root)
+    // Typing must not wait for an agent. A late report only costs the name.
+    let mut m = Memory::open_within(&state, &root, std::time::Duration::from_millis(300))
         .map_err(|e| report(&directory(&state, &root), &e))
         .ok()?;
     let old = std::str::from_utf8(current.unwrap_or_default()).ok()?;

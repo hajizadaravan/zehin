@@ -63,7 +63,7 @@ fn handler(agent: &str, event: &str) -> io::Result<Value> {
         json!({"type":"command","command":exe,"args":["hook","--agent",agent]})
     } else {
         let command = if cfg!(windows) {
-            "zehin hook --agent codex".into()
+            format!("\"{}\" hook --agent codex", exe.display())
         } else {
             format!(
                 "'{}' hook --agent codex",
@@ -129,10 +129,20 @@ fn edit(
             if has(&value).is_some() {
                 continue;
             }
-            if owned.groups.contains_key(event) {
-                return Err(invalid(
-                    "A Zehin hook changed. Review it before running setup again",
-                ));
+            // Zehin moved: take the old line out first. A line somebody has
+            // edited is theirs, and a second one would run beside it.
+            if let Some((_, old)) = owned.groups.get(event) {
+                let edited = list
+                    .iter()
+                    .any(|r| r.get().contains("--agent") && r.get().contains("zehin"));
+                if has(old).is_some() {
+                    src = edit(origin, src, agent, owned, true)?;
+                    return edit(origin, src, agent, owned, false);
+                } else if edited {
+                    return Err(invalid(
+                        "A Zehin hook was edited by hand. Remove it, then run setup again",
+                    ));
+                }
             }
             owned
                 .groups
@@ -168,7 +178,12 @@ fn settings(agent: &str) -> io::Result<PathBuf> {
 
 pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
     let mut folder = None;
-    let mut agents = "claude,codex";
+    let installed = ["claude", "codex"]
+        .into_iter()
+        .filter(|a| settings(a).is_ok_and(|p| p.parent().is_some_and(Path::is_dir)))
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut agents = installed.as_str();
     let (mut apply, mut delete) = (false, false);
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -183,6 +198,11 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
             "--remove" => delete = true,
             _ => return Err(invalid("Unknown setup option")),
         }
+    }
+    if agents.is_empty() {
+        return Err(invalid(
+            "No agent found. Name one with --agents claude or --agents codex",
+        ));
     }
     let mut out = String::new();
     let base = state.join("memory");

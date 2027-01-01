@@ -6,9 +6,10 @@ use super::*;
 use history::{Change, follow};
 use serde_json::json;
 use std::{
-    collections::HashMap,
-    fs::File,
+    collections::{HashMap, HashSet},
+    fs::{File, TryLockError},
     io::{Read, Seek, SeekFrom, Write},
+    time::{Duration, Instant},
 };
 use zehin_core::Vault;
 
@@ -71,21 +72,62 @@ pub(super) fn append(path: &Path, event: &impl Serialize) -> io::Result<()> {
     f.sync_data()
 }
 
+// Wait for other sessions, but never longer than a hook may take.
+fn hold(path: &Path, patience: Duration) -> io::Result<File> {
+    let lock = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    let start = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(TryLockError::WouldBlock) if start.elapsed() < patience => {
+                std::thread::sleep(Duration::from_millis(2))
+            }
+            Err(TryLockError::WouldBlock) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::WouldBlock,
+                    "Another session is writing. Try again",
+                ));
+            }
+            Err(TryLockError::Error(e)) => return Err(e),
+        }
+    }
+}
+
+// Every author file names its note and text, so a lost list can be put
+// together again.
+fn inventory(dir: &Path) -> io::Result<HashMap<String, u64>> {
+    let mut known = HashMap::new();
+    for entry in fs::read_dir(dir.join("who"))? {
+        if let Ok(runs) = load::<Runs>(&entry?.path())
+            && !runs.note.is_empty()
+        {
+            known.insert(runs.note, runs.checksum);
+        }
+    }
+    Ok(known)
+}
+
 impl Memory {
     pub fn open(state: &Path, folder: &Path) -> io::Result<Self> {
+        Self::open_within(state, folder, Duration::from_secs(5))
+    }
+
+    pub fn open_within(state: &Path, folder: &Path, patience: Duration) -> io::Result<Self> {
         let root = folder.canonicalize()?;
         if !root.is_dir() {
             return Err(invalid("Notes folder is missing"));
         }
         let dir = directory(state, &root);
         private(&dir)?;
-        let lock = File::options()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(dir.join("lock"))?;
-        lock.lock()?;
+        let lock = hold(&dir.join("lock"), patience)?;
+        for name in ["seen", "who", "sessions", "steps"] {
+            private(&dir.join(name))?
+        }
         let roles: Roles = load(&root.join(".zehin/memory.json"))?;
         if roles.version != 1 {
             return Err(invalid("Unsupported memory version"));
@@ -94,7 +136,14 @@ impl Memory {
         let first = !manifest.try_exists()?
             && !dir.join("journal.jsonl").try_exists()?
             && !dir.join("ready").try_exists()?;
-        let known = load(&manifest)?;
+        let known = match load(&manifest) {
+            Ok(known) if first || manifest.exists() => known,
+            result => {
+                let e = result.err().unwrap_or_else(|| invalid("Missing note list"));
+                report(&dir, &e);
+                inventory(&dir)?
+            }
+        };
         let mut m = Self {
             state: state.to_owned(),
             root,
@@ -103,9 +152,6 @@ impl Memory {
             _lock: lock,
             known,
         };
-        for name in ["seen", "who", "sessions", "steps"] {
-            private(&m.dir.join(name))?
-        }
         if first {
             m.scan(&Observation {
                 author: Author::named("old"),
@@ -113,15 +159,21 @@ impl Memory {
             })?;
             m.flush()?;
             save(&m.dir.join("ready"), &true)?;
-        } else if !manifest.exists() {
-            return Err(invalid("Missing memory inventory"));
         }
-        if let Some(bytes) = optional(fs::read(m.dir.join("snapshot.json")))? {
-            let (note, text, authors): (String, String, Vec<Author>) =
-                serde_json::from_slice(&bytes)?;
-            m.publish(&note, &text, &authors)?;
+        let snapshot = m.dir.join("snapshot.json");
+        if let Some(bytes) = optional(fs::read(&snapshot))? {
+            match serde_json::from_slice::<(String, String, Vec<Author>)>(&bytes) {
+                Ok((note, text, authors)) => m.publish(&note, &text, &authors)?,
+                Err(e) => {
+                    report(&m.dir, &e);
+                    fs::remove_file(snapshot)?
+                }
+            }
         }
-        m.recover()?;
+        // One entry that cannot be finished must not take reading away.
+        if let Err(e) = m.recover() {
+            report(&m.dir, &e)
+        }
         Ok(m)
     }
 
@@ -199,7 +251,10 @@ impl Memory {
                 follow(&previous, &authors, text, &Author::named("outside"), None).authors
             }
             Err(e) => {
+                // Forget the damaged file. The next scan starts it over.
                 report(&self.dir, &e);
+                let _ = fs::remove_file(self.dir.join("who").join(key(note)));
+                let _ = fs::remove_file(self.dir.join("stamps.json"));
                 vec![Author::named("unknown"); rows(text).count()]
             }
         }
@@ -222,11 +277,21 @@ impl Memory {
     }
 
     pub(super) fn observe(&mut self, note: &str, text: &str, by: &Observation) -> io::Result<bool> {
-        if self.known.get(note) == Some(&disk::key(text.as_bytes())) {
+        if self.known.get(note) == Some(&disk::key(text.as_bytes()))
+            && self.dir.join("who").join(key(note)).exists()
+        {
             return Ok(false);
         }
-        let (before, authors) = self.previous(note)?;
-        let Change { authors, hunks } = follow(&before, &authors, text, &by.author, by.overlap);
+        let lost = Author::named("unknown");
+        let (before, authors, writer) = match self.previous(note) {
+            Ok((before, authors)) => (before, authors, &by.author),
+            // Nobody can say any more who wrote these lines.
+            Err(e) => {
+                report(&self.dir, &e);
+                (String::new(), vec![], &lost)
+            }
+        };
+        let Change { authors, hunks } = follow(&before, &authors, text, writer, by.overlap);
         if by.author.agent != "old" {
             let id = if by.author.id.is_empty() {
                 unique()
@@ -257,6 +322,23 @@ impl Memory {
         Ok(())
     }
 
+    pub fn event(&self, event: serde_json::Value) -> io::Result<()> {
+        append(&self.dir.join("journal.jsonl"), &event)
+    }
+
+    // A note under another name keeps its authors.
+    fn moved(&mut self, from: &str, to: &str) -> io::Result<()> {
+        let (text, authors) = self.previous(from)?;
+        self.event(json!({"type":"rename","id":unique(),"time":now(),"note":to,"from":from}))?;
+        self.remember(to, &text, &authors)?;
+        self.known.remove(from);
+        self.flush()?;
+        for dir in ["seen", "who"] {
+            fs::remove_file(self.dir.join(dir).join(key(from)))?
+        }
+        Ok(())
+    }
+
     pub fn scan(&mut self, by: &Observation) -> io::Result<bool> {
         // A stamp alone is not enough: the editor or a direct command may
         // have advanced the inventory since the previous folder walk.
@@ -264,26 +346,26 @@ impl Memory {
         let file = self.dir.join("stamps.json");
         let mut stamps: HashMap<String, (Stamp, u64)> = load(&file).unwrap_or_default();
         let mut refresh = false;
-        let mut missing = self
-            .known
-            .keys()
-            .cloned()
-            .collect::<std::collections::HashSet<_>>();
         let mut changed = false;
-        for entry in Vault::open(&self.root)?
+        let vault = Vault::open(&self.root)?;
+        let names = vault
             .entries()
             .iter()
             .filter(|e| !e.is_dir)
-        {
-            let Some(name) = entry.path.to_str() else {
-                continue;
-            };
-            let name = if cfg!(windows) {
-                name.replace('\\', "/")
-            } else {
-                name.to_owned()
-            };
-            missing.remove(&name);
+            .filter_map(|e| e.path.to_str())
+            .map(|name| {
+                if cfg!(windows) {
+                    name.replace('\\', "/")
+                } else {
+                    name.to_owned()
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut missing = self.known.keys().cloned().collect::<HashSet<_>>();
+        for name in &names {
+            missing.remove(name);
+        }
+        for name in names {
             let stamp = Stamp::read(&self.root, name.clone())?;
             if stamps
                 .get(&name)
@@ -291,7 +373,7 @@ impl Memory {
             {
                 continue;
             }
-            let path = self.root.join(&entry.path);
+            let path = self.root.join(&name);
             if !path.canonicalize()?.starts_with(&self.root) {
                 continue;
             }
@@ -299,6 +381,21 @@ impl Memory {
             if let Ok(text) = std::str::from_utf8(&raw) {
                 if Stamp::read(&self.root, name.clone())? != stamp {
                     continue;
+                }
+                let checksum = disk::key(text.as_bytes());
+                if !text.trim().is_empty()
+                    && !self.known.contains_key(&name)
+                    && let Some(from) = missing
+                        .iter()
+                        .find(|old| self.known.get(*old) == Some(&checksum))
+                        .cloned()
+                    && !self.root.join(&from).exists()
+                {
+                    if let Err(e) = self.moved(&from, &name) {
+                        report(&self.dir, &e)
+                    }
+                    missing.remove(&from);
+                    stamps.remove(&from);
                 }
                 changed |= self.observe(&name, text, by)?;
                 refresh = true;

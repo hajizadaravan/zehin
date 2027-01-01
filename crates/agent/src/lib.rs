@@ -103,21 +103,25 @@ fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<S
         out += "Rule proposed for review.\n";
     } else if !nothing {
         let day = today();
-        let (note, line, replace) = if cmd == "done" {
+        let (note, entry, replace) = if cmd == "done" {
             if s.daily.is_empty() {
-                s.daily = format!("{}/{day}.md", m.roles.daily)
+                s.daily = format!("{}/{day}.md", m.roles.daily);
+                let fresh = optional(std::fs::read_to_string(m.path(&s.daily)?))?
+                    .is_none_or(|t| t.trim().is_empty());
+                let gap = if fresh { "" } else { "\n" };
+                let place = page::place(m, cwd)?;
+                s.heading = format!("{gap}## {} · {place} · {}", clock(), author.label());
             }
-            let rest = open.map_or(String::new(), |o| format!(" · {}: {o}", m.roles.open_label));
+            let task = open.map_or(String::new(), |o| format!("\n- [ ] {o}"));
             let previous = s.entry.clone();
-            // An identical replacement keeps the same line and its old id.
-            if s.summary != text || s.open != open.unwrap_or_default() || previous.is_none() {
-                s.entry = Some(author.id.clone());
-            }
+            s.entry.push(author.id.clone());
             s.summary = text.into();
-            s.open = open.unwrap_or_default().into();
+            // Known before the write, so an interrupted session still
+            // replaces this entry and does not add a second one.
+            s.store(m)?;
             (
                 s.daily.clone(),
-                format!("- {day} · {} · {text}{rest}", author.label()),
+                format!("{}\n{text}{task}", s.heading),
                 previous,
             )
         } else {
@@ -134,14 +138,14 @@ fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<S
             });
             let source = if said {
                 author.origin = "you".into();
-                " (said by you)".into()
+                String::new()
             } else if let Some(url) = from {
                 author.origin = "outside".into();
                 format!(" ({url})")
             } else {
                 String::new()
             };
-            (note, format!("- {day} · {text}{source}"), None)
+            (note, format!("- {day} · {text}{source}"), vec![])
         };
         if m.roles.rules.contains(&note)
             || m.roles
@@ -151,19 +155,59 @@ fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<S
         {
             return Err(invalid("Propose a rule with zehin note --rule"));
         }
+        let new = !m.path(&note)?.exists();
         m.write(Request {
             author,
             cwd: cwd.into(),
             note: note.clone(),
-            line,
+            text: entry,
             replace,
         })?;
-        out += &format!("Saved in {note}.\n");
+        let new = if new { " (new note)" } else { "" };
+        out += &format!("Saved in {note}{new}.\n");
     }
     s.wrote = true;
     s.nothing = nothing;
     s.store(m)?;
     Ok(out)
+}
+
+// Agents keep working while the owner reads, so hold no lock between the
+// question and the answer.
+fn approve(
+    state: &Path,
+    folder: &Path,
+    cwd: &Path,
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+) -> io::Result<String> {
+    let asks = {
+        let mut m = Memory::open(state, folder)?;
+        if !session::busy(&m)? {
+            m.scan(&Observation::outside())?;
+        }
+        page::asks(&m, cwd)?
+    };
+    if asks.is_empty() {
+        return Ok("Nothing waits for approval.\n".into());
+    }
+    for ask in asks {
+        writeln!(out, "{}", ask.title())?;
+        for line in ask.lines() {
+            // A control character could rewrite what was shown before it.
+            let line = line.replace(|c: char| c.is_control() && c != '\t', "\u{fffd}");
+            writeln!(out, "  {line}")?
+        }
+        write!(out, "Use this? [y/N] ")?;
+        out.flush()?;
+        let mut answer = String::new();
+        if input.read_line(&mut answer)? == 0 {
+            return Err(invalid("Review interrupted"));
+        }
+        let yes = matches!(answer.trim().to_lowercase().as_str(), "y" | "yes");
+        ask.answer(&mut Memory::open(state, folder)?, cwd, yes)?;
+    }
+    Ok(String::new())
 }
 
 fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> io::Result<String> {
@@ -178,10 +222,25 @@ fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> i
         return setup::setup(&state, rest);
     }
     let folder = active(&state)?;
-    let mut m = Memory::open(&state, &folder)?;
     let cwd = env::current_dir()?.canonicalize()?;
+    if cmd == "approve" && rest.is_empty() {
+        if !io::stdin().is_terminal() || !io::stdout().is_terminal() || session::inside_agent() {
+            return Err(invalid("Only you can approve, in your own terminal"));
+        }
+        return approve(&state, &folder, &cwd, input, out);
+    }
+    let mut m = Memory::open(&state, &folder)?;
     match cmd.as_str() {
-        "find" if !rest.is_empty() => find::search(&m, rest),
+        "find" if !rest.is_empty() => {
+            let shown = find::search(&m, rest)?;
+            let s = session::current(&m, &cwd, &rest[0])?;
+            s.log(
+                &m,
+                "search",
+                serde_json::json!({"phrases":rest,"found":shown.found}),
+            );
+            Ok(shown.text)
+        }
         "project" if rest.len() <= 1 => Ok(format!(
             "{}\n",
             page::project(&m, &cwd, rest.first().map(String::as_str))?
@@ -191,21 +250,6 @@ fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> i
         "note" | "done" => write(&mut m, &cwd, cmd, rest),
         "rules" if rest.is_empty() => page::rules(&m, &cwd),
         "status" if rest.is_empty() => session::status(&m),
-        "approve" if rest.is_empty() => {
-            if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-                return Err(invalid("Approval requires a terminal"));
-            }
-            page::approve(&mut m, &cwd, |line| {
-                write!(out, "Approve {}? [y/N] ", line.escape_debug())?;
-                out.flush()?;
-                let mut answer = String::new();
-                if input.read_line(&mut answer)? == 0 {
-                    return Err(invalid("Review interrupted"));
-                }
-                Ok(matches!(answer.trim(), "y" | "yes" | "Y"))
-            })?;
-            Ok(String::new())
-        }
         "hook" if rest.len() == 2 && rest[0] == "--agent" => {
             session::hook(&mut m, &rest[1], serde_json::from_reader(input)?)
         }
