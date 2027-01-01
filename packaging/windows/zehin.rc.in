@@ -1,0 +1,32 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#include <windows.h>
+
+// Windows takes the first icon for shortcuts, the taskbar and the file itself.
+IDI_ICON1 ICON "@PROJECT_SOURCE_DIR@/packaging/windows/artwork/zehin.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@PROJECT_VERSION_TWEAK@
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@PROJECT_VERSION_TWEAK@
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Ravan Hajizada"
+            VALUE "FileDescription", "Zehin"
+            VALUE "FileVersion", "@ZEHIN_VERSION@"
+            VALUE "InternalName", "zehin"
+            VALUE "OriginalFilename", "zehin.exe"
+            VALUE "ProductName", "Zehin"
+            VALUE "ProductVersion", "@ZEHIN_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

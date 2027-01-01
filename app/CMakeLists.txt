@@ -36,10 +36,8 @@ target_sources(zehin_ui INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/imports.cpp")
 
 qt_add_executable(zehin WIN32 main.cpp)
 if(WIN32)
-    set_target_properties(zehin PROPERTIES QT_TARGET_COMPANY_NAME "Ravan Hajizada"
-        QT_TARGET_PRODUCT_NAME "Zehin" QT_TARGET_DESCRIPTION "Zehin ${ZEHIN_VERSION}"
-        QT_TARGET_VERSION "${PROJECT_VERSION}"
-        QT_TARGET_RC_ICONS "${PROJECT_SOURCE_DIR}/packaging/windows/artwork/zehin.ico")
+    configure_file("${PROJECT_SOURCE_DIR}/packaging/windows/zehin.rc.in" zehin.rc @ONLY)
+    target_sources(zehin PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/zehin.rc")
 endif()
 target_link_libraries(zehin PRIVATE zehin_ui)
 target_compile_definitions(zehin PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}")

@@ -59,6 +59,15 @@ function Read-ZehinVersion($path) {
     return $Matches[1]
 }
 $version = Read-ZehinVersion "$package\zehin.exe"
+
+# The shortcut shows the icon inside the executable.
+Add-Type -Namespace Zehin -Name Shell -MemberDefinition @'
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+public static extern uint ExtractIconExW(string file, int index, System.IntPtr[] large, System.IntPtr[] small, uint count);
+'@
+if ([Zehin.Shell]::ExtractIconExW("$package\zehin.exe", -1, $null, $null, 0) -eq 0) { throw 'zehin.exe has no icon' }
+$info = (Get-Item "$package\zehin.exe").VersionInfo
+if ($info.ProductName -ne 'Zehin' -or $info.ProductVersion -ne $version) { throw "Wrong file details: $($info.ProductName) $($info.ProductVersion)" }
 & "$([Environment]::GetFolderPath('ProgramFilesX86'))\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\windows\zehin.iss
 
 # Only the disposable Windows runner may install and open the new version.
