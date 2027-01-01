@@ -80,8 +80,8 @@ en.KeepNotes=Your notes and settings stay as they are. If Zehin is open, Setup s
 az.KeepNotes=Qeydləriniz və ayarlarınız olduğu kimi qalacaq. Zehin açıqdırsa, yazdıqlarınız saxlanacaq və proqram bağlanacaq.
 #define HasNews (AppVersion == "0.1.2701.76-alpha")
 #if HasNews
-en.WhatsNew=What’s new%n• The shortcut settings show the keyboard you use.%n• Shortcuts work on keyboards that write another letter on W.%n• Sliders, buttons and colours in the settings are easier to see.
-az.WhatsNew=Yeniliklər%n• Qısayollar bölməsində öz klaviaturanız görünür.%n• Qısayollar W düyməsi başqa hərf yazan klaviaturada da işləyir.%n• Ayarlardakı sürgülər, düymələr və rənglər daha aydın görünür.
+en.WhatsNew=What’s new%n• The shortcut settings show the keyboard you use.%n• Sliders, buttons and colours in the settings are easier to see.
+az.WhatsNew=Yeniliklər%n• Qısayollar bölməsində öz klaviaturanız görünür.%n• Ayarlardakı sürgülər, düymələr və rənglər daha aydın görünür.
 #endif
 en.UpToDate=Zehin is up to date
 az.UpToDate=Zehin-in son versiyası quraşdırılıb
