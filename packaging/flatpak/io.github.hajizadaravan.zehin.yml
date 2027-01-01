@@ -1,0 +1,41 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+id: io.github.hajizadaravan.zehin
+runtime: org.kde.Platform
+runtime-version: '6.12'
+sdk: org.kde.Sdk
+sdk-extensions: [org.freedesktop.Sdk.Extension.rust-stable]
+command: zehin
+rename-desktop-file: zehin.desktop
+rename-icon: zehin
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Checking for a new version and sending a report you agreed to.
+  - --share=network
+  # Notes live in any folder you choose. Zehin watches it for changes made by
+  # other programs, which does not work through the file portal.
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/mnt
+  - --filesystem=/run/media
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  build-args: [--share=network]
+modules:
+  - name: zehin
+    buildsystem: simple
+    build-commands:
+      - cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app
+        -DBUILD_TESTING=OFF "-DZEHIN_REPORTS=$(cat packaging/reports.txt)"
+      - cmake --build build --parallel $FLATPAK_BUILDER_N_JOBS
+      - cmake --install build
+      - install -Dm644 packaging/flatpak/io.github.hajizadaravan.zehin.metainfo.xml -t /app/share/metainfo
+    sources:
+      - type: git
+        path: ../..
+        branch: HEAD

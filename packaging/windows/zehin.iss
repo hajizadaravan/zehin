@@ -147,23 +147,19 @@ begin
     Result := 'Zehin is still open and may need an answer from you. Close its window, then try again.';
 end;
 
-// A folder cannot be renamed while a program in it runs, so an open version stays.
+// Windows does not delete a program that runs, so an open version stays complete.
 procedure RemoveOtherVersions;
 var
   Found: TFindRec;
-  Root, Retired: String;
+  Folder: String;
 begin
-  Root := ExpandConstant('{app}\');
-  if FindFirst(Root + '*-*', Found) then
+  if FindFirst(ExpandConstant('{app}\*.*.*.*'), Found) then
   try
     repeat
+      Folder := ExpandConstant('{app}\') + Found.Name;
       if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '{#AppVersion}') and
-         FileExists(Root + Found.Name + '\zehin.exe') then
-      begin
-        Retired := Root + Found.Name + '.old';
-        if RenameFile(Root + Found.Name, Retired) then
-          DelTree(Retired, True, True, True);
-      end;
+         (not FileExists(Folder + '\zehin.exe') or DeleteFile(Folder + '\zehin.exe')) then
+        DelTree(Folder, True, True, True);
     until not FindNext(Found);
   finally
     FindClose(Found);

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<component type="desktop-application">
+  <id>io.github.hajizadaravan.zehin</id>
+  <name>Zehin</name>
+  <summary>Write and organise Markdown notes</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <developer id="io.github.hajizadaravan">
+    <name>Ravan Hajizada</name>
+  </developer>
+  <description>
+    <p>You type Markdown and look at a finished page. What ends up on the disk is an ordinary file in a folder you chose, readable in any editor.</p>
+    <p>This is an alpha version. Keep a separate backup of your notes.</p>
+  </description>
+  <launchable type="desktop-id">io.github.hajizadaravan.zehin.desktop</launchable>
+  <url type="homepage">https://github.com/hajizadaravan/zehin</url>
+  <url type="bugtracker">https://github.com/hajizadaravan/zehin/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

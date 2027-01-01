@@ -40,7 +40,8 @@ int main(int argc, char *argv[])
     app.setApplicationName(QStringLiteral("zehin"));
     app.setApplicationDisplayName(QStringLiteral("Zehin"));
     app.setApplicationVersion(QStringLiteral(ZEHIN_VERSION));
-    app.setDesktopFileName(QStringLiteral("zehin"));
+    // Inside Flatpak the desktop file has the name of the package.
+    app.setDesktopFileName(qEnvironmentVariable("FLATPAK_ID", QStringLiteral("zehin")));
     app.setWindowIcon(QIcon(QStringLiteral(":/packaging/zehin.svg")));
     if (Reports::supported())
         Crash::watch();
