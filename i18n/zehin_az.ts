@@ -181,6 +181,101 @@
     </message>
 </context>
 <context>
+    <name>AgentCard</name>
+    <message>
+        <source>With its first step</source>
+        <translation>İlk addımında</translation>
+    </message>
+    <message>
+        <source>When a session begins</source>
+        <translation>Söhbət başlayanda</translation>
+    </message>
+    <message>
+        <source>It gets your rules, your decisions and what is still open.</source>
+        <translation>Qaydalarını, qərarlarını və açıq qalan işləri alır.</translation>
+    </message>
+    <message>
+        <source>While it works</source>
+        <translation>İşləyəndə</translation>
+    </message>
+    <message>
+        <source>Zehin keeps which lines in your notes came from it.</source>
+        <translation>Qeydlərindəki hansı sətirləri onun yazdığını Zehin yadda saxlayır.</translation>
+    </message>
+    <message>
+        <source>Before it stops</source>
+        <translation>Dayanmazdan əvvəl</translation>
+    </message>
+    <message>
+        <source>If it worked and wrote nothing down, it is asked once for a short note.</source>
+        <translation>İş görüb, amma heç nə yazmayıbsa, Zehin ondan bir dəfə qısa qeyd istəyir.</translation>
+    </message>
+    <message>
+        <source>Not tried yet</source>
+        <translation>Hələ sınanmayıb</translation>
+    </message>
+    <message>
+        <source>One step is yours</source>
+        <translation>Bir addım səndən asılıdır</translation>
+    </message>
+    <message>
+        <source>This was made from the documentation of %1. Nobody has seen it work there yet.</source>
+        <translation>Bu, %1 sənədlərinə əsasən hazırlanıb. Orada işlədiyini hələ heç kim görməyib.</translation>
+    </message>
+    <message>
+        <source>Open /hooks once in Codex and approve the commands of Zehin.</source>
+        <translation>Codex-də bir dəfə /hooks yazıb Zehin-in əmrlərini təsdiqlə.</translation>
+    </message>
+    <message>
+        <source>Grok asks once in every folder whether you trust it. Zehin is called where you do.</source>
+        <translation>Grok hər qovluq üçün bir dəfə soruşur: ona etibar edirsən? Zehin yalnız etibar etdiyin qovluqlarda çağırılır.</translation>
+    </message>
+    <message>
+        <source>Any agent that can run commands can use these notes. Put this into its instructions:</source>
+        <translation>Əmr işlədə bilən istənilən agent bu qeydlərdən istifadə edə bilər. Bunu onun təlimatına yaz:</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Kopyalandı</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopyala</translation>
+    </message>
+    <message>
+        <source>It has to follow this by itself. Zehin does not notice when it begins or stops.</source>
+        <translation>Buna özü əməl etməlidir. Nə vaxt başlayıb nə vaxt dayandığını Zehin görmür.</translation>
+    </message>
+    <message>
+        <source>Off. Turning it on adds lines to %1.</source>
+        <translation>Sönülüdür. Yandırsan, bu fayla sətirlər əlavə olunar: %1</translation>
+    </message>
+    <message>
+        <source>Its lines are taken out of %1.</source>
+        <translation>Sətirləri bu fayldan silinir: %1</translation>
+    </message>
+    <message>
+        <source>Lines are added to %1.</source>
+        <translation>Bu fayla sətirlər əlavə olunur: %1</translation>
+    </message>
+    <message>
+        <source>Its lines in %1 are renewed.</source>
+        <translation>Bu fayldakı sətirləri yenilənir: %1</translation>
+    </message>
+    <message>
+        <source>Its lines are in %1.</source>
+        <translation>Sətirləri bu fayldadır: %1</translation>
+    </message>
+    <message>
+        <source>Hide the lines</source>
+        <translation>Sətirləri gizlət</translation>
+    </message>
+    <message>
+        <source>Show the lines</source>
+        <translation>Sətirləri göstər</translation>
+    </message>
+</context>
+<context>
     <name>Appearance</name>
     <message>
         <source>Colours</source>
@@ -546,6 +641,22 @@
         <translation>Əsas qovluqda</translation>
     </message>
     <message>
+        <source>Second brain</source>
+        <translation>İkinci beyin</translation>
+    </message>
+    <message>
+        <source>Places and agents</source>
+        <translation>Qovluğun yerləri və agentlər</translation>
+    </message>
+    <message>
+        <source>Choose which agents may read this folder. They get a note about you and one with your rules.</source>
+        <translation>Bu qovluğu hansı agentlərin oxuya biləcəyini seç. Onlar üçün sənin haqqında bir qeyd və qaydaların olan bir qeyd əlavə olunur.</translation>
+    </message>
+    <message>
+        <source>Set up…</source>
+        <translation>Qur…</translation>
+    </message>
+    <message>
         <source>Outside changes</source>
         <translation>Digər proqramlar</translation>
     </message>
@@ -568,6 +679,221 @@
     <message>
         <source>Confirm before moving a note or folder to the trash.</source>
         <translation>Qeyd və ya qovluğu zibil qutusuna atmazdan əvvəl təsdiq tələb olunur.</translation>
+    </message>
+</context>
+<context>
+    <name>FirstDay</name>
+    <message>
+        <source>Enter a folder name.</source>
+        <translation>Qovluğun adını daxil edin.</translation>
+    </message>
+    <message>
+        <source>Another agent</source>
+        <translation>Başqa agent</translation>
+    </message>
+    <message>
+        <source>Open /hooks once in Codex and approve the commands of Zehin.</source>
+        <translation>Codex-də bir dəfə /hooks yazıb Zehin-in əmrlərini təsdiqlə.</translation>
+    </message>
+    <message>
+        <source>Grok asks once in every folder whether you trust it. Zehin is called where you do.</source>
+        <translation>Grok hər qovluq üçün bir dəfə soruşur: ona etibar edirsən? Zehin yalnız etibar etdiyin qovluqlarda çağırılır.</translation>
+    </message>
+    <message>
+        <source>Choose where to create the folder</source>
+        <translation>Yeni qovluq üçün yer seç</translation>
+    </message>
+    <message>
+        <source>Set up a second brain</source>
+        <translation>İkinci beyin qur</translation>
+    </message>
+    <message>
+        <source>Second brain in this folder</source>
+        <translation>Bu qovluqda ikinci beyin</translation>
+    </message>
+    <message>
+        <source>One that is on can read every note in this folder and write down what you decide.</source>
+        <translation>Yandırdığın agent bu qovluqdakı bütün qeydləri oxuya və qərarlarını yaza bilər.</translation>
+    </message>
+    <message>
+        <source>A folder with places for your projects, knowledge and rules, which your agents can read too. Answer what you like and leave the rest empty.</source>
+        <translation>Layihələrin, biliklərin və qaydaların üçün yerləri olan qovluq. Onu agentlərin də oxuya bilər. İstədiyinə cavab ver, qalanını boş burax.</translation>
+    </message>
+    <message>
+        <source>Your notes stay where they are. Only what is missing is added.</source>
+        <translation>Qeydlərin yerində qalır. Yalnız çatışmayanlar əlavə olunur.</translation>
+    </message>
+    <message>
+        <source>What should agents call you?</source>
+        <translation>Agentlər sənə necə müraciət etsin?</translation>
+    </message>
+    <message>
+        <source>What are you working on now?</source>
+        <translation>İndi nə üzərində işləyirsən?</translation>
+    </message>
+    <message>
+        <source>Each one gets its own folder. An exam or a trip counts too.</source>
+        <translation>Hər birinin öz qovluğu olacaq. İmtahan və səfər də ola bilər.</translation>
+    </message>
+    <message>
+        <source>Website for the cinema</source>
+        <translation>Kinoteatrın saytı</translation>
+    </message>
+    <message>
+        <source>Which rules must agents keep?</source>
+        <translation>Agentlər hansı qaydalara əməl etsin?</translation>
+    </message>
+    <message>
+        <source>They see these in every session, before they do anything.</source>
+        <translation>Hər söhbətdə, işə başlamazdan əvvəl bunları görürlər.</translation>
+    </message>
+    <message>
+        <source>Never send an e-mail without asking me</source>
+        <translation>Məndən soruşmadan e-poçt göndərmə</translation>
+    </message>
+    <message>
+        <source>Which agents may use these notes?</source>
+        <translation>Bu qeydləri hansı agentlər işlədə bilər?</translation>
+    </message>
+    <message>
+        <source>Its settings cannot be read</source>
+        <translation>Ayarları oxunmur</translation>
+    </message>
+    <message>
+        <source>Only by instruction</source>
+        <translation>Yalnız təlimatla</translation>
+    </message>
+    <message>
+        <source>Not tried yet</source>
+        <translation>Hələ sınanmayıb</translation>
+    </message>
+    <message>
+        <source>Works by itself, in %1 accounts</source>
+        <translation>Özü işləyir, %1 hesabda</translation>
+    </message>
+    <message>
+        <source>Works by itself</source>
+        <translation>Özü işləyir</translation>
+    </message>
+    <message>
+        <source>Agents cannot reach Zehin inside Flatpak. The download for Linux can do this.</source>
+        <translation>Agentlər Flatpak-dakı Zehin-i çağıra bilmir. Linux üçün yüklənən versiyada bu mümkündür.</translation>
+    </message>
+    <message>
+        <source>Your agents use %1 now. They would use this folder instead.</source>
+        <translation>Agentlərin indi %1 qovluğunu işlədir. Onun yerinə bu qovluğu işlədəcəklər.</translation>
+    </message>
+    <message>
+        <source>Where should it be?</source>
+        <translation>Harada olsun?</translation>
+    </message>
+    <message>
+        <source>Second brain</source>
+        <translation>İkinci beyin</translation>
+    </message>
+    <message>
+        <source>Folder name</source>
+        <translation>Qovluğun adı</translation>
+    </message>
+    <message>
+        <source>Choose another place…</source>
+        <translation>Başqa yer seç…</translation>
+    </message>
+    <message>
+        <source>%1 of 2</source>
+        <translation>%1/2</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Geri</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Növbəti</translation>
+    </message>
+    <message>
+        <source>Just a moment…</source>
+        <translation>Bir az gözlə…</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Yarat</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Saxla</translation>
+    </message>
+    <message>
+        <source>Your folder</source>
+        <translation>Qovluğun</translation>
+    </message>
+    <message>
+        <source>What it does with your notes</source>
+        <translation>Qeydlərinlə nə edir</translation>
+    </message>
+    <message>
+        <source>Ordinary folders and text files. Rename, move or delete them whenever you like.</source>
+        <translation>Hamısı adi qovluq və mətn faylıdır. İstədiyin vaxt adını dəyiş, köçür və ya sil.</translation>
+    </message>
+    <message>
+        <source>Nothing you have is moved or changed.</source>
+        <translation>Sənin heç bir faylın köçürülmür və dəyişmir.</translation>
+    </message>
+    <message>
+        <source>already here</source>
+        <translation>artıq var</translation>
+    </message>
+    <message>
+        <source>what each place is for</source>
+        <translation>hansı yer nə üçündür</translation>
+    </message>
+    <message>
+        <source>who you are</source>
+        <translation>sən kimsən</translation>
+    </message>
+    <message>
+        <source>what agents must keep to</source>
+        <translation>agentlər nəyə əməl etməlidir</translation>
+    </message>
+    <message>
+        <source>1 rule</source>
+        <translation>1 qayda</translation>
+    </message>
+    <message>
+        <source>%1 rules</source>
+        <translation>%1 qayda</translation>
+    </message>
+    <message>
+        <source>what you have to do</source>
+        <translation>görüləcək işlər</translation>
+    </message>
+    <message>
+        <source>everything with an end</source>
+        <translation>sonu olan hər iş</translation>
+    </message>
+    <message>
+        <source>what stays useful</source>
+        <translation>sonra da lazım olacaqlar</translation>
+    </message>
+    <message>
+        <source>a note for each person</source>
+        <translation>hər adama bir qeyd</translation>
+    </message>
+    <message>
+        <source>what was done, by day</source>
+        <translation>hansı gün nə edilib</translation>
+    </message>
+    <message>
+        <source>no place yet</source>
+        <translation>hələ yeri bilinməyənlər</translation>
+    </message>
+    <message>
+        <source>forms to copy</source>
+        <translation>hazır formalar</translation>
+    </message>
+    <message>
+        <source>finished projects</source>
+        <translation>bitmiş layihələr</translation>
     </message>
 </context>
 <context>
@@ -955,6 +1281,10 @@
     <message>
         <source>Notes</source>
         <translation>Qeydlər</translation>
+    </message>
+    <message>
+        <source>    Rules.md</source>
+        <translation>    Qaydalar.md</translation>
     </message>
     <message>
         <source>    Site</source>
@@ -1530,6 +1860,10 @@
         <translation>Ayarlar</translation>
     </message>
     <message>
+        <source>Second brain</source>
+        <translation>İkinci beyin</translation>
+    </message>
+    <message>
         <source>New note</source>
         <translation>Yeni qeyd</translation>
     </message>
@@ -1761,8 +2095,12 @@
         <translation>Qovluq aç</translation>
     </message>
     <message>
-        <source>Create a folder</source>
-        <translation>Qovluq yarat</translation>
+        <source>Set up a second brain</source>
+        <translation>İkinci beyin qur</translation>
+    </message>
+    <message>
+        <source>Create an empty folder</source>
+        <translation>Boş qovluq yarat</translation>
     </message>
 </context>
 <context>

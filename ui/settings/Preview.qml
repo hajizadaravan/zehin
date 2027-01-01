@@ -147,6 +147,7 @@ Column {
                 visible: sample.section === "files"
                 width: parent.width
                 Line { value: Workspace.folderName || qsTr("Notes"); emphasis: sample.key === "folder"; face: Style.actionFont }
+                Line { value: qsTr("    Rules.md"); visible: sample.key === "places"; emphasis: true }
                 Line { value: qsTr("    Site") }
                 Line { value: qsTr("        Ticket sales.md") }
                 Line { value: (Settings.beside ? "        " : "    ") + qsTr("Untitled.md"); emphasis: sample.key === "beside" }

@@ -13,6 +13,8 @@ qt_add_qml_module(zehin_ui
         WindowFrame.qml
         Main.qml
         Welcome.qml
+        AgentCard.qml
+        FirstDay.qml
         ShelfView.qml
         TrashView.qml
         DraftsView.qml
@@ -44,6 +46,7 @@ qt_add_qml_module(zehin_ui
         controls/Logo.qml
         controls/Fold.qml
         controls/Glide.qml
+        controls/Tie.qml
         controls/Arrival.qml
         controls/Sheet.qml
         controls/Prompt.qml

@@ -8,6 +8,7 @@ Column {
     id: welcome
     signal openFolder()
     signal createFolder()
+    signal setUp()
     spacing: 18
     opacity: arrival.opacity
     transform: Translate { x: welcome.lag / 2; y: arrival.y }
@@ -33,6 +34,7 @@ Column {
     Row {
         spacing: 8
         Button { variant: "primary"; iconName: "folder"; text: qsTr("Open a folder"); onClicked: welcome.openFolder() }
-        Button { iconName: "plus"; text: qsTr("Create a folder"); onClicked: welcome.createFolder() }
+        Button { iconName: "mem"; text: qsTr("Set up a second brain"); objectName: "setUp"; onClicked: welcome.setUp() }
+        Button { iconName: "plus"; text: qsTr("Create an empty folder"); onClicked: welcome.createFolder() }
     }
 }

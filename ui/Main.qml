@@ -121,6 +121,10 @@ WindowFrame {
         mode = "settings"
         page.focusSearch()
     }
+    function setUp() {
+        beginning.active = true
+        mode = "setup"
+    }
     function toggleTheme() { Settings.theme = Style.night ? "day" : "night" }
     readonly property Item held: actions.held ?? destinations.held
     // The list of notes is made anew when something in the folder changes. A menu
@@ -201,7 +205,7 @@ WindowFrame {
         function onUndoGone() { if (notice.action !== qsTr("Restart")) notice.action = "" }
         function onShowDrafts() { window.mode = "drafts" }
         function onChooseFolder() { window.chooseFolder() }
-        function onFolderChanged() { window.showNotes() }
+        function onFolderChanged() { window.showNotes(); beginning.active = false }
         function onEditTitle() { window.reading = false; window.showNotes(); Qt.callLater(view.editTitle) }
         function onStartWriting() { window.reading = false; window.showNotes() }
     }
@@ -292,6 +296,32 @@ WindowFrame {
             opened: window.opened
             onOpenFolder: window.chooseFolder()
             onCreateFolder: { picker.creating = true; picker.open() }
+            onSetUp: window.setUp()
+        }
+    }
+    // It keeps the answers while somebody looks at something else.
+    Loader {
+        id: beginning
+        parent: window.pageItem
+        anchors.fill: parent
+        visible: window.mode === "setup"
+        active: false
+        sourceComponent: FirstDay {
+            objectName: "firstDay"
+            lag: window.lag
+            folder: Workspace.folder
+            onBack: window.showNotes()
+            onMade: (folder, note, advice) => {
+                if (Workspace.folder === folder) Workspace.refresh()
+                else if (!Workspace.openRecent(folder)) {
+                    notice.show(Workspace.error)
+                    return
+                }
+                if (note) Workspace.tabs.open(note)
+                window.showNotes()
+                beginning.active = false
+                if (advice) notice.show(advice)
+            }
         }
     }
     Loader {
@@ -440,6 +470,7 @@ WindowFrame {
             onBack: window.showNotes()
             onChooseFolder: window.chooseFolder()
             onRestart: window.restart()
+            onSetUp: window.setUp()
         }
     }
     StatusBar {

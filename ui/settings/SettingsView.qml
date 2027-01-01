@@ -22,6 +22,7 @@ Item {
     required property Item aside
     signal back()
     signal chooseFolder()
+    signal setUp()
     signal restart()
 
     General { id: general }
@@ -86,46 +87,20 @@ Item {
     property Item tied
     property string list
     property bool loose
-    property rect rowFrom
-    property rect rowTo
-    property rect markFrom
-    property rect markTo
-    property real way: 1
-    readonly property real part: Style.moves && glide.running ? way : 1
-    readonly property rect rowNow: between(rowFrom, rowTo)
-    readonly property rect markNow: between(markFrom, markTo)
-    function between(a: rect, b: rect): rect {
-        return Qt.rect(a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part,
-                       a.width + (b.width - a.width) * part, a.height + (b.height - a.height) * part)
-    }
+    readonly property Tie pair: Tie {}
     function tie() {
         loose = false
         const shown = sample.item as Preview
         const hit = wide && visible ? shown?.marked() ?? null : null
         const rows = section + "\n" + query
         const glides = Style.moves && chosen !== tied && rows === list && strip.visible && hit
-        const from = rowNow, mark = markNow
         list = rows
         tied = chosen
-        if (glides) {
-            rowFrom = from
-            markFrom = mark
-            way = 0
-            glide.restart()
-        }
-        if (chosen) rowTo = chosen.mapToItem(fields, 0, 0, chosen.width, chosen.height)
-        if (hit) markTo = hit.mapToItem(shown, 0, 0, hit.width, hit.height)
+        if (glides) pair.glide()
+        if (chosen) pair.rowTo = chosen.mapToItem(fields, 0, 0, chosen.width, chosen.height)
+        if (hit) pair.markTo = hit.mapToItem(shown, 0, 0, hit.width, hit.height)
         strip.tied = !!hit && !!chosen
         strip.ensurePolished()
-    }
-    NumberAnimation {
-        id: glide
-        target: page
-        property: "way"
-        from: 0
-        to: 1
-        duration: Style.normal
-        easing.type: Style.curve
     }
     // The rows and the preview have their places when the window is about to be drawn.
     Connections {
@@ -158,6 +133,7 @@ Item {
     function act(spec: var) {
         if (spec.kind === "key") record(spec.key)
         else if (spec.key === "folder") chooseFolder()
+        else if (spec.key === "places") setUp()
         else if (spec.key === "dailyReset") Workspace.resetDaily()
         else if (spec.key === "reset") reset.open()
         else if (spec.key === "version") Settings.showSource()
@@ -247,10 +223,10 @@ Item {
         contentWidth: width
         contentHeight: fields.implicitHeight + 80
         Rectangle {
-            x: fields.x + page.rowNow.x
-            y: page.rowNow.y
-            width: page.rowNow.width
-            height: page.rowNow.height
+            x: fields.x + page.pair.row.x
+            y: page.pair.row.y
+            width: page.pair.row.width
+            height: page.pair.row.height
             visible: page.tied !== null
             opacity: arrival.opacity
             transform: arrival.shift
@@ -327,7 +303,7 @@ Item {
             x: 64; y: 16
             width: parent.width - x - 20
             active: page.visible && page.wide && !!page.previewRow
-            sourceComponent: Preview { today: daily.preview; spec: page.previewRow ?? ({}); mark: page.markNow }
+            sourceComponent: Preview { today: daily.preview; spec: page.previewRow ?? ({}); mark: page.pair.mark }
         }
     }
     Fold {
@@ -340,11 +316,11 @@ Item {
         x: form.width
         width: 64
         height: page.height
-        from0: Math.max(form.y, form.y + page.rowNow.y - form.contentY)
-        from1: Math.min(page.height, form.y + page.rowNow.y + page.rowNow.height - form.contentY)
-        to0: sample.y + page.markNow.y
-        to1: to0 + page.markNow.height
-        Rectangle { id: lead; objectName: "settingStripEnd"; x: strip.width; width: Math.max(0, sample.x - strip.width + page.markNow.x); y: strip.to0; height: strip.to1 - strip.to0; color: strip.colour }
+        from0: Math.max(form.y, form.y + page.pair.row.y - form.contentY)
+        from1: Math.min(page.height, form.y + page.pair.row.y + page.pair.row.height - form.contentY)
+        to0: sample.y + page.pair.mark.y
+        to1: to0 + page.pair.mark.height
+        Rectangle { id: lead; objectName: "settingStripEnd"; x: strip.width; width: Math.max(0, sample.x - strip.width + page.pair.mark.x); y: strip.to0; height: strip.to1 - strip.to0; color: strip.colour }
     }
 
     Prompt {

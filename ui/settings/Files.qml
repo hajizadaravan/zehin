@@ -10,6 +10,9 @@ QtObject {
         {group:qsTr("Location"),key:"folder",label:qsTr("Notes folder"),hint:Workspace.folder || qsTr("No folder open"),
          kind:"action",action:qsTr("Choose folder…")},
         {key:"beside",label:qsTr("New notes"),kind:"drop",choices:[qsTr("Beside the open note"),qsTr("In the main folder")],values:[true,false]},
+        {group:qsTr("Second brain"),key:"places",label:qsTr("Places and agents"),disabled:!Workspace.folder,
+         hint:qsTr("Choose which agents may read this folder. They get a note about you and one with your rules."),
+         kind:"action",action:qsTr("Set up…")},
         {group:qsTr("Outside changes"),key:"takeOutsideChanges",label:qsTr("Take outside changes"),
          hint:qsTr("Update open notes when another app edits them. Zehin also checks before saving.")},
         {group:qsTr("Deleting"),key:"askBeforeDeleting",label:qsTr("Ask before deleting"),hint:qsTr("Confirm before moving a note or folder to the trash.")}

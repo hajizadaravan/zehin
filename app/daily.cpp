@@ -99,18 +99,25 @@ QString formatted(QDate date, const QString &pattern, const QLocale &locale)
 }
 } // namespace
 
+// The folder may be a link, but not the file in it: somebody else could have
+// put that there.
+static QJsonObject settingsIn(const QString &root, const QString &name)
+{
+    QFile file(QDir(root).filePath(name));
+    const QFileInfo info(file);
+    if (root.isEmpty() || !info.isFile() || info.canonicalFilePath() != info.absoluteFilePath() ||
+        !file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.read(65536)).object();
+}
+
 void Workspace::readDaily()
 {
-    QJsonObject defaults;
-    if (!root.isEmpty())
-    {
-        QFile file(QDir(root).filePath(".obsidian/daily-notes.json"));
-        const QFileInfo info(file);
-        if (info.isFile() && info.canonicalFilePath() == info.absoluteFilePath() &&
-            file.open(QIODevice::ReadOnly))
-            defaults = QJsonDocument::fromJson(file.read(65536)).object();
-    }
-    obsidian = defaults;
+    obsidian = settingsIn(root, ".obsidian/daily-notes.json");
+    // Agents write the days into the folder named here. Both should use one.
+    if (!obsidian.contains("folder"))
+        if (const auto days = settingsIn(root, ".zehin/memory.json")["daily"]; days.isString())
+            obsidian["folder"] = days;
     emit dailyChanged();
 }
 
