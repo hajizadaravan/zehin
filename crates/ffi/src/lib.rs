@@ -718,3 +718,5 @@ pub extern "C" fn z_watch_open(
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn z_watch_close(_: Option<Box<ZWatch>>) {}
+
+mod search;

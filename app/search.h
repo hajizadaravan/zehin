@@ -3,12 +3,41 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #pragma once
+#include "zehin.h"
 #include <QAbstractListModel>
+#include <memory>
 #include <QtQml/qqmlregistration.h>
+
+class LinksModel;
+class SearchWorker;
+
+class SearchList : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ANONYMOUS
+  public:
+    using QAbstractListModel::QAbstractListModel;
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    QVariant data(const QModelIndex &, int) const override;
+    bool reading() const { return loading; }
+    int notes() const { return int(stats.notes); }
+
+  signals:
+    void changed();
+
+  protected:
+    friend class SearchWorker;
+    void apply(std::shared_ptr<ZResults>, ZChanges);
+    std::shared_ptr<ZResults> rows;
+    ZChanges stats{};
+    bool loading = false;
+    int gap = 0;
+};
 
 // What the words of the search stand in, over all notes. One list: a row for
 // a note, then rows for the lines in it. Notes whose name matches come first.
-class SearchModel : public QAbstractListModel
+class SearchModel : public SearchList
 {
     Q_OBJECT
     QML_ELEMENT
@@ -32,35 +61,37 @@ class SearchModel : public QAbstractListModel
         Text,   // the part of the line around the first match
         Marks,  // matches in Title or Text: from, to, from, to, in UTF-16 units
         Line,   // from 0
-        More    // lines of this note that are not listed, on its last row
+        More,   // lines of this note that are not listed, on its last row
+        From,   // first match on the whole line, for openAt
+        To
     };
     Q_ENUM(Role)
 
-    using QAbstractListModel::QAbstractListModel;
-    int rowCount(const QModelIndex &parent = {}) const override;
-    QHash<int, QByteArray> roleNames() const override;
-    QVariant data(const QModelIndex &, int) const override;
+    using SearchList::SearchList;
 
     QString query() const { return words; }
 
     void setQuery(const QString &);
-    bool busy() const;
-    bool reading() const;
-    int notes() const;
-    int lines() const;
+    void open(const QString &root, const QString &state, LinksModel *);
+    void refresh();
+    bool busy() const { return waiting; }
+    int lines() const { return int(stats.lines); }
     // Lists every line of this note.
     Q_INVOKABLE void expand(const QString &path);
 
   signals:
     void queryChanged();
-    void changed();
 
   private:
+    friend class SearchWorker;
+    SearchWorker *worker = nullptr;
+    bool waiting = false;
+    QStringList expanded;
     QString words;
 };
 
 // The lines in other notes that link to the open note, newest note first.
-class LinksModel : public QAbstractListModel
+class LinksModel : public SearchList
 {
     Q_OBJECT
     QML_ELEMENT
@@ -72,19 +103,14 @@ class LinksModel : public QAbstractListModel
     Q_PROPERTY(int notes READ notes NOTIFY changed)
   public:
     // The roles of SearchModel. Marks are the links.
-    using QAbstractListModel::QAbstractListModel;
-    int rowCount(const QModelIndex &parent = {}) const override;
-    QHash<int, QByteArray> roleNames() const override;
-    QVariant data(const QModelIndex &, int) const override;
+    using SearchList::SearchList;
 
     QString path() const { return target; }
 
     void setPath(const QString &);
-    bool reading() const;
-    int notes() const;
 
   signals:
-    void changed();
+    void pathChanged();
 
   private:
     QString target;

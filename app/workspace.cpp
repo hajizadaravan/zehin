@@ -53,6 +53,7 @@ Workspace::Workspace(bool watching) : watching(watching)
     connect(&pages, &Tabs::stateChanged, this, [this] { checkpoint.start(); });
     connect(&files, &TreeModel::rebuilt, this, [this] { checkpoint.start(); });
     connect(&pages, &Tabs::currentChanged, this, [this] { files.reveal(pages.path()); });
+    connect(&pages, &Tabs::currentChanged, this, [this] { incoming.setPath(pages.path()); });
     connect(&pages, &Tabs::opened, this, &Workspace::observe);
     connect(&pages, &Tabs::currentChanged, this, &Workspace::bannerChanged);
     connect(&poll, &QTimer::timeout, this, &Workspace::refresh);
@@ -171,7 +172,9 @@ bool Workspace::openFolder(QUrl url)
     auto session = readObject(sessionFile);
     vault = std::move(opened);
     files.load(vault.get(), session["folders"].toVariant().toStringList());
+    found.open(root, storage, &incoming);
     pages.reset(root, preferences.startEmpty() ? QJsonObject() : session);
+    incoming.setPath(pages.path());
     reloadTrash();
     findDrafts();
     history.removeAll(root);
@@ -192,6 +195,7 @@ void Workspace::refresh()
 {
     if (!vault)
         return;
+    found.refresh();
     const int status = z_vault_refresh(vault.get());
     if (status == ZError || !QFileInfo(root).isDir())
     {
@@ -245,6 +249,7 @@ QString Workspace::createNote(QString dir, QString name)
     }
     files.setFilter({});
     files.load(vault.get());
+    found.refresh();
     if (pages.open(path) && name.isEmpty())
         emit editTitle();
     return path;
@@ -264,6 +269,7 @@ QString Workspace::newFolder(QString dir, QString name)
     }
     files.setFilter({});
     files.load(vault.get());
+    found.refresh();
     files.reveal(path);
     return path;
 }
@@ -282,6 +288,7 @@ bool Workspace::relocate(QString path, ZText result)
     files.relocate(path, to);
     files.setFilter({});
     files.load(vault.get());
+    found.refresh();
     Note::moveHistory(QDir(root).filePath(path), QDir(root).filePath(to));
     pages.relocate(path, to);
     files.reveal(to);
@@ -349,6 +356,7 @@ bool Workspace::trash(QString path)
     const QString name = copyText(item.name);
     files.relocate(path, {});
     files.load(vault.get());
+    found.refresh();
     pages.relocate(path, {});
     saveSession();
     offer = Offer::Restore;
@@ -373,6 +381,7 @@ bool Workspace::restore(QString id)
     if (id == lastTrash)
         lastTrash.clear();
     files.load(vault.get());
+    found.refresh();
     files.reveal(path);
     if (!files.isFolder(path))
         pages.open(path);
@@ -403,7 +412,10 @@ void Workspace::filesChanged(const QStringList &paths)
         }
     }
     if (contentOnly)
+    {
+        found.refresh();
         checkOpenNotes();
+    }
     else
         refresh();
 }
@@ -487,6 +499,7 @@ void Workspace::observe(Note *note)
         emit bannerChanged();
     });
     connect(note, &Note::saved, this, [this, note] {
+        found.refresh();
         auto &issue = issues[note];
         issue.missing = false;
         issue.reason.clear();
@@ -759,6 +772,7 @@ QString Workspace::keepDraft(int index)
     orphans.removeAt(index);
     z_vault_refresh(vault.get());
     files.load(vault.get());
+    found.refresh();
     emit draftsChanged();
     emit bannerChanged();
     return path;

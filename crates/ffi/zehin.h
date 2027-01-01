@@ -126,6 +126,7 @@ size_t z_vault_count(const ZVault *);
 ZEntry z_vault_entry(ZVault *, size_t);
 int32_t z_vault_refresh(ZVault *); // ZError, ZSame or ZMerged (list changed)
 uint8_t z_vault_check_name(const ZVault *, ZText dir, ZText name);
+ZText z_vault_find(ZVault *, ZText name, ZText from, bool wiki);
 ZText z_vault_fold(ZVault *, ZText);
 ZText z_vault_new_note(ZVault *, ZText dir, ZText name);
 ZText z_vault_new_folder(ZVault *, ZText dir, ZText name);
@@ -136,6 +137,30 @@ size_t z_vault_trash_count(ZVault *); // refresh the trash before indexing
 ZTrashed z_vault_trashed(ZVault *, size_t);
 ZText z_vault_restore(ZVault *, ZText id);
 bool z_vault_erase(ZVault *, ZText id);
+
+// One index per worker. The callback is synchronous and returns true to
+// cancel. A result owns its strings and marks, independent of the index.
+typedef struct ZIndex ZIndex;
+typedef struct ZResults ZResults;
+typedef bool (*ZStop)(void *);
+typedef struct {
+    ZText path, text;
+    int32_t line; // -1 for a note
+    size_t more;
+    uint32_t from, to; // columns in the whole line
+    const uint32_t *marks;
+    size_t count; // columns in the excerpt, two per match
+} ZRow;
+typedef struct { size_t count, notes, lines, first, suffix; bool same_keys; } ZChanges;
+ZIndex *z_index_open(ZText root, ZText state);
+void z_index_close(ZIndex *);
+bool z_index_refresh(ZIndex *, ZStop, void *);
+// Expanded paths are separated by NUL. A cancelled query returns null.
+ZResults *z_index_search(ZIndex *, ZText query, ZText expanded, ZStop, void *);
+ZResults *z_index_links(ZIndex *, ZText path, ZStop, void *);
+void z_results_close(ZResults *);
+ZRow z_results_row(const ZResults *, size_t);
+ZChanges z_results_changes(const ZResults *, const ZResults *previous);
 
 // Called on a worker thread. Copy paths before returning. Close joins the worker.
 typedef void (*ZCallback)(void *context, const ZText *paths, size_t count);

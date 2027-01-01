@@ -534,6 +534,7 @@ dependencies = [
  "jiff",
  "libc",
  "linux-raw-sys",
+ "memchr",
  "notify",
  "pulldown-cmark",
  "rustix",

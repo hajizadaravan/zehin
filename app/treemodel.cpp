@@ -224,35 +224,8 @@ QString TreeModel::pathAt(int row) const
 // of the note it is in, or only the end of the path. Of several notes the nearest wins.
 QString TreeModel::find(const QString &name, const QString &from, bool rootFirst) const
 {
-    const auto plain = [](QString path) {
-        path = QDir::cleanPath(path);
-        if (path.endsWith(".md", Qt::CaseInsensitive))
-            path.chop(3);
-        return path.startsWith('/') ? path.mid(1) : path;
-    };
-    const auto whole = fold(plain(name)), here = fold(plain(from.isEmpty() ? name : from + '/' + name));
-    const auto last = whole.section('/', -1);
-    const auto rank = [&](const Entry &e) {
-        const auto path = fold(plain(e.path));
-        if (path == whole || path == here)
-            return (path == whole) == rootFirst ? 0 : 1;
-        if (!path.endsWith('/' + whole))
-            return -1;
-        return (under(e.path, from) ? 2 : 1000) + int(path.count('/'));
-    };
-    QString result;
-    int best = -1;
-    for (const auto &e : all)
-    {
-        if (e.folder || searchKey(e) != last)
-            continue;
-        if (const int r = rank(e); r >= 0 && (best < 0 || r < best))
-        {
-            best = r;
-            result = e.path;
-        }
-    }
-    return result;
+    return vault ? copyText(z_vault_find(vault, view(name.toUtf8()), view(from.toUtf8()), rootFirst))
+                 : QString();
 }
 
 int TreeModel::indexOf(const QString &path) const
