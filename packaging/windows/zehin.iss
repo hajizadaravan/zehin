@@ -155,11 +155,13 @@ var
   Found: TFindRec;
   Folder: String;
 begin
-  if FindFirst(ExpandConstant('{app}\*.*.*.*'), Found) then
+  if FindFirst(ExpandConstant('{app}\*'), Found) then
   try
     repeat
-      // Nested, because every part of a condition is carried out here.
-      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '{#AppVersion}') then
+      // Version folders begin with a digit. This also passes over "." and "..",
+      // which are this folder and the one around it.
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '{#AppVersion}')
+        and (Pos(Copy(Found.Name, 1, 1), '0123456789') > 0) then
       begin
         Folder := ExpandConstant('{app}\') + Found.Name;
         if FileExists(Folder + '\zehin.exe') then
