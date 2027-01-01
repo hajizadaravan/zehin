@@ -1,0 +1,32 @@
+[package]
+name = "zehin-core"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false }
+unicode-segmentation = "1"
+unicode-normalization = "0.1"
+notify = "9"
+diffy = "0.5"
+encoding_rs = "0.8"
+serde = {version="1",features=["derive"]}
+serde_json = "1"
+jiff = {version="0.2", default-features=false, features=["std","tz-system","tzdb-zoneinfo"]}
+tempfile = "3"
+
+[target.'cfg(any(target_os="linux", target_vendor="apple"))'.dependencies]
+rustix = {version="1",features=["fs"]}
+
+[target.'cfg(target_os="linux")'.dependencies]
+libc = "0.2"
+linux-raw-sys = "0.12"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = {version="0.61", features=["Win32_Storage_FileSystem"]}
+
+[[bin]]
+name = "crash"
+path = "tests/bin/crash.rs"
+test = false

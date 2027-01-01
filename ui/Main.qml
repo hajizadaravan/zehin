@@ -1,0 +1,439 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Dialogs
+import Zehin.App
+
+WindowFrame {
+    id: window
+    visible: false
+    showBrand: false
+    folderName: Workspace.folderName
+    property string mode: "notes"
+    onModeChanged: {
+        if (mode === "settings") {
+            preferences.active = true
+            hidden = false
+        }
+        Workspace.tabs.attach(mode === "notes" ? view.editor : null)
+        if (mode !== "notes") view.editor.note = null
+    }
+    readonly property bool confirmDeletion: Settings.askBeforeDeleting
+    property bool side: true
+    // The list of notes slides out when it is hidden. Settings leave at once.
+    property bool hidden: false
+    readonly property bool hiding: sliding && hidden
+    onSideChanged: hidden = !side
+    // A note is written, read, or shown as the Markdown it is.
+    property bool source: false
+    property bool reading: false
+    onSourceChanged: if (source) reading = false
+    onReadingChanged: if (reading) source = false
+    readonly property bool hasFolder: Workspace.folder !== ""
+    readonly property bool writing: mode === "notes" && Workspace.tabs.note !== null
+    sidebarVisible: mode === "settings" || (hasFolder && side)
+    statusVisible: hasFolder && Settings.statusBar
+    windowButtons: Settings.windowButtons
+    Binding { target: Style; property: "animation"; value: Settings.animation }
+    Binding { target: Style; property: "row"; value: Settings.density }
+    Binding { target: Style; property: "sidebar"; value: Settings.sidebarWidth }
+    title: writing ? qsTr("%1 — Zehin").arg(Workspace.tabs.title) : qsTr("Zehin")
+
+    // When the window first appears, the logo folds itself open and the page settles.
+    property bool drawn: false
+    property real opening: 0
+    readonly property real opened: Style.moves ? opening : 1
+    NumberAnimation {
+        id: unfold
+        target: window
+        property: "opening"
+        to: 1
+        duration: Style.duration(520)
+    }
+    Connections {
+        target: window.drawn ? null : window
+        function onFrameSwapped() {
+            window.drawn = true
+            unfold.start()
+        }
+    }
+
+    // Other colours come up through a picture of the window as it was.
+    property bool dressing: false
+    function dress() {
+        if (dressing || (Style.theme === Settings.theme && Style.palette === Settings.palette)) return
+        const scale = Screen.devicePixelRatio
+        dressing = drawn && Style.moves && past.GraphicsInfo.api !== GraphicsInfo.Software
+            && contentItem.grabToImage(result => { dressing = false; wear(result.url) },
+                                       Qt.size(width * scale, height * scale))
+        if (!dressing) wear("")
+    }
+    function wear(picture: url) {
+        past.color = Style.ground
+        before.source = picture
+        Style.theme = Settings.theme
+        Style.palette = Settings.palette
+        if (picture.toString()) fade.restart()
+        else fade.complete()
+    }
+    Component.onCompleted: dress()
+    Connections { target: Settings; function onChanged() { window.dress() } }
+    Rectangle {
+        id: past
+        z: 1
+        visible: Style.moves && fade.running
+        width: window.width
+        height: window.height
+        Image { id: before; anchors.fill: parent; cache: false }
+        SequentialAnimation {
+            id: fade
+            NumberAnimation { target: past; property: "opacity"; from: 1; to: 0; duration: Style.normal }
+            ScriptAction { script: before.source = "" }
+        }
+    }
+
+    function showNotes() {
+        mode = "notes"
+        if (Workspace.tabs.note) view.editor.forceActiveFocus()
+    }
+    function chooseFolder() { picker.creating = false; picker.open() }
+    function showSettings(section: string) {
+        preferences.active = true
+        const page = preferences.item as SettingsView
+        page.section = section
+        mode = "settings"
+        page.focusSearch()
+    }
+    function toggleTheme() { Settings.theme = Style.night ? "day" : "night" }
+    readonly property Item held: actions.held ?? destinations.held
+    // The list of notes is made anew when something in the folder changes. A menu
+    // that hangs from one of its rows then has to find the row again.
+    property PopupMenu loose
+    function catchMenu() {
+        if (!loose) return
+        const row = sidebar.rowOf(loose === actions ? actions.path : destinations.path)
+        if (row) loose.hang(row, loose.at)
+        else loose.close()
+        loose = null
+    }
+    Connections {
+        target: Workspace.tree
+        function onModelAboutToBeReset() {
+            const menu = actions.held ? actions : destinations
+            if (!menu.held || !sidebar.holds(menu.held)) return
+            menu.carrier = null
+            window.loose = menu
+        }
+        function onRebuilt() { Qt.callLater(window.catchMenu) }
+    }
+    function filesMenu(path: string, place: Item, at: real) {
+        actions.path = path
+        actions.hang(place, at)
+    }
+    function rename(path: string) {
+        edit.path = path
+        edit.value = Workspace.tree.isFolder(path) ? path.split("/").pop() : path.split("/").pop().slice(0,-3)
+        edit.message = ""
+        edit.open()
+    }
+    function move(path: string) {
+        destinations.path = path
+        destinations.hang(actions.place, actions.at)
+    }
+    function remove(path: string) {
+        if (!confirmDeletion) Workspace.trash(path)
+        else {
+            removePrompt.path = path
+            removePrompt.open()
+        }
+    }
+    Prompt {
+        id: removePrompt
+        objectName: "removePrompt"
+        property string path
+        heading: qsTr("Move “%1” to trash?").arg(path.split("/").pop())
+        message: qsTr("You can restore it from the trash.")
+        acceptText: qsTr("Move to trash")
+        destructive: true
+        onAccepted: { Workspace.trash(path); close() }
+    }
+
+    onClosing: close => {
+        close.accepted = view.commitTitle() && Workspace.finish()
+        if (!close.accepted) showNotes()
+    }
+    onActiveChanged: {
+        if (hasFolder) {
+            if (active) Workspace.refresh()
+            else Workspace.finish()
+        }
+    }
+    Connections {
+        target: Workspace
+        function onActivated() {
+            if (window.visibility === Window.Minimized) window.showNormal()
+            window.raise()
+            window.requestActivate()
+        }
+        function onToast(text: string, action: string) { notice.show(text,action) }
+        function onUndoGone() { notice.action = "" }
+        function onShowDrafts() { window.mode = "drafts" }
+        function onChooseFolder() { window.chooseFolder() }
+        function onFolderChanged() { window.showNotes() }
+        function onEditTitle() { window.reading = false; window.showNotes(); Qt.callLater(view.editTitle) }
+        function onStartWriting() { window.reading = false; window.showNotes() }
+    }
+
+    FolderDialog {
+        id: picker
+        property bool creating
+        title: creating ? qsTr("Choose where to create the folder") : qsTr("Open a folder")
+        onAccepted: {
+            if (creating) {
+                create.value = qsTr("New folder")
+                create.message = ""
+                create.open()
+            } else Workspace.openFolder(selectedFolder)
+        }
+    }
+    Prompt {
+        id: create
+        heading: qsTr("Create a folder")
+        acceptText: qsTr("Create")
+        editing: true
+        onAccepted: name => {
+            if (Workspace.createFolder(picker.selectedFolder,name)) close()
+            else message = Workspace.error
+        }
+    }
+    Sidebar {
+        id: sidebar
+        anchors.top: parent.top
+        height: parent.height
+        width: Style.sidebar
+        x: Style.sidebar * (window.shown - 1)
+        visible: window.mode !== "settings" && (window.sidebarVisible || window.hiding)
+        onSettings: window.showSettings("general")
+        onTrash: window.mode = "trash"
+        onHideSidebar: window.side = false
+        onChooseFolder: window.chooseFolder()
+        held: window.held
+        moving: window.sliding
+        opened: window.opened
+        onFileActions: (path, place, at) => window.filesMenu(path, place, at)
+        onRename: path => window.rename(path)
+        onRemove: path => window.remove(path)
+        onSelected: window.showNotes()
+    }
+    IconButton {
+        visible: !window.sidebarVisible
+        width: Style.top
+        height: Style.top
+        text: window.hasFolder ? qsTr("Show sidebar") : qsTr("Open a folder")
+        name: "logo"
+        size: Style.logo
+        foreground: window.hiding ? Style.clear : Style.ink
+        onClicked: window.hasFolder ? window.side = true : window.chooseFolder()
+    }
+    // The logo stays while the rest of the sidebar slides away under it.
+    Rectangle {
+        visible: window.mode !== "settings" && window.sliding && (window.sidebarVisible || window.hidden)
+        width: logo.x + logo.width
+        height: Style.top
+        color: Style.ground
+        Icon {
+            id: logo
+            x: (Style.top - width) / 2 + (13 - (Style.top - width) / 2) * window.shown
+            y: (Style.top - height) / 2
+            name: "logo"
+        }
+    }
+    TabStrip {
+        parent: window.headerItem
+        anchors.fill: parent
+        visible: window.hasFolder || window.mode === "settings"
+        page: window.mode
+        onSelected: window.showNotes()
+    }
+    Welcome {
+        objectName: "welcome"
+        parent: window.pageItem
+        anchors.centerIn: parent
+        visible: !window.hasFolder && window.mode === "notes"
+        lag: window.lag
+        opened: window.opened
+        onOpenFolder: window.chooseFolder()
+        onCreateFolder: { picker.creating = true; picker.open() }
+    }
+    TrashView {
+        parent: window.pageItem
+        anchors.fill: parent
+        visible: window.mode === "trash"
+        lag: window.lag
+        onRestored: window.showNotes()
+    }
+    DraftsView {
+        objectName: "drafts"
+        parent: window.pageItem
+        anchors.fill: parent
+        visible: window.mode === "drafts"
+        lag: window.lag
+        onOpened: window.showNotes()
+        onFinished: window.showNotes()
+    }
+    // News comes out from under the tabs and pushes the note down.
+    Arrival { id: fall }
+    Item {
+        parent: window.pageItem
+        x: window.lag
+        width: parent.width - x
+        height: warning.height
+        clip: fall.left > 0
+        Banner {
+            id: warning
+            objectName: "problem"
+            y: fall.y
+            width: parent.width
+            visible: text !== "" && window.mode === "notes"
+            onVisibleChanged: if (window.mode === "notes") fall.play(0, visible ? -height : height)
+            text: Workspace.banner.text ?? ""
+            action: Workspace.banner.action ?? ""
+            secondaryAction: Workspace.banner.secondary ?? ""
+            error: !["encoding","drafts","removed"].includes(Workspace.banner.kind)
+            onTriggered: index => Workspace.resolve(index)
+        }
+    }
+    NoteView {
+        id: view
+        parent: window.pageItem
+        anchors.fill: parent
+        anchors.topMargin: warning.visible ? warning.height : 0
+        visible: window.writing
+        source: window.source
+        reading: window.reading
+        held: window.held
+        lag: window.lag
+        opened: window.opened
+        transform: Translate { y: fall.y }
+        onFileActions: place => window.filesMenu(Workspace.tabs.path,place,-1)
+        onToggleReading: window.reading = !window.reading
+    }
+    Column {
+        parent: window.pageItem
+        anchors.centerIn: parent
+        visible: window.hasFolder && window.mode === "notes" && !window.writing
+        onVisibleChanged: if (visible) empty.play(0, Style.pageTravel)
+        opacity: empty.opacity
+        transform: Translate { x: window.lag / 2; y: empty.y }
+        Arrival { id: empty }
+        spacing: 14
+        Label { text: qsTr("No open notes"); font: Style.headingFont }
+        Button {
+            variant: "primary"
+            text: qsTr("New note")
+            iconName: "plus"
+            onClicked: Workspace.newNote()
+        }
+    }
+    // The largest page of all, and on most days nobody opens it.
+    Loader {
+        id: preferences
+        parent: window.pageItem
+        anchors.fill: parent
+        visible: window.mode === "settings"
+        active: false
+        sourceComponent: SettingsView {
+            objectName: "settingsView"
+            aside: window.asideItem
+            lag: window.lag
+            onBack: window.showNotes()
+            onChooseFolder: window.chooseFolder()
+        }
+    }
+    StatusBar {
+        parent: window.statusItem
+        anchors.fill: parent
+        source: window.source
+        writing: window.writing
+        onToggleSource: window.source = !window.source
+        onShortcuts: window.showSettings("shortcuts")
+        onToggleTheme: window.toggleTheme()
+    }
+
+    Toast { id: notice; objectName: "notice"; onTriggered: Workspace.acceptOffer() }
+    Prompt {
+        id: edit
+        property string path
+        editing: true
+        heading: qsTr("Rename")
+        acceptText: qsTr("Rename")
+        onAccepted: name => {
+            if (Workspace.rename(path,name)) close()
+            else message = Workspace.error
+        }
+    }
+    PopupMenu {
+        id: actions
+        objectName: "fileActions"
+        property string path
+        readonly property bool folder: Workspace.tree.isFolder(path)
+        model: [
+            {text: folder ? qsTr("New note") : qsTr("Open in new tab"), icon: folder ? "plus" : "note"},
+            {text: qsTr("Rename"), icon: "pen", shortcut: "F2"},
+            {text: qsTr("Move to folder…"), icon: "folder"},
+            {text: qsTr("Copy path"), icon: "copy"},
+            {separator: true},
+            {text: qsTr("Move to trash"), icon: "trash", danger: true}
+        ]
+        onTriggered: index => {
+            switch(index) {
+            case 0:
+                if (folder) Workspace.createNote(path)
+                else { Workspace.tabs.open(path); window.showNotes() }
+                break
+            case 1: window.rename(path); break
+            case 2: window.move(path); break
+            case 3: Workspace.copyPath(path); break
+            case 5: window.remove(path); break
+            }
+        }
+    }
+    PopupMenu {
+        id: destinations
+        objectName: "destinations"
+        property string path
+        readonly property list<string> dirs: [""].concat(Array.from(Workspace.tree.directories).filter(
+            dir => dir !== path && !dir.startsWith(path + "/")))
+        model: dirs.map(dir => ({text: dir || Workspace.folderName,icon: "folder"}))
+        onTriggered: index => Workspace.move(path,dirs[index])
+    }
+
+    Shortcut { sequence: Settings.shortcuts.newNote; enabled: window.hasFolder; onActivated: Workspace.newNote() }
+    Shortcut { sequence: Settings.shortcuts.settings; onActivated: window.mode === "settings" ? window.showNotes() : window.showSettings("general") }
+    Shortcut { sequence: Settings.shortcuts.bold; enabled: view.editor.activeFocus; onActivated: view.editor.format("bold") }
+    Shortcut { sequence: Settings.shortcuts.italic; enabled: view.editor.activeFocus; onActivated: view.editor.format("italic") }
+    Shortcut { sequence: Settings.shortcuts.task; enabled: view.editor.activeFocus; onActivated: view.editor.toggleTask() }
+    Shortcut { sequence: Settings.shortcuts.undo; enabled: view.editor.activeFocus; onActivated: view.editor.undo() }
+    Shortcut { sequence: Settings.shortcuts.redo; enabled: view.editor.activeFocus; onActivated: view.editor.redo() }
+    Shortcut { sequence: "Escape"; enabled: window.mode !== "notes"; onActivated: window.showNotes() }
+    Shortcut { sequence: Settings.shortcuts.closeTab; onActivated: window.mode === "notes" ? Workspace.tabs.close(Workspace.tabs.current) : window.showNotes() }
+    Shortcut { sequence: Settings.shortcuts.reopen; onActivated: { Workspace.tabs.reopen(); window.showNotes() } }
+    Shortcut { sequence: Settings.shortcuts.nextTab; enabled: Workspace.tabs.count > 0; onActivated: {
+        Workspace.tabs.current = (Workspace.tabs.current + 1) % Workspace.tabs.count
+        window.showNotes()
+    } }
+    Shortcut { sequence: Settings.shortcuts.sidebar; onActivated: window.side = !window.side }
+    Shortcut { sequence: Settings.shortcuts.theme; onActivated: window.toggleTheme() }
+    Shortcut { sequence: Settings.shortcuts.reading; enabled: window.writing; onActivated: window.reading = !window.reading }
+    Shortcut { sequence: Settings.shortcuts.back; onActivated: { Workspace.tabs.back(); window.showNotes() } }
+    Shortcut { sequence: Settings.shortcuts.forward; onActivated: { Workspace.tabs.forward(); window.showNotes() } }
+    Shortcut { sequence: Settings.shortcuts.openFolder; onActivated: window.chooseFolder() }
+    Shortcut { sequence: Settings.shortcuts.filter; enabled: window.hasFolder; onActivated: {
+        window.showNotes()
+        window.side = true
+        sidebar.focusFilter()
+    } }
+}

@@ -1,0 +1,91 @@
+# Using Zehin
+
+## Start
+
+Open a folder. It can be empty, full of Markdown files, or one you already use with Obsidian. Zehin does not convert or move anything in it.
+
+From a terminal, `zehin <folder>` opens that folder, and `zehin` alone the one you used last.
+
+## Writing
+
+Type Markdown and it takes its finished look as you go. The signs come back on the line where the cursor is, so you can edit them. The Markdown button in the status bar shows the whole note as plain text.
+
+There is no save button. A note is saved half a second after you stop typing, and at least every three seconds while you type.
+
+| | |
+|---|---|
+| `# Title` | heading, up to six levels |
+| `**bold**` `*italic*` `~~struck~~` `==marked==` | text styles |
+| `- item` `1. item` | lists |
+| `- [ ] task` | a task; click the box or press Ctrl+Enter |
+| `> text` | quote |
+| `> [!note] Title` | a box, see below |
+| `` `code` `` or three backticks on their own line | code |
+| `[text](address)` `[[Note]]` `[[Note#Heading]]` | links, see below |
+| `\| a \| b \|` and `\| - \| - \|` on the next line | a table, see below |
+
+A quote that starts with `[!note]` is a box with a coloured edge and a sign of its own. The other kinds are `important`, `tip`, `info`, `todo`, `summary`, `done`, `question`, `warning`, `failure`, `danger`, `bug`, `example` and `quote`. Lists, tasks and headings work inside it. With a minus or a plus after the bracket, `[!note]-`, it can be folded: click the arrow, or press Ctrl+Enter on its first line. The minus means that it starts out folded.
+
+### Links
+
+Click a link to open it. On the line with the cursor, where the signs are visible, a click puts the cursor into the link instead; hold Ctrl to open it from there.
+
+`[[Name]]` finds the note by its name in any folder. If there is no such note, Zehin offers to create it. A link can also lead to a heading, to a picture or a PDF in the folder, or to a website, which opens in your browser. Links that would start a program are not opened.
+
+### Tables
+
+Click a cell and type. Tab and Shift+Tab go from cell to cell, Enter goes to the row below, and both add a row at the end of the table. Enter on an empty last row leaves the table. A right click adds and deletes rows and columns. If you would rather type the bars yourself, do: `|` goes to the next cell, and `\|` writes a bar. Colons in the second line of the source set the side a column is aligned to: `:--`, `:-:` or `--:`.
+
+### Properties
+
+Properties at the top of a note, between two `---` lines, are shown as a strip under the title. Click one to change its text.
+
+## Reading
+
+The eye above the note, or Ctrl+E, switches to the reading mode. There the signs stay hidden, a click never changes the text, and the arrow keys, Page Up, Page Down and Space turn the page. Links open, tasks can be ticked and text can be copied. The same button brings you back to writing.
+
+## Keys
+
+| | |
+|---|---|
+| New note | Ctrl+N |
+| Filter notes by name | Ctrl+K |
+| Open a folder | Ctrl+O |
+| Close a tab, bring it back | Ctrl+W, Ctrl+Shift+T |
+| Next tab | Ctrl+Tab |
+| Back to the last note, forward | Alt+Left, Alt+Right |
+| Reading mode | Ctrl+E |
+| Sidebar | Ctrl+. |
+| Day or night | Ctrl+Shift+L |
+| Settings | Ctrl+, |
+
+All of them can be changed in Settings, under Shortcuts.
+
+## Animations
+
+Tabs, folders, menus and pages slide into place. Nothing waits for it: you can click and type at once. To keep everything still, open Settings, Appearance and turn off **Animations**. Under it, **Speed** makes them twice as fast.
+
+## When something goes wrong
+
+**Another program changed the note you are writing in.** Both changes go into the note. If they touch the same words, the other version is saved beside it as `Name (outside change 2026-12-31 18.40).md` and Zehin tells you.
+
+**Another program removed text from an open note.** The note follows the file, and a message offers the text back. It asks again until you answer, even if the text went while the note was closed.
+
+**Another program deleted a note you have open.** The text stays on the screen, and the note can be saved again. If you close it instead, the text is offered the next time you open the folder.
+
+**The computer lost power, or Zehin was closed by force.** Open the folder again. Text that had not reached the file is put back into the note. If another file has the name by then, the text is offered separately.
+
+**The disk is full or the folder is gone.** Keep writing. Zehin says why it cannot save, holds on to the text and tries again.
+
+**You deleted a note.** It is in the trash, at the bottom left, until you empty it.
+
+## Where things are kept
+
+| What | Where on Linux |
+|---|---|
+| Notes | the folder you chose |
+| Deleted notes | `.trash` in the same folder |
+| Settings and shortcuts | `~/.config/zehin/settings.json` |
+| Unsaved text, open tabs and earlier versions | `~/.local/state/zehin`, which only you can read |
+
+Only the first one matters for reading your notes. To move to another computer, copy that folder.

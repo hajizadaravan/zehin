@@ -1,0 +1,465 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "callout.h"
+#include "editor.h"
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QDirListing>
+#include <QDir>
+#include <QFileInfo>
+#include <QFontMetricsF>
+#include <QFutureWatcher>
+#include <QImageReader>
+#include <QLocale>
+#include <QPainter>
+#include <QQuickWindow>
+#include <QSGClipNode>
+#include <QSGImageNode>
+#include <QSGRectangleNode>
+#include <QSGTextNode>
+#include <QThread>
+#include <QtConcurrentRun>
+
+namespace
+{
+QString imageName(QString line)
+{
+    line = line.trimmed();
+    if (line.startsWith("![["))
+        return line.mid(3, line.size() - 5).section('|', 0, 0);
+    int start = int(line.indexOf("](")) + 2;
+    auto name = line.mid(start, line.size() - start - 1).trimmed();
+    if (name.startsWith('<') && name.endsWith('>'))
+        name = name.mid(1, name.size() - 2);
+    return QUrl::fromPercentEncoding(name.toUtf8());
+}
+QString findImage(const QString &base, const QString &root, const QString &name, bool wiki)
+{
+    if (name.isEmpty() || name.contains(':') || name.startsWith('/') || name.startsWith('\\'))
+        return { };
+    auto path = QDir(base).filePath(name);
+    if (QFileInfo(path).isFile())
+        return path;
+    if (wiki) {
+        path = QDir(root).filePath(name);
+        if (QFileInfo(path).isFile())
+            return path;
+        using F = QDirListing::IteratorFlag;
+        for (auto &entry : QDirListing(root, F::FilesOnly | F::Recursive)) {
+            if (entry.fileName() == name)
+                return entry.filePath();
+        }
+    }
+    return { };
+}
+}
+
+void Editor::reloadImages()
+{
+    ++generation;
+    loading.clear();
+    pictures.clear();
+    cache.clear();
+    refresh();
+}
+void Editor::prepareImage(LineLayout &l)
+{
+    QString name = imageName(l.source);
+    bool wiki = l.source.trimmed().startsWith("![[");
+    double ratio = window() ? window()->effectiveDevicePixelRatio() : 1;
+    int width = qMax(1, qRound((pageWidth() - 36) * ratio));
+    QString key = QString::number(width) + ":" + l.source;
+    l.imageKey = key;
+    if (auto picture = pictures.object(key)) {
+        l.image = picture->pixels;
+        l.decodedOnWorker = picture->worker;
+    } else if (!loading.contains(key) && !name.contains(':')) {
+        loading.insert(key);
+        auto watcher = new QFutureWatcher<Picture>(this);
+        const int version = generation;
+        connect(watcher, &QFutureWatcher<Picture>::finished, this, [this, watcher, version, key] {
+            watcher->deleteLater();
+            if (generation != version)
+                return;
+            loading.remove(key);
+            auto result = watcher->result();
+            pictures.insert(
+                key, new Picture(result), qMax<qsizetype>(1024, result.pixels.sizeInBytes()));
+            std::erase_if(cache, [&](const auto &p) { return p.second.imageKey == key; });
+            refresh();
+        });
+        QString base = QFileInfo(doc->path()).absolutePath();
+        QString root = vaultRoot.isEmpty() ? base : vaultRoot;
+        watcher->setFuture(QtConcurrent::run([base, root, name, wiki, width] {
+            Picture result;
+            result.worker = !QThread::isMainThread();
+            auto path = findImage(base, root, name, wiki);
+            if (path.isEmpty())
+                return result;
+            QImageReader reader(path);
+            reader.setAutoTransform(true);
+            QSize size = reader.size();
+            if (!size.isValid() || size.isEmpty())
+                return result;
+            size.scale(qMin(width, size.width()), 8192, Qt::KeepAspectRatio);
+            if (qint64(size.width()) * size.height() > 16 * 1024 * 1024)
+                return result;
+            reader.setScaledSize(size);
+            auto image = reader.read();
+            if (!image.isNull() && image.sizeInBytes() <= 64 * 1024 * 1024)
+                result.pixels = image;
+            return result;
+        }));
+    }
+    l.spacing = 22;
+    l.origin = { 18, 14 };
+    if (l.image.isNull()) {
+        l.color = look->ink2;
+        l.shape(name, look->font(13.5), pageWidth() - 36, 22);
+        l.height += 24;
+    } else {
+        double w = qMax(1., qMin(pageWidth() - 36, l.image.width() / ratio));
+        l.figure = { (pageWidth() - w) / 2, 14, w, w * l.image.height() / l.image.width() };
+        l.height = l.figure.height() + 24;
+        l.hideText = true;
+    }
+}
+void Editor::prepareProperties(LineLayout &l)
+{
+    l.strip = l.hideText = true;
+    l.spacing = 18;
+    l.color = look->ink;
+    const auto label = look->font(12), value = look->font(13, 550), tag = look->font(13);
+    const QLocale locale;
+    const auto shown = [&](QString text) {
+        if (text == "true")
+            return tr("Yes");
+        if (text == "false")
+            return tr("No");
+        if (text.startsWith("[[") && text.endsWith("]]"))
+            return text.sliced(2, text.size() - 4).section('|', -1);
+        if (text.size() < 10 || !text[0].isDigit())
+            return text;
+        const auto date = QDate::fromString(text.first(10), Qt::ISODate);
+        if (!date.isValid())
+            return text;
+        const auto day = locale.toString(date, QLocale::LongFormat);
+        if (text.size() == 10)
+            return day;
+        const auto time = QDateTime::fromString(text.replace(10, 1, 'T'), Qt::ISODate);
+        return time.isValid() ? day + ' ' + locale.toString(time.time(), QLocale::ShortFormat) : text;
+    };
+    double x = 0, y = 0, bottom = 0;
+    int k = 0;
+    for (const auto &p : std::as_const(*properties)) {
+        const bool tags = p.name == "tags" || p.name == "tag";
+        const bool names = p.name == "aliases" || p.name == "alias";
+        QString text;
+        QList<QTextLayout::FormatRange> formats;
+        for (auto one : p.values) {
+            const bool link = one.startsWith("[[") || one.startsWith("https://") || one.startsWith("http://");
+            const auto target = one;
+            one = tags ? '#' + one.sliced(one.startsWith('#')) : shown(one);
+            if (!text.isEmpty())
+                text += tags ? "  " : ", ";
+            if (link) {
+                QTextCharFormat f;
+                f.setFontUnderline(true);
+                f.setUnderlineColor(look->link2);
+                formats.append({ int(text.size()), int(one.size()), f });
+                l.targets.push_back({ k + 1, int(text.size()), int(text.size() + one.size()), target });
+            }
+            text += one;
+        }
+        QTextCharFormat quiet;
+        quiet.setForeground(tags ? look->ink2 : look->ink3);
+        if (text.isEmpty())
+            text = QStringLiteral("–");
+        if (tags || p.values.isEmpty())
+            formats.append({ 0, int(text.size()), quiet });
+        const auto &font = tags ? tag : value;
+        const auto name = tags ? tr("Tags") : names ? tr("Other names") : p.name;
+        const double width = qMin(pageWidth(),
+            std::ceil(qMax(QFontMetricsF(label).horizontalAdvance(name),
+                QFontMetricsF(font).horizontalAdvance(text))) + 1);
+        if (x > 0 && x + width > pageWidth()) {
+            x = 0;
+            y = bottom + 10;
+        }
+        auto &above = l.parts[k++], &below = l.parts[k++];
+        above.start = below.start = p.line;
+        above.origin = { x, y };
+        quiet.setForeground(look->ink3);
+        above.shape(name, label, width, l.spacing, { { 0, int(name.size()), quiet } });
+        below.origin = { x, y + above.height };
+        below.shape(text, font, width, l.spacing, formats);
+        bottom = qMax(bottom, below.origin.y() + below.height);
+        x += width + 24;
+    }
+    l.height = bottom + 14;
+}
+int Editor::propertyAt(const LineLayout &l, QPointF p)
+{
+    int line = 0;
+    double row = -1;
+    for (const auto &[k, part] : l.parts) {
+        if (k % 2 || part.origin.y() > qMax(0., p.y()))
+            continue;
+        if (part.origin.y() > row || part.origin.x() <= p.x())
+            line = part.start;
+        row = part.origin.y();
+    }
+    return line;
+}
+void Editor::prepareBlock(LineLayout &l, int i)
+{
+    // Also accept an unescaped space in a local file name, a common
+    // spelling in notes written by hand.
+    if (!l.markers && l.block.kind == ZTextBlock && l.source.startsWith("![") && l.source.endsWith(')')
+        && l.source.count("](") == 1
+        && !l.source.mid(l.source.indexOf("](") + 2).chopped(1).contains(')'))
+        l.block.kind = ZImage;
+    const auto b = l.block;
+    if (!l.breaks.empty())
+        return;
+    if (!l.markers) {
+        if (b.kind == ZTable)
+            return prepareTable(l, i);
+        if (b.kind == ZImage)
+            return prepareImage(l);
+        if (b.kind == ZMeta && i == 0)
+            return prepareProperties(l);
+        if (b.kind == ZNumber) {
+            const auto prefix = l.source.left(b.prefix);
+            l.label.origin = { l.marker.left() - 1, l.origin.y() };
+            l.label.shape(prefix.sliced(prefix.lastIndexOf('>') + 1).trimmed(),
+                look->font(look->bodySize, 550), 28, l.spacing, { }, false);
+        }
+        if (l.head() && l.text->text().isEmpty()) {
+            // Without a title, the box is called what it is.
+            auto name = callout(b.callout, *look).name;
+            const auto word = l.source.section("[!", 1).section(']', 0, 0).section('|', 0, 0).trimmed();
+            if (b.callout == ZNoteBox && word.compare("note", Qt::CaseInsensitive))
+                name = word.first(1).toUpper() + word.sliced(1);
+            l.label.origin = l.origin;
+            l.label.shape(name, look->font(look->bodySize, 640), l.available, l.spacing);
+        }
+    }
+    if (b.kind == ZMeta || b.kind == ZCode || b.kind == ZFence) {
+        bool first = uint32_t(i) == b.first;
+        bool fence = b.kind == ZFence;
+        const bool caption = fence && !l.markers;
+        auto font = caption ? look->font(12, 500) : look->font(look->codeSize, 450, 100, true);
+        l.color = b.kind == ZCode ? look->ink : look->ink3;
+        l.spacing = fence && first ? 30 : look->codeSize * 1.65;
+        l.codeInset = b.kind == ZMeta ? 0 : 14;
+        if (lineNumbers && b.kind == ZCode) {
+            l.label.origin = { 14, 0 };
+            l.label.shape(QString::number(i - b.first), font, 32, l.spacing, { }, false);
+            l.codeInset += 40;
+        }
+        l.origin = { l.codeInset - (b.kind == ZCode ? horizontal.value(int(b.first)) : 0),
+            fence && first ? 6. : 0. };
+        auto text = l.text->text();
+        if (caption) {
+            text = text.trimmed();
+            const QChar ch = text.front();
+            int k = 0;
+            while (k < text.size() && text[k] == ch)
+                ++k;
+            text = text.mid(k).trimmed();
+            l.toSource.clear();
+            for (int j = 0; j <= text.size(); ++j)
+                l.toSource.push_back(int(l.source.size() - text.size() + j));
+        }
+        auto formats = l.text->formats();
+        l.shape(text, font, pageWidth() - l.codeInset - 14, l.spacing, formats, b.kind == ZMeta,
+            Qt::AlignLeft, qBound(1, tabSize, 16) * QFontMetricsF(font).horizontalAdvance(' '));
+        if (fence)
+            l.height = first ? 38 : caption ? 18 : l.spacing + 18;
+    }
+}
+
+bool Editor::scrollCode(int line, double dx)
+{
+    auto &l = layout(line);
+    if (l.block.kind != ZCode || !l.text)
+        return false;
+    int key = int(l.block.first);
+    double limit = 0;
+    for (auto &[_, row] : cache)
+        if (row.block.kind == ZCode && int(row.block.first) == key && row.text)
+            limit = qMax(limit, row.text->maximumWidth() + row.codeInset + 16 - pageWidth());
+    double offset = qBound(0., horizontal.value(key) + dx, limit);
+    if (offset == horizontal.value(key))
+        return limit > 0;
+    horizontal[key] = offset;
+    for (auto &[_, row] : cache)
+        if (row.block.kind == ZCode && int(row.block.first) == key) {
+            row.origin.setX(row.codeInset - offset);
+            row.revision = ++revision;
+        }
+    refresh();
+    return true;
+}
+QRectF Editor::chevron(const LineLayout &l) const
+{
+    return { l.boxRtl ? 10 : pageWidth() - 26, l.origin.y() + (l.spacing - 16) / 2, 16, 16 };
+}
+void Editor::paintBox(const LineLayout &l, const std::function<void(QRectF, QColor)> &rect,
+    const std::function<void(QRectF, const QImage &)> &image)
+{
+    const auto b = l.block;
+    const auto kind = callout(b.callout, *look);
+    // Lines with a broken height would leave a seam between them.
+    const QRectF box(
+        0, l.boxTop, pageWidth(), l.height - l.boxTop - l.boxBottom + (l.boxBottom ? 0 : 1));
+    rect(box, look->page2);
+    rect({ l.boxRtl ? box.right() - 3 : 0, box.top(), 3, box.height() }, kind.color);
+    if (!l.head())
+        return;
+    const int size = qRound(32 * window()->effectiveDevicePixelRatio());
+    if (!l.markers)
+        image({ l.boxRtl ? box.right() - 32 : 14, l.origin.y() + (l.spacing - 18) / 2, 18, 18 },
+            drawIcon(kind.icon, kind.color, size * 18 / 16));
+    if (b.fold)
+        image(chevron(l), drawIcon(closed(b) ? chevronRight : chevronDown, look->ink2, size));
+}
+bool Editor::clickBlock(QPointF p)
+{
+    int i = heights.at(p.y() + scroll - header);
+    auto &l = layout(i);
+    if (l.head() && l.block.fold
+        && chevron(l).adjusted(-6, -6, 6, 6).contains(p - QPointF(left(), y(i)))) {
+        fold(i, !closed(l.block), true);
+        return true;
+    }
+    if (!l.markers && l.block.kind == ZFence && l.block.first == uint32_t(i)
+        && QRectF(left() + pageWidth() - 32, y(i) + 6, 30, 30).contains(p)) {
+        int last = i + int(l.block.count) - 1;
+        if (doc->block(last).kind == ZFence)
+            --last;
+        if (last > i)
+            QGuiApplication::clipboard()->setText(doc->slice({ size_t(i + 1), 0 }, endOf(last)));
+        return true;
+    }
+    if (l.block.kind == ZTask && !l.markers
+        && l.marker.adjusted(-4, -4, 4, 4).contains(p - QPointF(left(), y(i)))) {
+        doc->toggleTask(i);
+        if (motion) {
+            ticked = i;
+            tick.setDuration(motion);
+            tick.start();
+        }
+        return true;
+    }
+    return false;
+}
+// A box that fills from its middle, and then a check that is drawn into it.
+QImage Editor::taskIcon(const LineLayout &l, int line) const
+{
+    const double way = line == ticked ? tick.currentValue().toDouble() : 1;
+    const double part = l.block.checked ? way : 1 - way;
+    QImage icon(48, 48, QImage::Format_ARGB32_Premultiplied);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.scale(3, 3);
+    if (part < 1) {
+        painter.setPen(QPen(look->ink2, 1.5));
+        painter.drawRoundedRect(QRectF(.75, .75, 14.5, 14.5), 1.25, 1.25);
+    }
+    const double fill = 8 * QEasingCurve(QEasingCurve::OutCubic).valueForProgress(qMin(1., part * 1.6));
+    painter.setBrush(look->ink);
+    painter.setPen(Qt::NoPen);
+    if (fill > 0)
+        painter.drawRoundedRect(QRectF(8 - fill, 8 - fill, 2 * fill, 2 * fill), 2, 2);
+    if (const double drawn = qMax(0., part * 1.6 - .6) * 2.5; drawn > 0) {
+        const QPointF from(4, 8), low(7, 11), to(12, 5);
+        QPolygonF check{ from, from + (low - from) * qMin(1., drawn) };
+        if (drawn > 1)
+            check << low + (to - low) * qMin(1., (drawn - 1) / 1.5);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(look->page, 2.2));
+        painter.drawPolyline(check);
+    }
+    return icon;
+}
+QSGNode *Editor::paintBlock(QSGNode *root, const LineLayout &l, int i)
+{
+    QPointF pos(left(), y(i));
+    auto rect = [&](QRectF box, QColor color) {
+        auto node = window()->createRectangleNode();
+        node->setRect(box.translated(pos));
+        node->setColor(color);
+        root->appendChildNode(node);
+    };
+    auto image = [&](QRectF box, const QImage &pixels) {
+        auto node = window()->createImageNode();
+        node->setOwnsTexture(true);
+        node->setTexture(window()->createTextureFromImage(pixels));
+        node->setFiltering(QSGTexture::Linear);
+        node->setRect(box.translated(pos));
+        root->appendChildNode(node);
+    };
+    auto kind = l.block.kind;
+    if (l.boxed)
+        paintBox(l, rect, image);
+    if (!l.markers) {
+        if (kind == ZBullet)
+            rect({ l.marker.center() - QPointF(2.5, 2.5), QSizeF(5, 5) }, look->ink);
+        if (!l.bar.isEmpty())
+            rect(l.bar, look->ink);
+        if (kind == ZRule)
+            rect({ l.from, l.origin.y() + l.spacing / 2, l.to - l.from, 1 },
+                l.boxed ? look->link2 : look->line);
+        if (kind == ZTask)
+            image(l.marker, taskIcon(l, i));
+        if (kind == ZImage) {
+            rect({ 0, 0, pageWidth(), l.height }, look->page2);
+            if (!l.image.isNull())
+                image(l.figure, l.image);
+            else {
+                for (double x = 0; x < pageWidth(); x += 8)
+                    for (double y : { 0., l.height - 1 })
+                        rect({ x, y, 4, 1 }, look->ink3);
+                for (double y = 0; y < l.height; y += 8)
+                    for (double x : { 0., pageWidth() - 1 })
+                        rect({ x, y, 1, 4 }, look->ink3);
+            }
+        }
+        if (kind == ZTable && l.height > 0) {
+            bool last = uint32_t(i + 1) == l.block.first + l.block.count;
+            rect({ 0, l.height - 1 - (last ? 14 : 0), pageWidth(), 1 },
+                uint32_t(i) == l.block.first ? look->ink3 : look->line);
+        }
+    }
+    if (kind == ZCode || kind == ZFence) {
+        bool first = kind == ZFence && uint32_t(i) == l.block.first;
+        rect({ 0, first ? 6. : 0., pageWidth(), l.height - (kind == ZFence ? 6 : 0) + 1 }, look->page2);
+        if (first && !l.markers) {
+            for (int j : { 0, 3 }) {
+                QRectF square(pageWidth() - 26 + j, 15 + j, 9, 9);
+                rect(square, look->ink2);
+                rect(square.adjusted(1.25, 1.25, -1.25, -1.25), look->page2);
+            }
+        }
+    }
+    if (l.label.text) {
+        auto node = window()->createTextNode();
+        node->setColor(kind == ZCode ? look->ink3 : look->ink);
+        node->addTextLayout(pos + l.label.origin, l.label.text.get());
+        root->appendChildNode(node);
+    }
+    if (kind == ZCode || kind == ZFence) {
+        auto clip = new QSGClipNode;
+        clip->setIsRectangular(true);
+        clip->setClipRect(
+            QRectF(l.codeInset, 0, qMax(1., pageWidth() - l.codeInset - 14), l.height).translated(pos));
+        root->appendChildNode(clip);
+        return clip;
+    }
+    return root;
+}

@@ -1,0 +1,63 @@
+# Architecture
+
+## Parts
+
+```
+ui/        QML    windows, panels, settings
+app/       C++    open folder, tabs, folder tree, settings file
+editor/    C++    text layout, painting, cursor, input, screen readers
+crates/ffi Rust   plain C interface, zehin.h
+crates/core Rust  files, Markdown, undo, merging, recovery, trash
+```
+
+Each part knows only the ones below it. The core has never heard of Qt, so a command-line tool or a phone app can use it as it is. Memory and sync will be crates of their own beside it.
+
+## The editor
+
+A long note stays fast because only the lines on the screen are laid out. For the rest the editor keeps an estimated height and corrects it when the line comes into view. A resize or a keystroke therefore costs the same in a note of ten lines and one of ten thousand.
+
+The core splits a note into lines and tells the editor what each one is: heading, task, table row, code. The editor hides the Markdown signs on every line except the one with the cursor, and in a table in every cell except that one. Positions are a line and a column, and columns are counted in UTF-16 units because Qt counts that way.
+
+## What moves
+
+Everything is at its new place, readable and clickable, in the first frame. Only the picture arrives later: a position in the layout never waits for an animation.
+
+`Style` holds the one curve and the durations, and `Style.moves` says whether anything may move. A moving picture is worked out from a progress between 0 and 1, and that progress counts as 1 while `moves` is false. So turning animations off also stops what is under way. `Arrival` brings something in from a side, `Glide` is the sheet that slides from one row or tab to another. `tests/app/tst_motion.cpp` goes through every change with animations on and off; a new one belongs in its list.
+
+## From a keystroke to the file
+
+1. The text changes in memory and on the screen.
+2. The change goes into a recovery journal. On Linux the first copy is in memory-backed storage, so typing never waits for a disk. A second copy follows on the disk, for a power cut.
+3. Half a second after the last keystroke, three seconds at the latest, a background thread compares the file with the version Zehin last saw.
+4. If nothing else touched it, the new text is written to a temporary file which then takes the note's place. A crash leaves the old file or the new one, never half of each.
+5. The journal is cleared.
+
+If the file did change in the meantime, the two texts are merged against the last version both had in common. Changes in different places are combined, and a short message says that it happened. Where both touch the same words, the note keeps what you typed and the outside version is saved beside it. Lines nobody touched keep their exact bytes, line endings and trailing spaces included.
+
+## On disk
+
+In the folder with the notes:
+
+| | |
+|---|---|
+| `*.md` | the notes |
+| `.trash/` | deleted notes and folders |
+| `.zehin/trash.json` | where each of them came from |
+
+Outside it, on Linux:
+
+| | |
+|---|---|
+| `~/.config/zehin/settings.json` | settings and shortcuts |
+| `~/.local/state/zehin/` | recovery journals, open tabs, recent folders |
+| the same folder | the last 8 saved versions of each note; one that holds text another program removed stays for a month, up to 40 of them |
+
+Nothing outside the notes folder is needed to read the notes.
+
+## Folders open twice
+
+A folder is open in one window at a time. Opening it again brings that window to the front.
+
+## Tests
+
+The core is tested in Rust, including being killed in the middle of a save. The editor and the windows are tested by typing and clicking in them, drawn to memory. `zehin-bench` measures the limits listed in [AGENTS.md](../AGENTS.md).

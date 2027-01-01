@@ -1,0 +1,49 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "workspace.h"
+#include <QGuiApplication>
+#include <QIcon>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <cstdio>
+
+int main(int argc, char *argv[])
+{
+    // Answered before Qt looks for a screen, so that it works everywhere.
+    if (const QByteArrayView first(argc > 1 ? argv[1] : ""); first == "--version")
+    {
+        std::puts("zehin " ZEHIN_VERSION);
+        return 0;
+    }
+    else if (first.startsWith("-"))
+    {
+        const bool asked = first == "--help" || first == "-h";
+        std::fputs("Usage: zehin [folder]\n\n"
+                   "Opens the folder, or the one used last.\n\n"
+                   "  --version  show the version\n"
+                   "  --help     show this text\n",
+                   asked ? stdout : stderr);
+        return asked ? 0 : 2;
+    }
+    QGuiApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("zehin"));
+    app.setApplicationDisplayName(QStringLiteral("Zehin"));
+    app.setApplicationVersion(QStringLiteral(ZEHIN_VERSION));
+    app.setDesktopFileName(QStringLiteral("zehin"));
+    app.setWindowIcon(QIcon(QStringLiteral(":/packaging/zehin.svg")));
+    QQmlApplicationEngine engine;
+    engine.loadFromModule("Zehin", "Main");
+    if (engine.rootObjects().isEmpty())
+        return 1;
+    auto *workspace = engine.singletonInstance<Workspace *>("Zehin.App", "Workspace");
+    if (app.arguments().size() > 1)
+        workspace->openRecent(QFileInfo(app.arguments().at(1)).absoluteFilePath());
+    else
+        workspace->resume();
+    if (workspace->forwarded())
+        return 0;
+    qobject_cast<QQuickWindow *>(engine.rootObjects().first())->show();
+    return app.exec();
+}

@@ -1,0 +1,17 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import QtQuick
+import Zehin.App
+
+QtObject {
+    readonly property var rows: [
+        {group:qsTr("Location"),key:"folder",label:qsTr("Notes folder"),hint:Workspace.folder || qsTr("No folder open"),
+         kind:"action",action:qsTr("Choose folder…")},
+        {key:"beside",label:qsTr("New notes"),kind:"drop",choices:[qsTr("Beside the open note"),qsTr("In the main folder")],values:[true,false]},
+        {group:qsTr("Outside changes"),key:"takeOutsideChanges",label:qsTr("Take outside changes"),
+         hint:qsTr("Update open notes when another app edits them. Zehin also checks before saving.")},
+        {group:qsTr("Deleting"),key:"askBeforeDeleting",label:qsTr("Ask before deleting"),hint:qsTr("Confirm before moving a note or folder to the trash.")}
+    ]
+}

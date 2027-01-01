@@ -1,0 +1,43 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+find_package(Qt6 6.12 REQUIRED COMPONENTS Network Concurrent)
+qt_add_qml_module(zehin_app
+    STATIC NO_PLUGIN URI Zehin.App
+    DEPENDENCIES Zehin.Editor
+    SOURCES settings.h settings.cpp workspace.h workspace.cpp links.cpp treemodel.h treemodel.cpp tabs.h tabs.cpp vault.h
+        reason.h reason.cpp
+)
+target_compile_definitions(zehin_app PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}" ZEHIN_SOURCE="${PROJECT_HOMEPAGE_URL}")
+qt_add_resources(zehin_app licenses PREFIX "/licenses" FILES crates.txt)
+if(COMMAND qt_add_translations)
+    qt_add_translations(TARGETS zehin_app
+        TS_FILES "${PROJECT_SOURCE_DIR}/i18n/zehin_az.ts"
+        SOURCE_TARGETS zehin_app zehin_editor zehin_ui
+        RESOURCE_PREFIX /i18n
+        LUPDATE_OPTIONS -locations none
+    )
+else()
+    message(WARNING "Qt Linguist tools were not found: the interface will be in English only.")
+endif()
+target_include_directories(zehin_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(zehin_app PUBLIC zehin_editor Qt6::Network)
+target_link_libraries(zehin_ui PUBLIC zehin_app)
+target_sources(zehin_ui INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/imports.cpp")
+
+qt_add_executable(zehin WIN32 main.cpp)
+target_link_libraries(zehin PRIVATE zehin_ui)
+target_compile_definitions(zehin PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}")
+qt_add_resources(zehin appIcon PREFIX "/packaging" BASE "${PROJECT_SOURCE_DIR}/packaging/linux"
+    FILES "${PROJECT_SOURCE_DIR}/packaging/linux/zehin.svg")
+
+include(GNUInstallDirs)
+install(TARGETS zehin RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/zehin")
+if(UNIX AND NOT APPLE)
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/zehin.desktop"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/zehin.svg"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+endif()

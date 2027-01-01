@@ -1,0 +1,1631 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="az_AZ" sourcelanguage="en">
+<context>
+    <name>About</name>
+    <message>
+        <source>Zehin</source>
+        <translation>Zehin</translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation>Versiya %1</translation>
+    </message>
+    <message>
+        <source>A Markdown notebook for Linux and Windows</source>
+        <translation>Linux və Windows üçün Markdown qeyd dəftəri</translation>
+    </message>
+    <message>
+        <source>Source code</source>
+        <translation>Mənbə kodu</translation>
+    </message>
+    <message>
+        <source>Mozilla Public License 2.0</source>
+        <translation>Mozilla Public License 2.0</translation>
+    </message>
+    <message>
+        <source>Read license</source>
+        <translation>Lisenziyanı oxu</translation>
+    </message>
+    <message>
+        <source>Libraries and fonts</source>
+        <translation>Kitabxanalar və şriftlər</translation>
+    </message>
+    <message>
+        <source>Qt</source>
+        <translation>Qt</translation>
+    </message>
+    <message>
+        <source>GNU Lesser General Public License 3.0</source>
+        <translation>GNU Lesser General Public License 3.0</translation>
+    </message>
+    <message>
+        <source>Rust crates</source>
+        <translation>Rust paketləri</translation>
+    </message>
+    <message>
+        <source>View licenses</source>
+        <translation>Lisenziyalara bax</translation>
+    </message>
+    <message>
+        <source>Archivo</source>
+        <translation>Archivo</translation>
+    </message>
+    <message>
+        <source>SIL Open Font License 1.1</source>
+        <translation>SIL Open Font License 1.1</translation>
+    </message>
+    <message>
+        <source>Martian Mono</source>
+        <translation>Martian Mono</translation>
+    </message>
+</context>
+<context>
+    <name>Appearance</name>
+    <message>
+        <source>Colours</source>
+        <translation>Rənglər</translation>
+    </message>
+    <message>
+        <source>Day and night</source>
+        <translation>Gündüz və gecə</translation>
+    </message>
+    <message>
+        <source>Day</source>
+        <translation>Gündüz</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Gecə</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistem</translation>
+    </message>
+    <message>
+        <source>Palette</source>
+        <translation>Palitra</translation>
+    </message>
+    <message>
+        <source>Ink</source>
+        <translation>Mürəkkəb</translation>
+    </message>
+    <message>
+        <source>Bloom</source>
+        <translation>Çiçək</translation>
+    </message>
+    <message>
+        <source>Grey</source>
+        <translation>Boz</translation>
+    </message>
+    <message>
+        <source>High contrast</source>
+        <translation>Kontrastlı</translation>
+    </message>
+    <message>
+        <source>Animations</source>
+        <translation>Animasiyalar</translation>
+    </message>
+    <message>
+        <source>Things slide and fade as they open, close and change</source>
+        <translation>Tablar, qovluqlar və menyular yumşaq hərəkətlə açılıb-bağlanır</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Sürət</translation>
+    </message>
+    <message>
+        <source>Fast</source>
+        <translation>Sürətli</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Pəncərə</translation>
+    </message>
+    <message>
+        <source>Row spacing</source>
+        <translation>Sətirarası məsafə</translation>
+    </message>
+    <message>
+        <source>In the folder tree</source>
+        <translation>Qovluq siyahısında</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Sıx</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Adi</translation>
+    </message>
+    <message>
+        <source>Airy</source>
+        <translation>Geniş</translation>
+    </message>
+    <message>
+        <source>Sidebar width</source>
+        <translation>Yan panelin eni</translation>
+    </message>
+    <message>
+        <source>Toolbar</source>
+        <translation>Alətlər paneli</translation>
+    </message>
+    <message>
+        <source>Formatting and note actions</source>
+        <translation>Mətnin tərtibi və qeydlə bağlı əmrlər</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Vəziyyət sətri</translation>
+    </message>
+    <message>
+        <source>Word count, reading time and file path</source>
+        <translation>Söz sayı, oxu müddəti və faylın yolu</translation>
+    </message>
+    <message>
+        <source>Window buttons</source>
+        <translation>Pəncərənin düymələri</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Sağda</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Solda</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Gizli</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Hərəkət effektləri</translation>
+    </message>
+</context>
+<context>
+    <name>DraftsView</name>
+    <message>
+        <source>Unsaved text</source>
+        <translation>Saxlanmamış mətn</translation>
+    </message>
+    <message>
+        <source>Text without a note</source>
+        <translation>Qeyddən qalan mətn</translation>
+    </message>
+    <message>
+        <source>Zehin closed before this text was saved, and its note was deleted or replaced.</source>
+        <translation>Zehin bu mətni saxlamadan bağlanıb. Mətnin aid olduğu qeyd silinib və ya başqa faylla əvəz olunub.</translation>
+    </message>
+    <message>
+        <source>Everything has been dealt with.</source>
+        <translation>Saxlanmamış mətn qalmayıb.</translation>
+    </message>
+    <message>
+        <source>Save as a note</source>
+        <translation>Qeyd kimi saxla</translation>
+    </message>
+    <message>
+        <source>Move to trash</source>
+        <translation>Zibil qutusuna at</translation>
+    </message>
+</context>
+<context>
+    <name>Editor</name>
+    <message>
+        <source>Note text</source>
+        <translation>Qeydin mətni</translation>
+    </message>
+    <message>
+        <source>Heading %1</source>
+        <translation>Başlıq %1</translation>
+    </message>
+    <message>
+        <source>Completed task</source>
+        <translation>Tamamlanmış tapşırıq</translation>
+    </message>
+    <message>
+        <source>Open task</source>
+        <translation>Tamamlanmamış tapşırıq</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Bəli</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Xeyr</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Teqlər</translation>
+    </message>
+    <message>
+        <source>Other names</source>
+        <translation>Başqa adlar</translation>
+    </message>
+    <message>
+        <source>Summary</source>
+        <translation>Xülasə</translation>
+    </message>
+    <message>
+        <source>Info</source>
+        <translation>Məlumat</translation>
+    </message>
+    <message>
+        <source>To do</source>
+        <translation>Görüləcək</translation>
+    </message>
+    <message>
+        <source>Tip</source>
+        <translation>Məsləhət</translation>
+    </message>
+    <message>
+        <source>Important</source>
+        <translation>Vacib</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Hazırdır</translation>
+    </message>
+    <message>
+        <source>Question</source>
+        <translation>Sual</translation>
+    </message>
+    <message>
+        <source>Warning</source>
+        <translation>Diqqət</translation>
+    </message>
+    <message>
+        <source>Failure</source>
+        <translation>Alınmadı</translation>
+    </message>
+    <message>
+        <source>Danger</source>
+        <translation>Təhlükə</translation>
+    </message>
+    <message>
+        <source>Bug</source>
+        <translation>Xəta</translation>
+    </message>
+    <message>
+        <source>Example</source>
+        <translation>Nümunə</translation>
+    </message>
+    <message>
+        <source>Quote</source>
+        <translation>Sitat</translation>
+    </message>
+    <message>
+        <source>Note</source>
+        <translation>Qeyd</translation>
+    </message>
+</context>
+<context>
+    <name>EditorPage</name>
+    <message>
+        <source>Markdown</source>
+        <translation>Markdown</translation>
+    </message>
+    <message>
+        <source>Show markers</source>
+        <translation>İşarələri göstər</translation>
+    </message>
+    <message>
+        <source>For example, **bold** or # Heading</source>
+        <translation>Məsələn, **qalın** və ya # Başlıq</translation>
+    </message>
+    <message>
+        <source>On the current line</source>
+        <translation>Cari sətirdə</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Həmişə</translation>
+    </message>
+    <message>
+        <source>Close brackets</source>
+        <translation>Mötərizələri avtomatik bağla</translation>
+    </message>
+    <message>
+        <source>Insert the matching bracket as you type</source>
+        <translation>Mötərizəni açanda Zehin onu avtomatik bağlayır</translation>
+    </message>
+    <message>
+        <source>Writing</source>
+        <translation>Yazı</translation>
+    </message>
+    <message>
+        <source>Keep the current line centred</source>
+        <translation>Cari sətri ortada saxla</translation>
+    </message>
+    <message>
+        <source>The page moves as you write</source>
+        <translation>Yazdıqca səhifə sürüşür</translation>
+    </message>
+    <message>
+        <source>Code blocks</source>
+        <translation>Kod blokları</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>Sətir nömrələri</translation>
+    </message>
+    <message>
+        <source>Tab key</source>
+        <translation>Tab düyməsi</translation>
+    </message>
+    <message>
+        <source>2 spaces</source>
+        <translation>2 boşluq</translation>
+    </message>
+    <message>
+        <source>4 spaces</source>
+        <translation>4 boşluq</translation>
+    </message>
+</context>
+<context>
+    <name>Files</name>
+    <message>
+        <source>Location</source>
+        <translation>Qovluq</translation>
+    </message>
+    <message>
+        <source>Notes folder</source>
+        <translation>Qeydlər qovluğu</translation>
+    </message>
+    <message>
+        <source>No folder open</source>
+        <translation>Açıq qovluq yoxdur</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>Qovluq seç…</translation>
+    </message>
+    <message>
+        <source>New notes</source>
+        <translation>Yeni qeydlər</translation>
+    </message>
+    <message>
+        <source>Beside the open note</source>
+        <translation>Açıq qeydlə eyni qovluqda</translation>
+    </message>
+    <message>
+        <source>In the main folder</source>
+        <translation>Əsas qovluqda</translation>
+    </message>
+    <message>
+        <source>Outside changes</source>
+        <translation>Digər proqramlar</translation>
+    </message>
+    <message>
+        <source>Take outside changes</source>
+        <translation>Açıq qeydləri avtomatik yenilə</translation>
+    </message>
+    <message>
+        <source>Update open notes when another app edits them. Zehin also checks before saving.</source>
+        <translation>Başqa proqramda edilən dəyişikliklər burada da görünür. Zehin qeydi saxlamazdan əvvəl də dəyişiklikləri yoxlayır.</translation>
+    </message>
+    <message>
+        <source>Deleting</source>
+        <translation>Silinmə</translation>
+    </message>
+    <message>
+        <source>Ask before deleting</source>
+        <translation>Silməzdən əvvəl soruş</translation>
+    </message>
+    <message>
+        <source>Confirm before moving a note or folder to the trash.</source>
+        <translation>Qeyd və ya qovluğu zibil qutusuna atmazdan əvvəl təsdiq tələb olunur.</translation>
+    </message>
+</context>
+<context>
+    <name>FolderTree</name>
+    <message>
+        <source>Notes and folders</source>
+        <translation>Qeydlər və qovluqlar</translation>
+    </message>
+    <message>
+        <source>No matching notes</source>
+        <translation>Uyğun qeyd tapılmadı</translation>
+    </message>
+    <message>
+        <source>No notes yet</source>
+        <translation>Hələ qeyd yoxdur</translation>
+    </message>
+</context>
+<context>
+    <name>General</name>
+    <message>
+        <source>Opening</source>
+        <translation>Başlanğıc</translation>
+    </message>
+    <message>
+        <source>On startup</source>
+        <translation>Zehin açılanda</translation>
+    </message>
+    <message>
+        <source>Last open tabs</source>
+        <translation>Əvvəlki tablar</translation>
+    </message>
+    <message>
+        <source>Empty note</source>
+        <translation>Boş qeyd</translation>
+    </message>
+    <message>
+        <source>Open a note in</source>
+        <translation>Qeyd harada açılsın?</translation>
+    </message>
+    <message>
+        <source>New tab</source>
+        <translation>Yeni tabda</translation>
+    </message>
+    <message>
+        <source>Same tab</source>
+        <translation>Eyni tabda</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Dil</translation>
+    </message>
+    <message>
+        <source>Interface language</source>
+        <translation>İnterfeys dili</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistem</translation>
+    </message>
+    <message>
+        <source>English</source>
+        <translation>İngilis dili</translation>
+    </message>
+    <message>
+        <source>Azerbaijani</source>
+        <translation>Azərbaycan dili</translation>
+    </message>
+    <message>
+        <source>Preferences</source>
+        <translation>Ayarlar</translation>
+    </message>
+    <message>
+        <source>Reset all settings</source>
+        <translation>Bütün ayarları sıfırla</translation>
+    </message>
+    <message>
+        <source>Reset…</source>
+        <translation>Sıfırla…</translation>
+    </message>
+    <message>
+        <source>Restore the original settings and shortcuts. Your notes stay as they are.</source>
+        <translation>Ayarlar və qısayollar ilkin vəziyyətinə qayıdacaq. Qeydləriniz dəyişməyəcək.</translation>
+    </message>
+</context>
+<context>
+    <name>Main</name>
+    <message>
+        <source>%1 — Zehin</source>
+        <translation>%1 — Zehin</translation>
+    </message>
+    <message>
+        <source>Zehin</source>
+        <translation>Zehin</translation>
+    </message>
+    <message>
+        <source>Move “%1” to trash?</source>
+        <translation>«%1» zibil qutusuna atılsın?</translation>
+    </message>
+    <message>
+        <source>You can restore it from the trash.</source>
+        <translation>Sonradan zibil qutusundan bərpa edə bilərsiniz.</translation>
+    </message>
+    <message>
+        <source>Move to trash</source>
+        <translation>Zibil qutusuna at</translation>
+    </message>
+    <message>
+        <source>Choose where to create the folder</source>
+        <translation>Yeni qovluq üçün yer seç</translation>
+    </message>
+    <message>
+        <source>Open a folder</source>
+        <translation>Qovluq aç</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Yeni qovluq</translation>
+    </message>
+    <message>
+        <source>Create a folder</source>
+        <translation>Qovluq yarat</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Yarat</translation>
+    </message>
+    <message>
+        <source>Show sidebar</source>
+        <translation>Yan paneli göstər</translation>
+    </message>
+    <message>
+        <source>No open notes</source>
+        <translation>Açıq qeyd yoxdur</translation>
+    </message>
+    <message>
+        <source>New note</source>
+        <translation>Yeni qeyd</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Adını dəyiş</translation>
+    </message>
+    <message>
+        <source>Open in new tab</source>
+        <translation>Yeni tabda aç</translation>
+    </message>
+    <message>
+        <source>Move to folder…</source>
+        <translation>Qovluğa köçür…</translation>
+    </message>
+    <message>
+        <source>Copy path</source>
+        <translation>Yolu kopyala</translation>
+    </message>
+</context>
+<context>
+    <name>Note</name>
+    <message>
+        <source>This draft is no longer available.</source>
+        <translation>Bu mətn artıq əlçatan deyil.</translation>
+    </message>
+    <message>
+        <source>Another program is still writing to this file.</source>
+        <translation>Başqa proqram hələ də bu fayla məlumat yazır.</translation>
+    </message>
+    <message>
+        <source>The folder is not reachable.</source>
+        <translation>Qovluğa daxil olmaq olmur.</translation>
+    </message>
+</context>
+<context>
+    <name>NoteView</name>
+    <message>
+        <source>Note text</source>
+        <translation>Qeydin mətni</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Kəs</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopyala</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Yapışdır</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Hamısını seç</translation>
+    </message>
+    <message>
+        <source>Add row above</source>
+        <translation>Yuxarıya sətir əlavə et</translation>
+    </message>
+    <message>
+        <source>Add row below</source>
+        <translation>Aşağıya sətir əlavə et</translation>
+    </message>
+    <message>
+        <source>Add column left</source>
+        <translation>Sola sütun əlavə et</translation>
+    </message>
+    <message>
+        <source>Add column right</source>
+        <translation>Sağa sütun əlavə et</translation>
+    </message>
+    <message>
+        <source>Delete row</source>
+        <translation>Sətri sil</translation>
+    </message>
+    <message>
+        <source>Delete column</source>
+        <translation>Sütunu sil</translation>
+    </message>
+    <message>
+        <source>Note title</source>
+        <translation>Qeydin adı</translation>
+    </message>
+    <message>
+        <source>Start writing…</source>
+        <translation>Yazmağa başlayın…</translation>
+    </message>
+    <message>
+        <source>Scroll note</source>
+        <translation>Qeydi sürüşdür</translation>
+    </message>
+</context>
+<context>
+    <name>Preview</name>
+    <message>
+        <source>Preview</source>
+        <translation>Nümunə</translation>
+    </message>
+    <message>
+        <source>On startup</source>
+        <translation>Zehin açılanda</translation>
+    </message>
+    <message>
+        <source>Untitled</source>
+        <translation>Adsız</translation>
+    </message>
+    <message>
+        <source>Ticket sales</source>
+        <translation>Bilet satışı</translation>
+    </message>
+    <message>
+        <source>Ticket sales     Payments      +</source>
+        <translation>Bilet satışı     Ödənişlər      +</translation>
+    </message>
+    <message>
+        <source>Friday, 15 January</source>
+        <translation>15 yanvar, cümə</translation>
+    </message>
+    <message>
+        <source>Evening screening</source>
+        <translation>Axşam seansı</translation>
+    </message>
+    <message>
+        <source>Doors open at 18:30</source>
+        <translation>Qapılar saat 18:30-da açılır</translation>
+    </message>
+    <message>
+        <source>Azerbaijani</source>
+        <translation>Azərbaycan dili</translation>
+    </message>
+    <message>
+        <source>English</source>
+        <translation>İngilis dili</translation>
+    </message>
+    <message>
+        <source>System language</source>
+        <translation>Sistemin dili</translation>
+    </message>
+    <message>
+        <source>Before opening</source>
+        <translation>Açılışdan əvvəl</translation>
+    </message>
+    <message>
+        <source>A visitor picks **a seat** online and skips the queue.</source>
+        <translation>Tamaşaçı **yerini** saytda seçir və növbə gözləmir.</translation>
+    </message>
+    <message>
+        <source>A visitor picks a seat online and skips the queue. The website and the box office must show the same auditorium.</source>
+        <translation>Tamaşaçı yerini saytda seçir və növbə gözləmir. Saytda da, kassada da eyni zal göstərilməlidir.</translation>
+    </message>
+    <message>
+        <source>Seats (96)</source>
+        <translation>Yerlər (96)</translation>
+    </message>
+    <message>
+        <source>Seats (96</source>
+        <translation>Yerlər (96</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Qeydlər</translation>
+    </message>
+    <message>
+        <source>    Site</source>
+        <translation>    Sayt</translation>
+    </message>
+    <message>
+        <source>        Ticket sales.md</source>
+        <translation>        Bilet satışı.md</translation>
+    </message>
+    <message>
+        <source>Untitled.md</source>
+        <translation>Adsız.md</translation>
+    </message>
+    <message>
+        <source>    Programme</source>
+        <translation>    Proqram</translation>
+    </message>
+    <message>
+        <source>    Trash</source>
+        <translation>    Zibil qutusu</translation>
+    </message>
+    <message>
+        <source>Zehin</source>
+        <translation>Zehin</translation>
+    </message>
+    <message>
+        <source>Open source</source>
+        <translation>Açıq kodlu</translation>
+    </message>
+    <message>
+        <source>Cinema</source>
+        <translation>Kinoteatr</translation>
+    </message>
+    <message>
+        <source>Site</source>
+        <translation>Sayt</translation>
+    </message>
+    <message>
+        <source>Tickets</source>
+        <translation>Biletlər</translation>
+    </message>
+    <message>
+        <source>Prices</source>
+        <translation>Qiymətlər</translation>
+    </message>
+    <message>
+        <source>96 seats</source>
+        <translation>96 yer</translation>
+    </message>
+    <message>
+        <source>Opening night</source>
+        <translation>Açılış gecəsi</translation>
+    </message>
+    <message>
+        <source>214 words</source>
+        <translation>214 söz</translation>
+    </message>
+    <message>
+        <source>Select a shortcut, then press the new keys.</source>
+        <translation>Qısayolu seçin, sonra yeni düymələri basın.</translation>
+    </message>
+</context>
+<context>
+    <name>Prompt</name>
+    <message>
+        <source>Cancel</source>
+        <translation>Ləğv et</translation>
+    </message>
+</context>
+<context>
+    <name>Reason</name>
+    <message>
+        <source>The disk is full.</source>
+        <translation>Diskdə yer qalmayıb.</translation>
+    </message>
+    <message>
+        <source>You are not allowed to change this file or folder.</source>
+        <translation>Bu faylı və ya qovluğu dəyişməyə icazəniz yoxdur.</translation>
+    </message>
+    <message>
+        <source>This disk can only be read.</source>
+        <translation>Disk yalnız oxumaq üçündür.</translation>
+    </message>
+    <message>
+        <source>Another program is using this file.</source>
+        <translation>Fayldan başqa proqram istifadə edir.</translation>
+    </message>
+    <message>
+        <source>It is no longer there.</source>
+        <translation>Fayl və ya qovluq artıq yerində yoxdur.</translation>
+    </message>
+    <message>
+        <source>The disk does not answer the way it should. Check it soon.</source>
+        <translation>Disk düzgün işləmir. Yaxın vaxtda diski yoxlayın.</translation>
+    </message>
+    <message>
+        <source>The name is too long.</source>
+        <translation>Ad çox uzundur.</translation>
+    </message>
+    <message>
+        <source>Something with the same name is already there.</source>
+        <translation>Burada eyniadlı fayl və ya qovluq var.</translation>
+    </message>
+    <message>
+        <source>This name cannot be used.</source>
+        <translation>Bu addan istifadə etmək olmaz.</translation>
+    </message>
+    <message>
+        <source>This file is not plain text.</source>
+        <translation>Bu, sadə mətn faylı deyil.</translation>
+    </message>
+</context>
+<context>
+    <name>SettingRow</name>
+    <message>
+        <source> px</source>
+        <translation> px</translation>
+    </message>
+</context>
+<context>
+    <name>Settings</name>
+    <message>
+        <source>Filter notes</source>
+        <translation>Ada görə axtar</translation>
+    </message>
+    <message>
+        <source>Open a folder</source>
+        <translation>Qovluq aç</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Geri</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>İrəli</translation>
+    </message>
+    <message>
+        <source>Close tab</source>
+        <translation>Tabı bağla</translation>
+    </message>
+    <message>
+        <source>Reopen closed tab</source>
+        <translation>Bağlanmış tabı yenidən aç</translation>
+    </message>
+    <message>
+        <source>Next tab</source>
+        <translation>Növbəti tab</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Ayarlar</translation>
+    </message>
+    <message>
+        <source>Show or hide sidebar</source>
+        <translation>Yan paneli göstər və ya gizlət</translation>
+    </message>
+    <message>
+        <source>Day or night</source>
+        <translation>Gündüz və gecə rejimini dəyiş</translation>
+    </message>
+    <message>
+        <source>Reading mode</source>
+        <translation>Oxuma rejimi</translation>
+    </message>
+    <message>
+        <source>New note</source>
+        <translation>Yeni qeyd</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Qalın</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Maili</translation>
+    </message>
+    <message>
+        <source>Toggle task</source>
+        <translation>Tapşırığın vəziyyətini dəyiş</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Geri al</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Təkrarla</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopyala</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Kəs</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Yapışdır</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Hamısını seç</translation>
+    </message>
+    <message>
+        <source>Settings are not saved, because the settings file cannot be read.</source>
+        <translation>Ayarlar faylını oxumaq olmur. Buna görə dəyişikliklər saxlanmır.</translation>
+    </message>
+    <message>
+        <source>Could not save settings. %1</source>
+        <translation>Ayarları saxlamaq olmadı. %1</translation>
+    </message>
+    <message>
+        <source>Use Ctrl, Alt or a function key.</source>
+        <translation>Ctrl və ya Alt ilə birlikdə başqa düymə basın, yaxud F düymələrindən birini seçin.</translation>
+    </message>
+    <message>
+        <source>%1 is already used by %2.</source>
+        <translation>%1 artıq «%2» əmri üçün istifadə olunur.</translation>
+    </message>
+    <message>
+        <source>%1 moves the cursor in the text. Use another shortcut.</source>
+        <translation>%1 mətndə kursoru hərəkət etdirir. Başqa qısayol seçin.</translation>
+    </message>
+    <message>
+        <source>The page with the source code could not be opened.</source>
+        <translation>Mənbə kodunun səhifəsini açmaq olmadı.</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsView</name>
+    <message>
+        <source>General</source>
+        <translation>Ümumi</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Görünüş</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Mətn</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Redaktor</translation>
+    </message>
+    <message>
+        <source>Shortcuts</source>
+        <translation>Qısayollar</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Fayllar</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>Haqqında</translation>
+    </message>
+    <message>
+        <source>Back to notes</source>
+        <translation>Qeydlərə qayıt</translation>
+    </message>
+    <message>
+        <source>Search settings</source>
+        <translation>Ayarlarda axtar</translation>
+    </message>
+    <message>
+        <source>Application</source>
+        <translation>Tətbiq</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Ayarlar</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Axtarış</translation>
+    </message>
+    <message>
+        <source>Search results</source>
+        <translation>Axtarış nəticələri</translation>
+    </message>
+    <message>
+        <source>No settings found</source>
+        <translation>Uyğun ayar tapılmadı</translation>
+    </message>
+    <message>
+        <source>Reset all settings?</source>
+        <translation>Bütün ayarlar sıfırlansın?</translation>
+    </message>
+    <message>
+        <source>This also restores the original keyboard shortcuts.</source>
+        <translation>Qısayollar da ilkin vəziyyətinə qayıdacaq.</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Sıfırla</translation>
+    </message>
+    <message>
+        <source>Record shortcut</source>
+        <translation>Qısayolu dəyiş</translation>
+    </message>
+    <message>
+        <source>Press the new keys</source>
+        <translation>Yeni düymələri basın</translation>
+    </message>
+    <message>
+        <source>Press Escape to cancel.</source>
+        <translation>Ləğv etmək üçün Escape düyməsini basın.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Ləğv et</translation>
+    </message>
+    <message>
+        <source>Rust crates</source>
+        <translation>Rust paketləri</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Bağla</translation>
+    </message>
+</context>
+<context>
+    <name>Shortcuts</name>
+    <message>
+        <source>Navigation</source>
+        <translation>Naviqasiya</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Görünüş</translation>
+    </message>
+    <message>
+        <source>Writing</source>
+        <translation>Yazı</translation>
+    </message>
+</context>
+<context>
+    <name>Sidebar</name>
+    <message>
+        <source>Open a folder…</source>
+        <translation>Qovluq aç…</translation>
+    </message>
+    <message>
+        <source>Hide sidebar</source>
+        <translation>Yan paneli gizlət</translation>
+    </message>
+    <message>
+        <source>Filter notes</source>
+        <translation>Ada görə axtar</translation>
+    </message>
+    <message>
+        <source>New note</source>
+        <translation>Yeni qeyd</translation>
+    </message>
+    <message>
+        <source>Folders</source>
+        <translation>Qovluqlar</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Yeni qovluq</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Ayarlar</translation>
+    </message>
+    <message>
+        <source>Trash</source>
+        <translation>Zibil qutusu</translation>
+    </message>
+</context>
+<context>
+    <name>StatusBar</name>
+    <message>
+        <source>1 word</source>
+        <translation>1 söz</translation>
+    </message>
+    <message>
+        <source>%1 words</source>
+        <translation>%1 söz</translation>
+    </message>
+    <message>
+        <source>%1 min read</source>
+        <translation>Oxu müddəti: %1 dəq.</translation>
+    </message>
+    <message>
+        <source>Markdown source</source>
+        <translation>Markdown kodu</translation>
+    </message>
+    <message>
+        <source>Markdown</source>
+        <translation>Markdown</translation>
+    </message>
+    <message>
+        <source>Copy path</source>
+        <translation>Yolu kopyala</translation>
+    </message>
+    <message>
+        <source>Unsaved</source>
+        <translation>Saxlanmayıb</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Klaviatura qısayolları</translation>
+    </message>
+    <message>
+        <source>Day mode</source>
+        <translation>Gündüz rejimi</translation>
+    </message>
+    <message>
+        <source>Night mode</source>
+        <translation>Gecə rejimi</translation>
+    </message>
+</context>
+<context>
+    <name>Swatches</name>
+    <message>
+        <source>96 seats</source>
+        <translation>96 yer</translation>
+    </message>
+    <message>
+        <source>Tickets</source>
+        <translation>Biletlər</translation>
+    </message>
+</context>
+<context>
+    <name>TabStrip</name>
+    <message>
+        <source>Back</source>
+        <translation>Geri</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>İrəli</translation>
+    </message>
+    <message>
+        <source>Open notes</source>
+        <translation>Açıq qeydlər</translation>
+    </message>
+    <message>
+        <source>Close %1</source>
+        <translation>«%1» tabını bağla</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>Sancağı çıxar</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>Sancaqla</translation>
+    </message>
+    <message>
+        <source>Move left</source>
+        <translation>Sola keçir</translation>
+    </message>
+    <message>
+        <source>Move right</source>
+        <translation>Sağa keçir</translation>
+    </message>
+    <message>
+        <source>Close tab</source>
+        <translation>Tabı bağla</translation>
+    </message>
+    <message>
+        <source>Trash</source>
+        <translation>Zibil qutusu</translation>
+    </message>
+    <message>
+        <source>Unsaved text</source>
+        <translation>Saxlanmamış mətn</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Ayarlar</translation>
+    </message>
+    <message>
+        <source>New note</source>
+        <translation>Yeni qeyd</translation>
+    </message>
+</context>
+<context>
+    <name>Tabs</name>
+    <message>
+        <source>Could not open %1. %2</source>
+        <translation>«%1» faylını açmaq olmadı. %2</translation>
+    </message>
+</context>
+<context>
+    <name>TextPage</name>
+    <message>
+        <source>Text</source>
+        <translation>Mətn</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Şrift</translation>
+    </message>
+    <message>
+        <source>Archivo</source>
+        <translation>Archivo</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistem</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>Bərabər enli</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Ölçü</translation>
+    </message>
+    <message>
+        <source>Line height</source>
+        <translation>Sətrin hündürlüyü</translation>
+    </message>
+    <message>
+        <source>Line width</source>
+        <translation>Sətrin eni</translation>
+    </message>
+    <message>
+        <source>Paragraph gap</source>
+        <translation>Abzaslararası məsafə</translation>
+    </message>
+    <message>
+        <source>Headings and code</source>
+        <translation>Başlıqlar və kod</translation>
+    </message>
+    <message>
+        <source>Heading width</source>
+        <translation>Başlığın eni</translation>
+    </message>
+    <message>
+        <source>Wide</source>
+        <translation>Enli</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Adi</translation>
+    </message>
+    <message>
+        <source>Narrow</source>
+        <translation>Dar</translation>
+    </message>
+    <message>
+        <source>Code size</source>
+        <translation>Kodun şrift ölçüsü</translation>
+    </message>
+</context>
+<context>
+    <name>Toolbar</name>
+    <message>
+        <source>Reading mode</source>
+        <translation>Oxuma rejimi</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Mətn</translation>
+    </message>
+    <message>
+        <source>Heading 1</source>
+        <translation>Başlıq 1</translation>
+    </message>
+    <message>
+        <source>Heading 2</source>
+        <translation>Başlıq 2</translation>
+    </message>
+    <message>
+        <source>Heading 3</source>
+        <translation>Başlıq 3</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Siyahı</translation>
+    </message>
+    <message>
+        <source>Numbered list</source>
+        <translation>Nömrəli</translation>
+    </message>
+    <message>
+        <source>Task</source>
+        <translation>Tapşırıq</translation>
+    </message>
+    <message>
+        <source>Quote</source>
+        <translation>Sitat</translation>
+    </message>
+    <message>
+        <source>Code block</source>
+        <translation>Kod bloku</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Qalın</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Maili</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Üstündən xətt çək</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>Rənglə vurğula</translation>
+    </message>
+    <message>
+        <source>Inline code</source>
+        <translation>Sətirdaxili kod</translation>
+    </message>
+    <message>
+        <source>Insert link</source>
+        <translation>Keçid əlavə et</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Geri al</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Təkrarla</translation>
+    </message>
+    <message>
+        <source>Back to writing</source>
+        <translation>Yazmağa qayıt</translation>
+    </message>
+    <message>
+        <source>Note actions</source>
+        <translation>Qeyd menyusu</translation>
+    </message>
+</context>
+<context>
+    <name>TrashView</name>
+    <message>
+        <source>Trash</source>
+        <translation>Zibil qutusu</translation>
+    </message>
+    <message>
+        <source>Deleted notes</source>
+        <translation>Silinmiş qeydlər</translation>
+    </message>
+    <message>
+        <source>Items stay here until you empty the trash.</source>
+        <translation>Zibil qutusunu boşaldana qədər silinənlər burada qalır.</translation>
+    </message>
+    <message>
+        <source>The trash is empty.</source>
+        <translation>Zibil qutusu boşdur.</translation>
+    </message>
+    <message>
+        <source>%1 · Deleted %2</source>
+        <translation>%1 · Silinib: %2</translation>
+    </message>
+    <message>
+        <source>Empty trash?</source>
+        <translation>Zibil qutusu boşaldılsın?</translation>
+    </message>
+    <message>
+        <source>Delete “%1” forever?</source>
+        <translation>«%1» həmişəlik silinsin?</translation>
+    </message>
+    <message>
+        <source>Everything in the trash will be permanently deleted. This cannot be undone.</source>
+        <translation>Zibil qutusundakı hər şey həmişəlik silinəcək. Bu əməliyyatı geri almaq mümkün deyil.</translation>
+    </message>
+    <message>
+        <source>This cannot be undone.</source>
+        <translation>Bu əməliyyatı geri almaq mümkün deyil.</translation>
+    </message>
+    <message>
+        <source>Empty trash</source>
+        <translation>Zibil qutusunu boşalt</translation>
+    </message>
+    <message>
+        <source>Delete forever</source>
+        <translation>Həmişəlik sil</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Bərpa et</translation>
+    </message>
+</context>
+<context>
+    <name>Welcome</name>
+    <message>
+        <source>Zehin</source>
+        <translation>Zehin</translation>
+    </message>
+    <message>
+        <source>An Obsidian folder opens as it is.</source>
+        <translation>Obsidian qovluğunu olduğu kimi aça bilərsiniz.</translation>
+    </message>
+    <message>
+        <source>Open a folder</source>
+        <translation>Qovluq aç</translation>
+    </message>
+    <message>
+        <source>Create a folder</source>
+        <translation>Qovluq yarat</translation>
+    </message>
+</context>
+<context>
+    <name>WindowFrame</name>
+    <message>
+        <source>Zehin</source>
+        <translation>Zehin</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>Kiçilt</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Əvvəlki ölçüyə qaytar</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Böyüt</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Bağla</translation>
+    </message>
+</context>
+<context>
+    <name>Workspace</name>
+    <message>
+        <source>Could not save the list of open tabs.</source>
+        <translation>Açıq tabların siyahısını saxlamaq olmadı.</translation>
+    </message>
+    <message>
+        <source>This folder is not reachable.</source>
+        <translation>Bu qovluğa daxil olmaq olmur.</translation>
+    </message>
+    <message>
+        <source>Could not lock this folder. It may already be open.</source>
+        <translation>Qovluğu açmaq olmadı. Ola bilsin ki, başqa pəncərədə açıqdır.</translation>
+    </message>
+    <message>
+        <source>Could not save recent folders.</source>
+        <translation>Son açılan qovluqların siyahısını saxlamaq olmadı.</translation>
+    </message>
+    <message>
+        <source>Untitled</source>
+        <translation>Adsız</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Yeni qovluq</translation>
+    </message>
+    <message>
+        <source>The file is no longer here.</source>
+        <translation>Fayl artıq burada yoxdur.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Ad daxil edin.</translation>
+    </message>
+    <message>
+        <source>This name is reserved or contains characters that cannot be used in a file name.</source>
+        <translation>Bu ad sistem üçün ayrılıb və ya adda qadağan olunmuş işarə var. Başqa ad seçin.</translation>
+    </message>
+    <message>
+        <source>A note or folder called “%1” already exists here.</source>
+        <translation>Burada artıq «%1» adlı qeyd və ya qovluq var.</translation>
+    </message>
+    <message>
+        <source>A folder cannot be moved inside itself.</source>
+        <translation>Qovluğu öz içinə köçürmək olmaz.</translation>
+    </message>
+    <message>
+        <source>“%1” moved to trash.</source>
+        <translation>«%1» zibil qutusuna atıldı.</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Geri al</translation>
+    </message>
+    <message>
+        <source>Path copied.</source>
+        <translation>Yol kopyalandı.</translation>
+    </message>
+    <message>
+        <source>Changed outside. Both changes are in the note.</source>
+        <translation>Qeyd başqa proqramda da dəyişib. Hər iki dəyişiklik qeydə əlavə olunub.</translation>
+    </message>
+    <message>
+        <source>Unsaved text from last time was restored.</source>
+        <translation>Ötən dəfə saxlanmamış mətn bərpa olundu.</translation>
+    </message>
+    <message>
+        <source>The folder is not reachable. Your text is safe and will be saved when it is back.</source>
+        <translation>Qovluğa daxil olmaq olmur. Mətniniz itməyib. Qovluq yenidən əlçatan olan kimi mətn saxlanacaq.</translation>
+    </message>
+    <message>
+        <source>Choose folder</source>
+        <translation>Qovluq seç</translation>
+    </message>
+    <message>
+        <source>There is unsaved text whose note was deleted or replaced.</source>
+        <translation>Saxlanmamış mətn var. Mətnin aid olduğu qeyd silinib və ya başqa faylla əvəz olunub.</translation>
+    </message>
+    <message>
+        <source>Look at it</source>
+        <translation>Mətnə bax</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Sonra</translation>
+    </message>
+    <message>
+        <source>This note was deleted or moved outside the app. Your text is still here.</source>
+        <translation>Qeyd başqa proqramda silinib və ya başqa yerə köçürülüb. Mətniniz hələ buradadır.</translation>
+    </message>
+    <message>
+        <source>Save again</source>
+        <translation>Yenidən saxla</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Bağla</translation>
+    </message>
+    <message>
+        <source>Not saved. %1 Your text is safe and will be saved as soon as it is possible.</source>
+        <translation>Qeydi saxlamaq olmadı. %1 Mətniniz itməyib. İmkan yaranan kimi Zehin onu saxlayacaq.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Yenidən cəhd et</translation>
+    </message>
+    <message>
+        <source>Another program removed text from this note. You can bring it back.</source>
+        <translation>Başqa proqram bu qeydin mətnindən bir hissəni silib. Onu bərpa edə bilərsiniz.</translation>
+    </message>
+    <message>
+        <source>Bring it back</source>
+        <translation>Bərpa et</translation>
+    </message>
+    <message>
+        <source>This note was changed in two places at once. Your text is here, the other version is in &quot;%1&quot;.</source>
+        <translation>Qeyd eyni vaxtda iki yerdə dəyişdirilib. Yazdığınız mətn buradadır. Digər versiya «%1» faylındadır.</translation>
+    </message>
+    <message>
+        <source>Open it</source>
+        <translation>Digər versiyanı aç</translation>
+    </message>
+    <message>
+        <source>Crash protection is off at the moment. %1</source>
+        <translation>Zehin hazırda qəfil bağlanarsa, son dəyişiklikləri bərpa etmək mümkün olmaya bilər. %1</translation>
+    </message>
+    <message>
+        <source>Some unsaved text from last time could not be read. What we could read is in the note.</source>
+        <translation>Ötən dəfə saxlanmamış mətnin bir hissəsini oxumaq olmadı. Oxuna bilən hissə qeyddədir.</translation>
+    </message>
+    <message>
+        <source>This file is not in UTF-8, so it can only be read here.</source>
+        <translation>Fayl UTF-8 formatında olmadığı üçün burada onu yalnız oxumaq olar.</translation>
+    </message>
+    <message>
+        <source>Save a copy in UTF-8</source>
+        <translation>Nüsxəni UTF-8 formatında saxla</translation>
+    </message>
+    <message>
+        <source>The earlier text could not be read. It is still in &quot;%1&quot;.</source>
+        <translation>Əvvəlki mətni oxumaq olmadı. Mətn hələ də «%1» faylındadır.</translation>
+    </message>
+    <message>
+        <source>Save this note before closing it.</source>
+        <translation>Qeydi bağlamazdan əvvəl saxlayın.</translation>
+    </message>
+    <message>
+        <source>Enter a folder name.</source>
+        <translation>Qovluğun adını daxil edin.</translation>
+    </message>
+    <message>
+        <source>Could not create this folder. Choose another name or location.</source>
+        <translation>Qovluğu yaratmaq olmadı. Başqa ad və ya yer seçin.</translation>
+    </message>
+    <message>
+        <source>Could not open this link.</source>
+        <translation>Keçidi açmaq olmadı.</translation>
+    </message>
+    <message>
+        <source>Links of this kind are not opened from a note.</source>
+        <translation>Bu növ keçidlər qeyddən açılmır.</translation>
+    </message>
+    <message>
+        <source>Files of this kind are not opened from a note.</source>
+        <translation>Bu növ fayllar qeyddən açılmır.</translation>
+    </message>
+    <message>
+        <source>This link leads out of the folder.</source>
+        <translation>Bu keçid qovluqdan kənara aparır.</translation>
+    </message>
+    <message>
+        <source>There is no note called “%1”.</source>
+        <translation>«%1» adlı qeyd yoxdur.</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Yarat</translation>
+    </message>
+    <message>
+        <source>There is no heading called “%1” in this note.</source>
+        <translation>Bu qeyddə «%1» adlı başlıq yoxdur.</translation>
+    </message>
+</context>
+</TS>

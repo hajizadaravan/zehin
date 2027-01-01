@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Zehin
+GenericName=Notes
+GenericName[az]=Qeydlər
+Comment=Write and organise Markdown notes
+Comment[az]=Markdown qeydləri yaz və səliqəyə sal
+Exec=zehin
+Icon=zehin
+Terminal=false
+Categories=Office;
+Keywords=markdown;writing;notebook;
+Keywords[az]=markdown;yazı;dəftər;
+StartupNotify=true
+StartupWMClass=zehin

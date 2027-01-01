@@ -1,0 +1,46 @@
+name: Something is wrong
+description: A note looks wrong, something does not work, or text is missing
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead? A picture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How can I make it happen?
+      description: Step by step, starting from an open note.
+    validations:
+      required: true
+  - type: textarea
+    id: note
+    attributes:
+      label: A note that shows it
+      description: The smallest one you can make. Do not paste private notes.
+      render: markdown
+  - type: checkboxes
+    id: lost
+    attributes:
+      label: Text
+      options:
+        - label: Something I wrote is gone
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: In Settings, under About. If you built it yourself, add the commit.
+      placeholder: 0.1.2701.68-alpha
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Distribution, desktop, and the scale of your screen.
+      placeholder: Arch Linux, Hyprland, 1.5
+    validations:
+      required: true

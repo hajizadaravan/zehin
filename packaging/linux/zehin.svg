@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 40 40">
+  <!-- This Source Code Form is subject to the terms of the Mozilla Public
+       License, v. 2.0. If a copy of the MPL was not distributed with this
+       file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+  <rect x="1" y="1" width="38" height="38" rx="3" fill="#fff"/>
+  <g transform="translate(4 4) scale(1.143)">
+    <path fill="#11161a" d="M1.5 4.5H14.5L7 12.5H1.5zM26.5 23.5H13.5L21 15.5H26.5z"/>
+    <path fill="#ffdf3d" d="M14.5 4.5 21 15.5 13.5 23.5 7 12.5z"/>
+  </g>
+</svg>
