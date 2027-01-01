@@ -41,17 +41,27 @@ impl Author {
         if self.owner() {
             return "you".into();
         }
-        let mut s = match self.agent.as_str() {
-            "codex" => "Codex",
-            "claude" => "Claude Code",
-            other => other,
-        }
-        .to_owned();
+        let mut s = agent_name(&self.agent).to_owned();
         if !self.model.is_empty() {
             s.push_str(" · ");
             s.push_str(&self.model);
         }
         s
+    }
+}
+
+/// The name people know an agent by.
+pub fn agent_name(id: &str) -> &str {
+    match id {
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        "opencode" => "OpenCode",
+        "antigravity" => "Antigravity",
+        "copilot" => "Copilot",
+        "cursor" => "Cursor",
+        "grok" => "Grok",
+        "pi" => "Pi",
+        other => other,
     }
 }
 
@@ -267,6 +277,12 @@ pub fn follow(
             }
             if !t.trim().is_empty()
                 && let Some(w) = left.get_mut(t).and_then(VecDeque::pop_front)
+            {
+                return w.clone();
+            }
+            // Crossing a line out does not make it somebody else's.
+            if let Some(w) = crate::replaced::crossed_out(t)
+                .and_then(|old| left.get_mut(old.as_str())?.pop_front())
             {
                 return w.clone();
             }

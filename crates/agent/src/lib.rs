@@ -4,10 +4,13 @@
 
 //! Terminal interface shared by the desktop executable and the Windows
 //! console program. No Qt application or background service is needed.
+mod agents;
 pub mod find;
 mod page;
+mod places;
 mod session;
-mod setup;
+pub mod setup;
+use places::Place;
 use std::{
     env,
     io::{self, BufRead, Write},
@@ -17,13 +20,18 @@ use zehin_memory::*;
 
 pub const HELP: &str = "Usage: zehin [folder]
        zehin find PHRASE [PHRASE ...]
-       zehin note TEXT [--said | --from URL] [--project NAME]
-       zehin note --rule TEXT
-       zehin done TEXT [--open TEXT] | done --nothing
-       zehin project [NOTE OR FOLDER]
-       zehin rules | approve | status
-       zehin setup [--folder F] [--agents claude,codex] [--remove] [--apply]
-       zehin hook --agent claude|codex
+       zehin note TEXT [--said | --from URL] [--replaces OLD WORDS]
+                  [--project NAME | --knowledge SUBJECT | --person NAME]
+       zehin note --task TEXT [--project NAME]
+       zehin note --rule TEXT [--project NAME]
+       zehin done TEXT [--open TEXT]... | done --nothing
+       zehin project [NAME] | archive NAME
+       zehin page [--agent NAME] | rules | approve | status
+       zehin setup [--folder F] [--agents NAMES] [--language en|az]
+                   [--remove] [--apply]
+       zehin hook --agent NAME
+
+Agents by name: claude, codex, opencode, antigravity, copilot, cursor, grok, pi.
 
 Use ./find to open a folder named find. Use --version to show the version.
 ";
@@ -35,6 +43,8 @@ pub fn known(cmd: &str) -> bool {
             | "note"
             | "done"
             | "project"
+            | "archive"
+            | "page"
             | "rules"
             | "approve"
             | "status"
@@ -47,151 +57,337 @@ pub fn known(cmd: &str) -> bool {
 
 // The end of a note may belong to a section about something else. A note
 // that has sections gets one for the day.
-fn entry(old: &str, day: &str, text: &str) -> String {
+fn entry(old: &str, day: &str, text: &str, task: bool) -> String {
+    let mark = if task { "- [ ] " } else { "- " };
     let last = rows(old).filter(|l| l.starts_with("## ")).last();
     match last {
-        None => format!("- {day} · {text}"),
-        Some(heading) if heading[3..].trim() == day => format!("- {text}"),
+        None if task => format!("{mark}{text}"),
+        None => format!("{mark}{day} · {text}"),
+        Some(heading) if heading[3..].trim() == day => format!("{mark}{text}"),
         Some(_) => {
             let gap = if rows(old).last().is_some_and(|l| l.trim().is_empty()) {
                 ""
             } else {
                 "\n"
             };
-            format!("{gap}## {day}\n- {text}")
+            format!("{gap}## {day}\n{mark}{text}")
         }
     }
 }
 
-fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<String> {
+#[derive(Default)]
+struct Options<'a> {
+    text: &'a str,
+    place: Option<Place<'a>>,
+    from: Option<&'a str>,
+    replaces: Option<&'a str>,
+    open: Vec<&'a str>,
+    id: Option<String>,
+    said: bool,
+    rule: bool,
+    task: bool,
+    nothing: bool,
+}
+
+fn options<'a>(cmd: &str, args: &'a [String]) -> io::Result<Options<'a>> {
+    let mut o = Options {
+        id: env::var("ZEHIN_REQUEST_ID").ok(),
+        ..Options::default()
+    };
     let mut text = None;
-    let mut project = None;
-    let mut from = None;
-    let mut open = None;
-    let (mut said, mut rule, mut nothing) = (false, false, false);
     let mut it = args.iter();
-    let mut id = env::var("ZEHIN_REQUEST_ID").ok();
+    let note = cmd == "note";
     while let Some(arg) = it.next() {
         let mut value = || {
             it.next()
                 .map(String::as_str)
-                .ok_or_else(|| invalid("Missing value"))
+                .ok_or_else(|| invalid(&format!("Missing value for {arg}")))
         };
-        match arg.as_str() {
-            "--project" if cmd == "note" => project = Some(value()?),
-            "--rule" if cmd == "note" => rule = true,
-            "--said" if cmd == "note" => said = true,
-            "--from" if cmd == "note" => from = Some(value()?),
-            "--open" if cmd == "done" => open = Some(value()?),
-            "--nothing" if cmd == "done" => nothing = true,
-            "--id" => id = Some(value()?.into()),
-            s if !s.starts_with("--") && text.is_none() => text = Some(s),
-            _ => return Err(invalid("Unexpected argument")),
+        let place = match arg.as_str() {
+            "--project" if note => Place::Project(value()?),
+            "--knowledge" if note => Place::Knowledge(value()?),
+            "--person" if note => Place::Person(value()?),
+            other => {
+                match other {
+                    "--rule" if note => o.rule = true,
+                    "--task" if note => o.task = true,
+                    "--said" if note => o.said = true,
+                    "--from" if note => o.from = Some(value()?),
+                    "--replaces" if note => o.replaces = Some(value()?),
+                    "--open" if cmd == "done" => o.open.push(value()?),
+                    "--nothing" if cmd == "done" => o.nothing = true,
+                    "--id" => o.id = Some(value()?.into()),
+                    s if !s.starts_with("--") && text.is_none() => text = Some(s),
+                    s if !s.starts_with("--") => {
+                        return Err(invalid("Expected one text. Put it in quotation marks"));
+                    }
+                    s => return Err(invalid(&format!("Unexpected {s}"))),
+                }
+                continue;
+            }
+        };
+        if o.place.replace(place).is_some() {
+            return Err(invalid("A line goes to one place. Name only one"));
         }
     }
-    if said && from.is_some()
-        || rule && (said || from.is_some() || project.is_some())
-        || nothing && (text.is_some() || open.is_some())
+    o.text = text.unwrap_or_default();
+    let project = matches!(o.place, None | Some(Place::Project(_)));
+    if o.said && o.from.is_some()
+        || o.replaces.is_some() && (o.from.is_some() || o.task)
+        || o.rule && (o.said || o.from.is_some() || o.replaces.is_some() || o.task)
+        || (o.rule || o.task) && !project
+        || o.nothing && (!o.text.is_empty() || !o.open.is_empty())
     {
-        return Err(invalid("Incompatible options"));
+        return Err(invalid("These options do not go together"));
     }
-    let text = text.unwrap_or_default();
-    if !nothing && text.trim().is_empty()
-        || [Some(text), from, open]
-            .into_iter()
-            .flatten()
-            .any(|s| s.contains(['\n', '\r']))
+    let values = [Some(o.text), o.from, o.replaces].into_iter().flatten();
+    if !o.nothing && o.text.trim().is_empty()
+        || o.open.iter().any(|s| s.trim().is_empty())
+        || (values.chain(o.open.iter().copied())).any(|s| s.contains(['\n', '\r']))
     {
-        return Err(invalid("Expected one non-empty line"));
+        return Err(invalid("Expected one line that is not empty"));
     }
-    let mut s = session::current(m, cwd, text)?;
+    Ok(o)
+}
+
+fn read(m: &Memory, note: &str) -> io::Result<String> {
+    Ok(optional(std::fs::read_to_string(m.path(note)?))?.unwrap_or_default())
+}
+
+// The line that no longer holds. Only the owner's word can take back the
+// owner's word.
+fn replaced_line(
+    m: &Memory,
+    note: &str,
+    old: &str,
+    words: &str,
+    owner: bool,
+) -> io::Result<String> {
+    let lines = replaced::lines_with(old, words);
+    let show = |l: &str| l.chars().take(200).collect::<String>();
+    let (at, line) = match lines[..] {
+        [one] => one,
+        [] => {
+            return Err(invalid(&format!(
+                "No line in {note} has “{words}”. Nothing is saved. Name the place with --project, --knowledge or --person, or leave --replaces out"
+            )));
+        }
+        _ => {
+            let list = lines.iter().take(5).map(|(_, l)| show(l));
+            return Err(invalid(&format!(
+                "{} lines in {note} have “{words}”. Nothing is saved. Use more words of the one you mean:\n{}",
+                lines.len(),
+                list.collect::<Vec<_>>().join("\n")
+            )));
+        }
+    };
+    let who = &m.authors(note, old)[at];
+    if !owner && (who.owner() || who.origin == "you") {
+        return Err(invalid(&format!(
+            "This is the owner's own word: “{}”. Nothing is saved. Ask them. If they agree, or already said so, add --said",
+            show(line.trim())
+        )));
+    }
+    Ok(line.into())
+}
+
+fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<String> {
+    let o = options(cmd, args)?;
+    let mut s = session::current(m, cwd, o.text)?;
     let mut author = s.author.clone();
-    author.id = id.unwrap_or_else(unique);
+    author.id = o.id.clone().unwrap_or_else(unique);
     let mut out = String::new();
-    if rule {
+    if o.rule {
+        let note = match o.place {
+            Some(Place::Project(name)) => places::rules_note(m, name)?,
+            _ => String::new(),
+        };
         let mut list = page::proposals(m)?;
         if !list.iter().any(|p| p.author.id == author.id) {
             list.push(Proposal {
-                text: text.into(),
+                text: o.text.into(),
                 author,
+                note,
             });
             page::propose(m, &list)?;
         }
-        out += "Rule proposed for review.\n";
-    } else if !nothing {
-        let day = today();
-        let (note, entry, replace) = if cmd == "done" {
-            if s.daily.is_empty() {
-                s.daily = format!("{}/{day}.md", m.roles.daily);
-                let fresh = optional(std::fs::read_to_string(m.path(&s.daily)?))?
-                    .is_none_or(|t| t.trim().is_empty());
-                let gap = if fresh { "" } else { "\n" };
-                let place = page::place(m, cwd)?;
-                s.heading = format!("{gap}## {} · {place} · {}", clock(), author.label());
-            }
-            let task = open.map_or(String::new(), |o| format!("\n- [ ] {o}"));
-            let previous = s.entry.clone();
-            s.entry.push(author.id.clone());
-            s.summary = text.into();
-            // Known before the write, so an interrupted session still
-            // replaces this entry and does not add a second one.
-            s.store(m)?;
-            (
-                s.daily.clone(),
-                format!("{}\n{text}{task}", s.heading),
-                previous,
-            )
-        } else {
-            let note = page::target(m, cwd, project)?.unwrap_or_else(|| {
-                format!(
-                    "{}/{}.md",
-                    m.roles.inbox,
-                    cwd.file_name()
-                        .unwrap_or("Inbox".as_ref())
-                        .to_string_lossy()
-                        .trim_start_matches('.')
-                        .replace([':', '\\'], "_")
-                )
-            });
-            let source = if said {
-                author.origin = "you".into();
-                String::new()
-            } else if let Some(url) = from {
-                author.origin = "outside".into();
-                format!(" ({url})")
-            } else {
-                String::new()
-            };
-            let old = optional(std::fs::read_to_string(m.path(&note)?))?;
-            let old = old.unwrap_or_default();
-            (note, entry(&old, &day, &format!("{text}{source}")), vec![])
-        };
-        if m.roles.rule(&note) {
-            return Err(invalid("Propose a rule with zehin note --rule"));
-        }
-        let new = !m.path(&note)?.exists();
-        let id = author.id.clone();
-        let saved = m.write(Request {
-            author,
-            cwd: cwd.into(),
-            note: note.clone(),
-            text: entry,
-            replace,
-            top: false,
-        });
-        if saved.is_err() && m.kept(&id) {
-            // It will be saved. Do not ask the agent for it again.
-            s.wrote = true;
-            s.store(m)?
-        }
-        saved?;
-        let new = if new { " (new note)" } else { "" };
-        out += &format!("Saved in {note}{new}.\n");
+        out += "Rule proposed. It counts once the owner accepts it with zehin approve.\n";
+    } else if cmd == "done" && !o.nothing {
+        out += &done(m, cwd, &mut s, author, &o)?
+    } else if !o.nothing {
+        out += &note(m, cwd, &mut s, author, &o)?
     }
     s.wrote = true;
-    s.nothing = nothing;
+    s.nothing = o.nothing;
     s.store(m)?;
     Ok(out)
+}
+
+fn save(m: &mut Memory, s: &mut session::Session, request: Request) -> io::Result<String> {
+    let note = request.note.clone();
+    if m.roles.rule(&note) {
+        return Err(invalid("Propose a rule with zehin note --rule"));
+    }
+    let new = !m.path(&note)?.exists();
+    let id = request.author.id.clone();
+    let saved = m.write(request);
+    if saved.is_err() && m.kept(&id) {
+        // It will be saved. Do not ask the agent for it again.
+        s.wrote = true;
+        s.store(m)?
+    }
+    saved?;
+    let new = if new { " (new note)" } else { "" };
+    Ok(format!("Saved in {note}{new}.\n"))
+}
+
+fn note(
+    m: &mut Memory,
+    cwd: &Path,
+    s: &mut session::Session,
+    mut author: Author,
+    o: &Options,
+) -> io::Result<String> {
+    let day = today();
+    let to_list = o.task && o.place.is_none();
+    let note = if to_list && m.roles.tasks.is_empty() {
+        format!("{}/{day}.md", m.roles.daily)
+    } else if to_list {
+        m.roles.tasks.clone()
+    } else {
+        let place = o.place.as_ref().unwrap_or(&Place::Here);
+        places::target(m, cwd, place)?.unwrap_or_else(|| places::inbox(m, cwd))
+    };
+    let old = read(m, &note)?;
+    let mut text = o.text.to_owned();
+    if o.said {
+        author.origin = "you".into();
+    } else if let Some(url) = o.from {
+        author.origin = "outside".into();
+        text += &format!(" ({url})")
+    }
+    let mut crossed = vec![];
+    if let Some(words) = o.replaces {
+        let owner = o.said || author.owner();
+        let line = replaced_line(m, &note, &old, words, owner)?;
+        text += &replaced::instead_of(&line);
+        crossed.push((line.clone(), replaced::cross_out(&line, &day)))
+    }
+    let text = match to_list {
+        true => format!("- [ ] {text} ({day})"),
+        false => entry(&old, &day, &text, o.task),
+    };
+    let gone = crossed.first().map(|(line, _)| line.trim().to_owned());
+    let request = Request {
+        author,
+        cwd: cwd.into(),
+        note,
+        text,
+        crossed,
+        ..Request::default()
+    };
+    let mut out = save(m, s, request)?;
+    if let Some(line) = gone {
+        out += &format!("Crossed out there: {line}\n")
+    }
+    Ok(out)
+}
+
+fn done(
+    m: &mut Memory,
+    cwd: &Path,
+    s: &mut session::Session,
+    author: Author,
+    o: &Options,
+) -> io::Result<String> {
+    let day = today();
+    let place = places::place(m, cwd)?;
+    if s.daily.is_empty() {
+        s.daily = format!("{}/{day}.md", m.roles.daily);
+        let gap = match read(m, &s.daily)?.trim().is_empty() {
+            true => "",
+            false => "\n",
+        };
+        s.heading = format!("{gap}## {} · {place} · {}", clock(), author.label());
+    }
+    let list = m.roles.tasks.clone();
+    let mut text = format!("{}\n{}", s.heading, o.text);
+    if list.is_empty() {
+        for open in &o.open {
+            text += &format!("\n- [ ] {open}")
+        }
+    }
+    let replace = s.entry.clone();
+    s.entry.push(author.id.clone());
+    s.summary = o.text.into();
+    // Known before the write, so an interrupted session still replaces this
+    // entry and does not add a second one.
+    s.store(m)?;
+    let request = Request {
+        author: author.clone(),
+        cwd: cwd.into(),
+        note: s.daily.clone(),
+        text,
+        replace,
+        ..Request::default()
+    };
+    let mut out = save(m, s, request)?;
+    if list.is_empty() || o.open.is_empty() {
+        return Ok(out);
+    }
+    // Points the owner has ticked or changed are the owner's now.
+    let old = read(m, &list)?;
+    let ours = |a: &Author| a.session == author.session && s.tasks.contains(&a.id);
+    let others = (rows(&old).zip(m.authors(&list, &old))).filter(|(_, a)| !ours(a));
+    let others = others.map(|(l, _)| l).collect::<Vec<_>>();
+    let new = o.open.iter().filter(|open| {
+        let known = |l: &&str| l.contains(&format!("] {open} ("));
+        !others.iter().any(known)
+    });
+    let lines = new.map(|open| format!("- [ ] {open} ({place} · {day})"));
+    let text = lines.collect::<Vec<_>>().join("\n");
+    if text.is_empty() {
+        return Ok(out);
+    }
+    let id = format!("{}-open", author.id);
+    let replace = s.tasks.clone();
+    s.tasks.push(id.clone());
+    s.store(m)?;
+    let request = Request {
+        author: Author { id, ..author },
+        cwd: cwd.into(),
+        note: list,
+        text,
+        replace,
+        ..Request::default()
+    };
+    out += &save(m, s, request)?;
+    Ok(out)
+}
+
+// For an agent without hooks. What it writes from this folder today gets the
+// name it gives here.
+fn page(m: &mut Memory, cwd: &Path, args: &[String]) -> io::Result<String> {
+    let mut s = session::current(m, cwd, "page")?;
+    match args {
+        [] => (),
+        [flag, name] if flag == "--agent" => {
+            let name = name.trim();
+            let taken = ["", "you", "old", "outside", "unknown"];
+            if taken.contains(&name.to_lowercase().as_str()) || name.contains(['\n', '\r']) {
+                return Err(invalid("Expected the name of an agent"));
+            }
+            s.author.agent = name.into();
+            s.store(m)?
+        }
+        _ => return Err(invalid("Expected --agent NAME")),
+    }
+    if !session::busy(m)? {
+        m.scan(&Observation::outside())?;
+    }
+    let page = page::opening(m, &s, false);
+    s.log(m, "page", serde_json::json!({"source":"page","text":page}));
+    Ok(page)
 }
 
 // Agents keep working while the owner reads, so hold no lock between the
@@ -236,25 +432,29 @@ fn approve(
 }
 
 fn hook(state: &Path, agent: &str, input: &mut impl BufRead) -> io::Result<String> {
-    let event: session::Event = serde_json::from_reader(input)?;
-    let starts = event.starts();
+    let agent = agents::find(agent)?;
+    let Some(event) = agents::event(agent, &serde_json::from_reader(input)?) else {
+        return Ok(String::new());
+    };
+    let name = event.name.clone();
     let folder = active(state)?;
     let result = (|| {
         let ready = session::Ready::new(state, &folder.canonicalize()?, event);
         session::hook(&mut Memory::open(state, &folder)?, agent, ready)
     })();
-    match result {
+    let reply = match result {
         // Silence would look as if there were no rules.
-        Err(e) if starts => {
+        Err(e) if name == "SessionStart" => {
             report(&place(state), &e);
-            let page = format!(
+            Some(session::Reply::Page(format!(
                 "Zehin could not read my notes in `{}`: {e}. You have none of my rules or decisions now. Tell me so, and see `zehin status`.\n",
                 shown(&folder)
-            );
-            Ok(session::start(&page).to_string())
+            )))
         }
-        result => result,
-    }
+        result => result?,
+    };
+    let text = reply.map(|r| agents::answer(agent, &name, &r).to_string());
+    Ok(text.unwrap_or_default())
 }
 
 // Where to report a fault even when the memory does not open.
@@ -304,12 +504,13 @@ fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> i
         return Ok(shown.text);
     }
     match cmd.as_str() {
-        "project" if rest.len() <= 1 => Ok(format!(
-            "{}\n",
-            page::project(&m, &cwd, rest.first().map(String::as_str))?
-                .as_deref()
-                .unwrap_or("No project")
-        )),
+        "project" if rest.len() == 1 => places::link(&mut m, &cwd, &rest[0]),
+        "project" if rest.is_empty() => {
+            let name = places::project(&m, &cwd)?;
+            Ok(format!("{}\n", name.as_deref().unwrap_or("No project")))
+        }
+        "archive" if rest.len() == 1 => places::archive(&mut m, &rest[0]),
+        "page" => page(&mut m, &cwd, rest),
         "note" | "done" => write(&mut m, &cwd, cmd, rest),
         "rules" if rest.is_empty() => Ok(page::rules(&m, &cwd)),
         "status" if rest.is_empty() => session::status(&m),

@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use crate::agents::{self, AGENTS, Agent};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -24,11 +25,17 @@ pub struct Session {
     pub nothing: bool,
     pub entry: Vec<String>,
     pub daily: String,
+    /// Its open points in the note for tasks.
+    #[serde(default)]
+    pub tasks: Vec<String>,
     pub heading: String,
     pub summary: String,
     transcript: String,
     reminded: bool,
     ended: bool,
+    /// The page has not reached the agent yet.
+    #[serde(default)]
+    due: bool,
     git: Option<Git>,
 }
 
@@ -153,14 +160,9 @@ fn prune(m: &Memory) -> io::Result<()> {
 
 // Set by the agents for every command they run.
 fn inside_agent() -> bool {
-    [
-        "ZEHIN_SESSION",
-        "CLAUDECODE",
-        "CLAUDE_CODE_SESSION_ID",
-        "CODEX_THREAD_ID",
-    ]
-    .into_iter()
-    .any(|k| env::var_os(k).is_some())
+    (AGENTS.iter().map(|a| a.session))
+        .chain(["ZEHIN_SESSION", "CLAUDECODE"])
+        .any(|k| env::var_os(k).is_some())
 }
 
 // An agent can clear its variables, but not who started the command.
@@ -178,9 +180,9 @@ fn started_by_agent() -> bool {
         let program = command.split(|b| *b == 0).take(2).any(|arg| {
             let arg = String::from_utf8_lossy(arg);
             let name = arg.rsplit('/').next().unwrap_or_default();
-            matches!(name, "claude" | "codex") || arg.contains("/claude-code/")
+            agents::program(name) || arg.contains("/claude-code/")
         });
-        if program || matches!(&stat[a + 1..b], "claude" | "codex") {
+        if program || agents::program(&stat[a + 1..b]) {
             return true;
         }
         let parent = stat[b + 1..].split_whitespace().nth(1);
@@ -263,9 +265,8 @@ fn identity(m: &Memory, cwd: &Path, text: &str) -> io::Result<Option<(String, bo
     if let [id] = ids[..] {
         return Ok(Some((id.clone(), true)));
     }
-    let ids = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]
-        .into_iter()
-        .filter_map(|k| env::var(k).ok())
+    let ids = (AGENTS.iter())
+        .filter_map(|a| env::var(a.session).ok())
         .collect::<Vec<_>>();
     let sure = ids.iter().filter(|id| !read(m, id).ended).count() < 2;
     let id = ids.into_iter().max_by_key(|id| {
@@ -313,7 +314,8 @@ pub fn current(m: &Memory, cwd: &Path, text: &str) -> io::Result<Session> {
     }
     if session.nameless() {
         session.daily.clear();
-        session.entry.clear()
+        session.entry.clear();
+        session.tasks.clear()
     }
     Ok(session)
 }
@@ -397,24 +399,29 @@ fn git(cwd: &Path) -> Option<Git> {
     })
 }
 
-#[derive(Deserialize)]
+/// What an agent reports, as `agents::event` reads it.
 pub struct Event {
-    hook_event_name: String,
-    session_id: String,
-    cwd: PathBuf,
-    model: Option<String>,
-    transcript_path: Option<String>,
-    source: Option<String>,
-    tool_name: Option<String>,
-    tool_use_id: Option<String>,
-    tool_input: Option<Value>,
-    stop_hook_active: Option<bool>,
+    pub name: String,
+    pub session: String,
+    pub cwd: PathBuf,
+    pub model: String,
+    pub transcript: String,
+    pub source: String,
+    pub tool: String,
+    pub step: String,
+    pub input: Value,
+    /// It already went on once because we asked.
+    pub again: bool,
+    /// A helper that the agent started.
+    pub child: bool,
+    /// Interrupted or failed, so nobody is there to answer.
+    pub broken: bool,
 }
 
-impl Event {
-    pub fn starts(&self) -> bool {
-        self.hook_event_name == "SessionStart"
-    }
+/// What Zehin says back.
+pub enum Reply {
+    Page(String),
+    Ask(String),
 }
 
 /// What does not need the lock, done before others have to wait for it.
@@ -429,9 +436,9 @@ impl Ready {
         let cwd = cwd.unwrap_or_else(|_| event.cwd.clone());
         let file = directory(state, root)
             .join("sessions")
-            .join(key(&event.session_id));
+            .join(key(&event.session));
         let s = load::<Session>(&file).unwrap_or_default();
-        let needed = match event.hook_event_name.as_str() {
+        let needed = match event.name.as_str() {
             "SessionStart" => s.git.is_none(),
             "Stop" | "SessionEnd" => !s.worked && s.git.is_some(),
             _ => false,
@@ -453,41 +460,41 @@ fn input(value: &Value, out: &mut String) {
     }
 }
 
-pub fn start(page: &str) -> Value {
-    json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":page}})
+// The page as it is now, for an agent that begins or has lost it.
+fn opening(m: &Memory, s: &mut Session, source: &str) -> Reply {
+    s.due = false;
+    let page = crate::page::opening(m, s, source == "compact");
+    s.log(m, "page", json!({"source":source,"text":page}));
+    Reply::Page(page)
 }
 
-pub fn hook(m: &mut Memory, agent: &str, ready: Ready) -> io::Result<String> {
+pub fn hook(m: &mut Memory, agent: &Agent, ready: Ready) -> io::Result<Option<Reply>> {
     let Ready { event: e, cwd, git } = ready;
-    if !matches!(agent, "claude" | "codex") || e.session_id.is_empty() {
-        return Err(invalid("Unknown agent or session"));
+    if e.session.is_empty() {
+        return Err(invalid("Unknown session"));
     }
-    let mut s = read(m, &e.session_id);
-    s.author.session = e.session_id;
-    s.author.agent = agent.to_owned();
-    if let Some(model) = e.model {
-        s.author.model = model
+    let mut s = read(m, &e.session);
+    s.author.session = e.session;
+    s.author.agent = agent.id.into();
+    if !e.model.is_empty() {
+        s.author.model = e.model
     }
     s.cwd = cwd;
-    if let Some(path) = e.transcript_path {
-        s.transcript = path
+    if !e.transcript.is_empty() {
+        s.transcript = e.transcript
     }
     let mut open = steps(m)?;
-    let id = key(&format!(
-        "{}\0{}",
-        s.author.session,
-        e.tool_use_id.as_deref().unwrap_or("")
-    ));
+    let id = key(&format!("{}\0{}", s.author.session, e.step));
     let path = m.dir.join("steps").join(id);
     let mut reply = None;
     let others = open
         .iter()
         .any(|(_, step)| step.author.session != s.author.session);
     let mut command = String::new();
-    if let Some(v) = e.tool_input {
-        input(&v, &mut command)
-    }
-    match e.hook_event_name.as_str() {
+    input(&e.input, &mut command);
+    match e.name.as_str() {
+        // A helper works for the session that started it.
+        "SessionStart" | "Stop" | "SessionEnd" if e.child => (),
         "SessionStart" => {
             s.ended = false;
             if s.git.is_none() {
@@ -502,11 +509,12 @@ pub fn hook(m: &mut Memory, agent: &str, ready: Ready) -> io::Result<String> {
             if let Err(e) = prune(m) {
                 report(&m.dir, &e)
             }
-            let source = e.source.unwrap_or_default();
-            let page = crate::page::opening(m, &s, source == "compact");
-            s.log(m, "page", json!({"source":source,"text":page}));
-            reply = Some(start(&page));
+            s.due = agent.late;
+            if !s.due {
+                reply = Some(opening(m, &mut s, &e.source))
+            }
         }
+        "PostCompact" => s.due = agent.late,
         "PreToolUse" => {
             if !others {
                 m.scan(&Observation::outside())?;
@@ -524,6 +532,14 @@ pub fn hook(m: &mut Memory, agent: &str, ready: Ready) -> io::Result<String> {
                 command,
                 overlap: others,
             };
+            // It may be reading the page with this very step.
+            if s.due && !e.child {
+                let asks = step.command.contains("zehin") && step.command.contains(" page");
+                match asks {
+                    true => s.due = false,
+                    false => reply = Some(opening(m, &mut s, "step")),
+                }
+            }
             cache(&path, &serde_json::to_vec(&step)?)?;
         }
         "PostToolUse" | "PostToolUseFailure" => {
@@ -556,11 +572,7 @@ pub fn hook(m: &mut Memory, agent: &str, ready: Ready) -> io::Result<String> {
                     }
                 }
             }
-            let edit = matches!(
-                e.tool_name.as_deref(),
-                Some("Edit" | "Write" | "MultiEdit" | "NotebookEdit" | "apply_patch")
-            );
-            s.worked |= changed || edit && e.hook_event_name == "PostToolUse";
+            s.worked |= changed || agents::edits(&e.tool) && e.name == "PostToolUse";
             if step.is_some() {
                 fs::remove_file(path)?
             }
@@ -578,18 +590,16 @@ pub fn hook(m: &mut Memory, agent: &str, ready: Ready) -> io::Result<String> {
                     fs::remove_file(path)?
                 }
             }
-            if e.hook_event_name == "SessionEnd" {
+            if e.name == "SessionEnd" {
                 s.ended = true;
                 s.log(m, "end", json!({"worked":s.worked,"wrote":s.wrote}));
-            } else if s.worked && !s.wrote && !s.reminded && !e.stop_hook_active.unwrap_or(false) {
+            } else if s.worked && !s.wrote && !s.reminded && !e.again && !e.broken {
                 s.reminded = true;
-                reply = Some(
-                    json!({"decision":"block","reason":"Record what changed with zehin done, or use zehin done --nothing if there is nothing to keep."}),
-                );
+                reply = Some(Reply::Ask("Record what changed with zehin done, or use zehin done --nothing if there is nothing to keep.".into()));
             }
         }
         _ => return Err(invalid("Unknown hook event")),
     }
     s.store(m)?;
-    Ok(reply.map(|v| v.to_string()).unwrap_or_default())
+    Ok(reply)
 }

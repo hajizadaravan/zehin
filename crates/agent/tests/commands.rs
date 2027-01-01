@@ -2,95 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+mod home;
+use home::{Home, success};
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::Write,
-    path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Command, Stdio},
 };
-use zehin_memory::{directory, key, today};
-struct Home {
-    home: tempfile::TempDir,
-    root: PathBuf,
-    state: PathBuf,
-}
-
-impl Home {
-    fn new() -> Self {
-        let home = tempfile::tempdir().unwrap();
-        let root = home.path().join("Qeydlər 📖");
-        let state = home.path().join("state");
-        fs::create_dir_all(root.join(".zehin")).unwrap();
-        Self { home, root, state }
-    }
-    fn dir(&self) -> PathBuf {
-        directory(&self.state, &self.root.canonicalize().unwrap())
-    }
-    fn cmd(&self) -> Command {
-        self.program(env!("CARGO_BIN_EXE_zehin-agent").as_ref())
-    }
-    /// Every start goes through here, so no test reaches the real settings.
-    fn program(&self, path: &Path) -> Command {
-        let mut c = Command::new(path);
-        c.current_dir(self.home.path())
-            .env("ZEHIN_STATE", &self.state)
-            .env("ZEHIN_FOLDER", &self.root)
-            .env("ZEHIN_AGENT", "codex")
-            .env("ZEHIN_SESSION", "a")
-            .env_remove("ZEHIN_REQUEST_ID")
-            .env_remove("CLAUDECODE")
-            .env_remove("CLAUDE_CODE_SESSION_ID")
-            .env_remove("CODEX_THREAD_ID")
-            .env("HOME", self.home.path())
-            .env("CLAUDE_CONFIG_DIR", self.home.path().join(".claude"))
-            .env("CODEX_HOME", self.home.path().join(".codex"));
-        c
-    }
-    fn output(&self, args: &[&str]) -> String {
-        success(self.cmd().args(args).output().unwrap())
-    }
-    fn put(&self, path: &str, text: &str) {
-        let p = self.root.join(path);
-        fs::create_dir_all(p.parent().unwrap()).unwrap();
-        fs::write(p, text).unwrap()
-    }
-    fn event(&self, id: &str, event: &str, extra: Value) -> String {
-        let agent = if id == "b" { "claude" } else { "codex" };
-        let mut child = self
-            .cmd()
-            .args(["hook", "--agent", agent])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut data = json!({"session_id":id,"hook_event_name":event,"cwd":self.home.path(),"model":"Test 1","tool_use_id":"tool","transcript_path":"log.jsonl"});
-        data.as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(data.to_string().as_bytes())
-            .unwrap();
-        success(child.wait_with_output().unwrap())
-    }
-    fn page(&self, id: &str, source: &str) -> String {
-        let reply = self.event(id, "SessionStart", json!({"source":source}));
-        let value: Value = serde_json::from_str(&reply).unwrap();
-        assert_eq!(value["hookSpecificOutput"]["hookEventName"], "SessionStart");
-        value["hookSpecificOutput"]["additionalContext"]
-            .as_str()
-            .unwrap()
-            .into()
-    }
-}
-fn success(out: Output) -> String {
-    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
-    String::from_utf8(out.stdout).unwrap()
-}
+use zehin_memory::{key, today};
 
 #[test]
 fn dated_notes_projects_and_session_entry() {
@@ -106,7 +25,7 @@ fn dated_notes_projects_and_session_entry() {
     h.output(&["note", "outside phrase", "--from", "https://example.org/"]);
     h.output(&["note", "I prefer walking", "--said"]);
     h.output(&["note", "Başqa iş", "--project", "Bir"]);
-    assert!(h.root.join("Projects/Bir.md").exists());
+    assert!(h.root.join("Projects/Bir/Bir.md").exists());
     let result = h.output(&["find", "qayıq rəng"]);
     assert!(result.contains("Codex · Test 1") && result.contains("göydür."));
     assert!(h.output(&["find", "outside phrase"]).contains("· outside"));
@@ -130,16 +49,15 @@ fn dated_notes_projects_and_session_entry() {
     );
     let daily = fs::read_to_string(h.root.join(format!("Daily/{}.md", today()))).unwrap();
     let lines = daily.lines().collect::<Vec<_>>();
-    assert_eq!(lines.len(), 6, "{daily}");
+    assert_eq!(lines.len(), 5, "{daily}");
     assert!(lines[0].starts_with("## ") && lines[0].ends_with(" · Üç · Codex · Test 1"));
-    assert_eq!(lines[1..4], ["second", "- [ ] next", ""]);
-    assert!(lines[4].starts_with("## ") && lines[5] == "third");
+    assert_eq!(lines[1..3], ["second", ""]);
+    assert!(lines[3].starts_with("## ") && lines[4] == "third");
+    let tasks = fs::read_to_string(h.root.join("Tasks.md")).unwrap();
+    assert_eq!(tasks, format!("- [ ] next (Üç · {})\n", today()));
     let page = h.page("c", "startup");
     assert!(page.contains("- [ ] next") && page.contains("· second"));
-    h.put(
-        &format!("Daily/{}.md", today()),
-        &daily.replace("[ ] next", "[x] next"),
-    );
+    h.put("Tasks.md", &tasks.replace("[ ] next", "[x] next"));
     assert!(!h.page("c", "startup").contains("next"));
 }
 
@@ -882,8 +800,7 @@ fn a_name_with_a_colon_is_found_and_an_entry_that_waits_is_named() {
         cwd: h.root.clone(),
         note: "Work.md".into(),
         text: "gözləyən".into(),
-        replace: vec![],
-        top: false,
+        ..Default::default()
     };
     let text = json!({"request":request,"time":1,"base":"bir\n","after":"bir\ngözləyən\n","expected":"bir\n","staged":"bir\ngözləyən\n"});
     let dir = m.dir.join("pending");

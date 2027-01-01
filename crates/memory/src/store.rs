@@ -686,6 +686,109 @@ impl Memory {
         Ok(())
     }
 
+    /// The notes of a folder that is about to move, as they are now.
+    pub fn settle(&mut self, folder: &str) -> io::Result<()> {
+        let vault = Vault::open(&self.root)?;
+        for entry in vault.entries().iter().filter(|e| !e.is_dir) {
+            let name = entry.path.to_str().unwrap_or_default();
+            let name = name.replace(std::path::MAIN_SEPARATOR, "/");
+            if under(&name, folder).is_some()
+                && let Ok(text) = fs::read_to_string(self.root.join(&name))
+            {
+                self.welcome(&name, &text)?;
+                self.record(&name, &text, &Observation::outside())?
+            }
+        }
+        Ok(())
+    }
+
+    /// Notes that moved with their folder keep their authors and rules.
+    pub fn moved(&mut self, from: &str, to: &str) -> io::Result<()> {
+        let mut names = vec![];
+        for (name, sum) in &self.known {
+            let Some(rest) = under(name, from) else {
+                continue;
+            };
+            let new = format!("{to}{rest}");
+            if fs::read(self.root.join(&new)).is_ok_and(|b| disk::key(&b) == *sum) {
+                names.push((name.clone(), new))
+            }
+        }
+        for (old, new) in names {
+            self.arrive(&new, Some(old))?
+        }
+        self.flush()
+    }
+
+    /// Put what agents wrote in one note behind another one, each line with
+    /// its author. A note the owner wrote in stays. Returns how many lines
+    /// went along.
+    pub fn gather(&mut self, from: &str, to: &str) -> io::Result<usize> {
+        let (source, target) = (self.path(from)?, self.path(to)?);
+        let Some(text) = optional(fs::read_to_string(&source))? else {
+            return Ok(0);
+        };
+        self.welcome(from, &text)?;
+        self.record(from, &text, &Observation::outside())?;
+        let written = |l: &&str| !l.trim().is_empty();
+        let count = rows(&text).filter(written).count();
+        let authors = self.authors(from, &text);
+        let mine = |a: &Author| a.owner() || a.withheld() && a.origin.is_empty();
+        let mut lines = rows(&text).zip(&authors);
+        if count == 0 || lines.any(|(l, a)| written(&l) && mine(a)) {
+            return Ok(0);
+        }
+        let Some(old) = optional(fs::read_to_string(&target))? else {
+            if let Some(dir) = target.parent() {
+                fs::create_dir_all(dir)?
+            }
+            fs::rename(&source, &target)?;
+            self.arrive(to, Some(from.into()))?;
+            self.flush()?;
+            return Ok(count);
+        };
+        self.welcome(to, &old)?;
+        self.record(to, &old, &Observation::outside())?;
+        let block = rows(&text).collect::<Vec<_>>().join("\n");
+        let block = block.trim_end();
+        // Stopped halfway last time.
+        if !rows(&old).collect::<Vec<_>>().join("\n").contains(block) {
+            let name = Path::new(from).file_stem().unwrap_or_default();
+            let lead = match rows(&old).any(|l| depth(l) == 2) {
+                true => format!("\n## {}\n", name.to_string_lossy()),
+                false => String::new(),
+            };
+            let merged = insert(&old, &format!("{lead}{block}"), false);
+            let mut all = self.authors(to, &old);
+            all.extend(vec![authors[0].clone(); lead.lines().count()]);
+            all.extend(authors.into_iter().take(block.lines().count()));
+            if rows(&merged).count() != all.len() {
+                return Err(invalid("The lines do not fit together"));
+            }
+            let expected = Some(old.as_bytes());
+            match disk::replace_entry(&target, expected, merged.as_bytes())? {
+                disk::Swap::Raced => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::WouldBlock,
+                        format!("Another program is writing to {to}. Try again"),
+                    ));
+                }
+                disk::Swap::Displaced => {
+                    disk::settle_entry(&target, |left| left == old.as_bytes())?
+                }
+                disk::Swap::Done => (),
+            }
+            self.event(json!({"type":"gathered","id":unique(),"time":now(),"note":to,"from":from,"text":block}))?;
+            let next = serde_json::to_vec(&(to, &merged, &all))?;
+            cache(&self.dir.join("snapshot.json"), &next)?;
+            self.publish(to, &merged, &all)?;
+        }
+        Vault::open(&self.root)?.trash(Path::new(from))?;
+        self.leave(from)?;
+        self.flush()?;
+        Ok(count)
+    }
+
     /// The name a note has now, if it was renamed and nobody has looked yet.
     pub(super) fn renamed(&self, note: &str) -> Option<String> {
         let sum = self.known.get(note)?;
@@ -851,6 +954,12 @@ impl Memory {
         }
         Ok(changed)
     }
+}
+
+// What follows a folder, or a note, in the path of something in it.
+fn under<'a>(name: &'a str, folder: &str) -> Option<&'a str> {
+    let rest = name.strip_prefix(folder)?;
+    (rest.is_empty() || rest.starts_with('/')).then_some(rest)
 }
 
 /// The same words. Line endings and trailing spaces are not a change.

@@ -16,8 +16,7 @@ fn entry(id: &str, line: &str) -> Request {
         },
         cwd: ".".into(),
         text: line.into(),
-        replace: vec![],
-        top: false,
+        ..Request::default()
     }
 }
 #[test]

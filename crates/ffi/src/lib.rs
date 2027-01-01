@@ -722,6 +722,39 @@ pub extern "C" fn z_watch_close(_: Option<Box<ZWatch>>) {}
 
 mod search;
 
+#[repr(C)]
+#[derive(Default)]
+pub struct ZAnswer {
+    text: ZText,
+    ok: bool,
+}
+thread_local! {static ANSWER:RefCell<String>=const { RefCell::new(String::new()) };}
+
+/// The first day of a folder. The question and the answer are JSON, as in
+/// `setup::Wish` and `setup::Offer`. Without `accept` nothing is written, and
+/// with it the answer is the note to show first.
+#[unsafe(no_mangle)]
+pub extern "C" fn z_first_day(wish: ZText, accept: bool) -> ZAnswer {
+    let ask = || -> std::io::Result<String> {
+        let wish = serde_json::from_str(wish.text())?;
+        let state = zehin_memory::state()?;
+        if accept {
+            return zehin_agent::setup::accept(&state, &wish);
+        }
+        Ok(serde_json::to_string(&zehin_agent::setup::offer(
+            &state, &wish,
+        )?)?)
+    };
+    let Some(text) = result(ask().map(Some)) else {
+        return ZAnswer::default();
+    };
+    ANSWER.with_borrow_mut(|s| *s = text);
+    ANSWER.with_borrow(|s| ZAnswer {
+        text: ZText::new(s),
+        ok: true,
+    })
+}
+
 /// Rust reads the native command line, including UTF-16 on Windows.
 /// A negative result leaves folder opening to the graphical application.
 #[unsafe(no_mangle)]

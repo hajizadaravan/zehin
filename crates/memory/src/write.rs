@@ -13,9 +13,12 @@ use zehin_core::{Merge, merge};
 pub struct Proposal {
     pub text: String,
     pub author: Author,
+    /// The rules of one project. Empty: the general ones.
+    #[serde(default)]
+    pub note: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Request {
     pub author: Author,
     pub cwd: PathBuf,
@@ -27,6 +30,9 @@ pub struct Request {
     pub replace: Vec<String>,
     // Before the first section. The last one may be about something else.
     pub top: bool,
+    // Lines that no longer hold, and how they look crossed out.
+    #[serde(default)]
+    pub crossed: Vec<(String, String)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -47,6 +53,8 @@ impl Request {
         if self.text.contains('\r') || self.text.trim().is_empty() {
             return Err(invalid("Expected text"));
         }
+        let crossed = self.cross(old);
+        let old = crossed.as_str();
         let eol = if old.contains("\r\n") { "\r\n" } else { "\n" };
         let block = self.text.replace('\n', eol);
         let mut text = String::new();
@@ -70,6 +78,19 @@ impl Request {
             return Ok(text);
         }
         Ok(insert(old, &self.text, self.top))
+    }
+
+    fn cross(&self, old: &str) -> String {
+        let mut left = self.crossed.clone();
+        let lines = old.split_inclusive('\n').map(|line| {
+            let start = if line.starts_with('\u{feff}') { 3 } else { 0 };
+            let end = line.trim_end_matches(['\n', '\r']).len().max(start);
+            match left.iter().position(|(from, _)| *from == line[start..end]) {
+                Some(i) => format!("{}{}{}", &line[..start], left.remove(i).1, &line[end..]),
+                None => line.to_owned(),
+            }
+        });
+        lines.collect()
     }
 
     // Whole lines that were not there before. The owner may have written a

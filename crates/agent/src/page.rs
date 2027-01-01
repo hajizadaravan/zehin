@@ -2,107 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::session::{Session, recent};
-use std::{
-    collections::BTreeMap,
-    env, fs, io,
-    path::{Path, PathBuf},
+use crate::{
+    places::{Place, guide, project_rules, target},
+    session::{Session, recent},
 };
+use std::{collections::BTreeMap, env, fs, io, path::Path};
 use zehin_memory::*;
-
-pub fn project(m: &Memory, cwd: &Path, set: Option<&str>) -> io::Result<Option<String>> {
-    let file = m.dir.join("projects.json");
-    let map = load::<BTreeMap<PathBuf, String>>(&file);
-    if let Some(p) = set {
-        // A damaged list cannot be read, but it can be started again.
-        let mut map = map.unwrap_or_else(|e| {
-            report(&m.dir, &e);
-            BTreeMap::new()
-        });
-        let p = p.replace('\\', "/");
-        let path = resolve(&m.root, &p)?;
-        if !path.is_dir() {
-            m.path(&p)?;
-        }
-        map.insert(cwd.into(), p.clone());
-        save(&file, &map)?;
-        return Ok(Some(p));
-    }
-    let map = map?;
-    Ok(cwd.ancestors().find_map(|dir| map.get(dir).cloned()))
-}
-
-pub fn target(m: &Memory, cwd: &Path, explicit: Option<&str>) -> io::Result<Option<String>> {
-    let p = if let Some(name) = explicit {
-        // A path to the project is as good as its name.
-        let name = name.replace('\\', "/");
-        let root = shown(&m.root).replace('\\', "/");
-        let name = name.strip_prefix(&root).unwrap_or(&name);
-        let name = name.trim_start_matches("./").trim_matches('/');
-        let name = (name.strip_prefix(&m.roles.projects))
-            .and_then(|n| n.strip_prefix('/'))
-            .unwrap_or(name);
-        let name = name.strip_suffix(".md").unwrap_or(name);
-        // Agents do not always repeat the capitals of a name.
-        let same = optional(fs::read_dir(resolve(&m.root, &m.roles.projects)?))?
-            .into_iter()
-            .flatten()
-            .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .map(|s| s.strip_suffix(".md").unwrap_or(&s).to_owned())
-            .find(|s| zehin_core::fold(s) == zehin_core::fold(name));
-        format!("{}/{}", m.roles.projects, same.as_deref().unwrap_or(name))
-    } else if let Some(p) = project(m, cwd, None)? {
-        p
-    } else {
-        return Ok(None);
-    };
-    let dir = resolve(&m.root, &p)?;
-    if dir.is_dir() {
-        let name = dir.file_name().unwrap_or_default().to_string_lossy();
-        if dir.join("README.md").is_file() {
-            return Ok(Some(format!("{p}/README.md")));
-        }
-        return Ok(Some(format!("{p}/{name}.md")));
-    }
-    if p.to_ascii_lowercase().ends_with(".md") {
-        Ok(Some(p))
-    } else {
-        Ok(Some(format!("{p}.md")))
-    }
-}
-
-/// A short name for where somebody works.
-pub fn place(m: &Memory, cwd: &Path) -> io::Result<String> {
-    let name = match project(m, cwd, None)? {
-        Some(p) => PathBuf::from(p.strip_suffix(".md").unwrap_or(&p)),
-        None => cwd.to_owned(),
-    };
-    Ok(name
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned())
-}
-
-fn project_rules(m: &Memory, cwd: &Path) -> io::Result<Vec<String>> {
-    let Some(p) = project(m, cwd, None)? else {
-        return Ok(vec![]);
-    };
-    let dir = if resolve(&m.root, &p)?.is_dir() {
-        p
-    } else {
-        p.rsplit_once('/')
-            .map_or(String::new(), |(d, _)| d.to_owned())
-    };
-    if dir.is_empty() {
-        return Ok(vec![]);
-    }
-    Ok(m.roles
-        .project_rules
-        .iter()
-        .map(|name| format!("{dir}/{name}"))
-        .collect())
-}
 
 #[derive(Default)]
 struct Page {
@@ -144,7 +49,10 @@ impl Ask {
             Ask::Change { change, who } => {
                 format!("\n{} · new rules by {who}", change.note)
             }
-            Ask::Rule(p) => format!("\nNew rule proposed by {}", p.author.label()),
+            Ask::Rule(p) if p.note.is_empty() => {
+                format!("\nNew rule proposed by {}", p.author.label())
+            }
+            Ask::Rule(p) => format!("\n{} · new rule proposed by {}", p.note, p.author.label()),
         }
     }
     pub fn lines(&self) -> Vec<String> {
@@ -203,8 +111,11 @@ pub fn propose(m: &Memory, list: &[Proposal]) -> io::Result<()> {
 // Write the rule into the note and into the accepted rules, each as it is.
 // Other changes in the note keep waiting.
 fn adopt(m: &mut Memory, cwd: &Path, p: Proposal) -> io::Result<()> {
-    let note = m.roles.rules.first().cloned();
-    let note = note.ok_or_else(|| invalid("No rules note configured"))?;
+    let general = m.roles.rules.first().cloned();
+    let note = match p.note.is_empty() {
+        true => general.ok_or_else(|| invalid("No rules note configured"))?,
+        false => p.note,
+    };
     let old = optional(fs::read_to_string(m.path(&note)?))?.unwrap_or_default();
     let accepted = m.accepted(&note)?.unwrap_or_default();
     let text = if !p.text.starts_with("- ") && rows(&old).any(|l| l.starts_with("- ")) {
@@ -221,8 +132,8 @@ fn adopt(m: &mut Memory, cwd: &Path, p: Proposal) -> io::Result<()> {
         cwd: cwd.into(),
         note: note.clone(),
         text: text.clone(),
-        replace: vec![],
         top: true,
+        ..Request::default()
     });
     if (result.is_ok() || m.kept(&id)) && !rows(&accepted).any(|l| l == text) {
         m.accept(&note, &insert(&accepted, &text, true))?
@@ -276,7 +187,10 @@ fn parse(text: &str, local: bool, m: &Memory) -> Vec<Rule> {
     // Headings also end the rule before them.
     let mut open = false;
     for line in rows(text).skip(properties(text)) {
-        if line.trim().is_empty() {
+        if line.trim().is_empty()
+            || starter::explains(line)
+            || replaced::crossed_out(line).is_some()
+        {
             continue;
         }
         let marked = line.contains("beyin:pin");
@@ -369,12 +283,21 @@ impl Page {
         // A strange heading or item can turn around what is under it.
         let mut under = 0;
         let mut item = None;
+        // What stands under a crossed out line went with it.
+        let mut over = None;
         for (i, (line, who)) in rows(&text).zip(m.authors(name, &text)).enumerate() {
-            if i < skip || line.trim().is_empty() {
+            if i < skip || line.trim().is_empty() || starter::explains(line) {
                 continue;
             }
             let depth = depth(line);
             let indent = line.len() - line.trim_start().len();
+            if over.is_some_and(|n| depth == 0 && indent > n) {
+                continue;
+            }
+            over = replaced::crossed_out(line).map(|_| indent);
+            if over.is_some() {
+                continue;
+            }
             if depth > 0 && depth <= under {
                 under = 0
             }
@@ -468,7 +391,7 @@ pub fn asks(m: &Memory, cwd: &Path) -> io::Result<Vec<Ask>> {
     for name in m.roles.about.iter().chain(&m.roles.open) {
         p.read(m, name, false);
     }
-    let project = target(m, cwd, None);
+    let project = target(m, cwd, &Place::Here);
     if let Some(name) = p.part(m, "projects.json", project)
         && !p.held.contains_key(&name)
         && !m.roles.rule(&name)
@@ -501,10 +424,14 @@ pub fn asks(m: &Memory, cwd: &Path) -> io::Result<Vec<Ask>> {
     Ok(asks)
 }
 
-// Open questions live in the days, where the owner can tick them.
+// Open points live in the note for tasks or in the days, where the owner can
+// tick them.
 fn waiting(p: &mut Page, m: &Memory) {
-    for day in days(14) {
-        let name = format!("{}/{day}.md", m.roles.daily);
+    let tasks = Some((m.roles.tasks.clone(), String::new()));
+    let tasks = tasks.filter(|(name, _)| !name.is_empty());
+    let days = days(14).into_iter();
+    let days = days.map(|day| (format!("{}/{day}.md", m.roles.daily), format!(" ({day})")));
+    for (name, when) in tasks.into_iter().chain(days) {
         let lines = p.read(m, &name, true);
         // The rest of a day is never on the page, so nothing of it is held.
         if let Some(held) = p.held.get_mut(&name) {
@@ -514,7 +441,7 @@ fn waiting(p: &mut Page, m: &Memory) {
             }
         }
         let open = lines.into_iter().filter(|l| unticked(l));
-        p.waiting.extend(open.map(|l| format!("{l} ({day})")))
+        p.waiting.extend(open.map(|l| format!("{l}{when}")))
     }
 }
 fn listed(line: &str) -> bool {
@@ -539,11 +466,116 @@ fn clip(s: &str, n: usize, rest: &str) -> String {
     take(s, n - size(&mark)) + &mark
 }
 
+// A project note begins with what it is about, and new lines go to its end.
+// What is between them gives way first.
+fn ends(s: &str, n: usize, rest: &str) -> String {
+    let mark = format!("… [cut{rest}]\n");
+    if size(s) <= n || n < size(&mark) + 400 {
+        return clip(s, n, rest);
+    }
+    let room = n - size(&mark);
+    let lines = s.split_inclusive('\n').collect::<Vec<_>>();
+    let fit = |lines: &mut dyn Iterator<Item = &&str>, room: usize| {
+        let mut left = room;
+        lines
+            .take_while(|l| {
+                let fits = size(l) <= left;
+                left = left.saturating_sub(size(l));
+                fits
+            })
+            .count()
+    };
+    let first = fit(&mut lines.iter(), room * 2 / 5);
+    let used = size(&lines[..first].concat());
+    let last = fit(&mut lines[first..].iter().rev(), room - used);
+    if first == 0 || last == 0 {
+        return clip(s, n, rest);
+    }
+    let (start, end) = (
+        lines[..first].concat(),
+        lines[lines.len() - last..].concat(),
+    );
+    format!("{start}{mark}{end}")
+}
+
 fn take(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 fn size(s: &str) -> usize {
     s.chars().count()
+}
+
+/// The rules that fit, and what they leave of the page.
+struct Ruled {
+    global: String,
+    local: String,
+    more: String,
+    skipped: usize,
+    limit: usize,
+    free: usize,
+}
+impl Ruled {
+    fn new(rules: &[Rule], mut free: usize, others: usize, mut limit: usize, grows: bool) -> Self {
+        let warn = |n: usize| {
+            format!(
+                "{n} more rules are not shown. Run \"zehin rules\" before you change anything.\n"
+            )
+        };
+        let mut budget = free - (free.min(5000) * 2 / 5).min(others);
+        let cost = |r: &Rule, heading: &str| {
+            let title = if r.heading == heading {
+                0
+            } else {
+                size(&r.heading) + 1
+            };
+            size(&r.text) + 1 + title
+        };
+        // A rule that is left out gets broken, so the page grows by what the
+        // rules need. Some signs count twice in Claude, hence the margin.
+        let all = rules.iter().map(|r| cost(r, "")).sum::<usize>();
+        if grows {
+            let extra = all.saturating_sub(budget).min(9500 - limit);
+            limit += extra;
+            free += extra;
+            budget += extra;
+        }
+        if all > budget {
+            budget = budget.saturating_sub(size(&warn(rules.len())))
+        }
+        let mut skipped = 0;
+        let mut titles = ["", ""];
+        let mut parts = [String::new(), String::new()];
+        for r in rules {
+            let (title, out) = (
+                &mut titles[usize::from(r.local)],
+                &mut parts[usize::from(r.local)],
+            );
+            let cost = cost(r, title);
+            if cost > budget {
+                skipped += 1;
+                continue;
+            }
+            if r.heading != *title {
+                *out += &format!("{}\n", r.heading);
+                *title = &r.heading;
+            }
+            *out += &format!("{}\n", r.text);
+            budget -= cost;
+        }
+        let more = match skipped {
+            0 => String::new(),
+            n => warn(n),
+        };
+        let [global, local] = parts;
+        Self {
+            global,
+            local,
+            more,
+            skipped,
+            limit,
+            free,
+        }
+    }
 }
 
 pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
@@ -552,9 +584,13 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
     for name in &m.roles.about {
         about.extend(p.read(m, name, false))
     }
+    // A title alone says nothing.
+    if about.iter().all(|l| depth(l) > 0) {
+        about.clear()
+    }
     let mut project = vec![];
     let mut rest = String::new();
-    let note = target(m, &s.cwd, None);
+    let note = target(m, &s.cwd, &Place::Here);
     if let Some(name) = p.part(m, "projects.json", note)
         && !m.roles.rule(&name)
     {
@@ -588,7 +624,7 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         ))
     }
     // Claude limits a hook's additional context to 10,000 characters.
-    let mut limit = m.roles.page.unwrap_or(5000).min(10_000);
+    let usual = m.roles.page.unwrap_or(5000).min(10_000);
     let path = env::var_os("PATH").unwrap_or_default();
     let program = format!("zehin{}", env::consts::EXE_SUFFIX);
     let found = env::split_paths(&path).any(|dir| dir.join(&program).is_file());
@@ -601,15 +637,15 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
     }
     if compact {
         how += "After compaction, record decisions you have not written down yet.\n"
+    } else if let Some(name) = m.roles.about.first()
+        && about.is_empty()
+        && !p.held.contains_key(name)
+    {
+        how += &format!(
+            "`{name}` says nothing about me yet. When it fits, ask what to call me and what I am working on, and write it there.\n"
+        )
     }
     let trouble = p.warnings(m);
-    let mut global = String::new();
-    let mut local = String::new();
-    let mut more = String::new();
-    let warn = |n: usize| {
-        format!("{n} more rules are not shown. Run \"zehin rules\" before you change anything.\n")
-    };
-    let mut free = limit.saturating_sub(size(&how) + size(&trouble));
     // Long rules must not push everything else off the page, and a longer
     // page is there for the rules first.
     let others = [&about, &project, &sessions, &p.waiting]
@@ -618,27 +654,6 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         .map(|l| size(l) + 1)
         .sum::<usize>()
         + 60;
-    let mut budget = free - (free.min(5000) * 2 / 5).min(others);
-    let cost = |r: &Rule, heading: &str| {
-        let title = if r.heading == heading {
-            0
-        } else {
-            size(&r.heading) + 1
-        };
-        size(&r.text) + 1 + title
-    };
-    // A rule that is left out gets broken, so the page grows by what the
-    // rules need. Some signs count twice in Claude, hence the margin.
-    let all = p.rules.iter().map(|r| cost(r, "")).sum::<usize>();
-    if m.roles.page.is_none() {
-        let extra = all.saturating_sub(budget).min(9500 - limit);
-        limit += extra;
-        free += extra;
-        budget += extra;
-    }
-    if all > budget {
-        budget = budget.saturating_sub(size(&warn(p.rules.len())))
-    }
     // Take turns, so that neither the project nor the general rules are
     // left out when one of them is long.
     let mut turn = [0, 0];
@@ -647,26 +662,33 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         *n += 1;
         (!r.first, *n, !r.local)
     });
-    let mut skipped = 0;
-    let mut titles = [String::new(), String::new()];
-    for r in p.rules {
-        let title = &mut titles[usize::from(r.local)];
-        let cost = cost(&r, title);
-        if cost > budget {
-            skipped += 1;
-            continue;
-        }
-        let out = if r.local { &mut local } else { &mut global };
-        if r.heading != *title {
-            *out += &format!("{}\n", r.heading);
-            *title = r.heading;
-        }
-        *out += &format!("{}\n", r.text);
-        budget -= cost;
-    }
-    if skipped > 0 {
-        more = warn(skipped)
-    }
+    // Where things go matters less than what never to do. If that takes a
+    // rule off the page, the agent can still ask for it.
+    let full = guide(m, &s.cwd);
+    let full = p.part(m, "places", full);
+    let short =
+        "`zehin --help` lists the places for a note and how to replace an old one.\n".to_owned();
+    let guides = match usual {
+        0..2000 => vec![String::new()],
+        _ => vec![full, short, String::new()],
+    };
+    let pages = guides.iter().map(|guide| {
+        let how = format!("{how}{guide}");
+        let free = usual.saturating_sub(size(&how) + size(&trouble));
+        let ruled = Ruled::new(&p.rules, free, others, usual, m.roles.page.is_none());
+        (how, ruled)
+    });
+    let Some((how, ruled)) = pages.min_by_key(|(_, ruled)| ruled.skipped) else {
+        return String::new();
+    };
+    let Ruled {
+        global,
+        local,
+        more,
+        limit,
+        mut free,
+        ..
+    } = ruled;
     let fixed = size(&global) + size(&local) + size(&more);
     if fixed + size(&how) + size(&trouble) > limit {
         return take(&format!("{more}{trouble}{how}"), limit);
@@ -687,7 +709,8 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
     order.sort_by_key(|&i| size(&parts[i].0));
     for (n, i) in order.into_iter().enumerate() {
         let (text, rest) = &mut parts[i];
-        *text = clip(text, free / (4 - n), rest);
+        let cut = if i == 1 { ends } else { clip };
+        *text = cut(text, free / (4 - n), rest);
         free -= size(text);
     }
     let [(about, _), (project, _), (sessions, _), (waiting, _)] = parts;

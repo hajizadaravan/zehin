@@ -5,9 +5,11 @@
 //! A folder's local history. Hold the folder lock from observation through
 //! publication, including the recovery of an interrupted request.
 pub mod history;
+pub mod replaced;
+pub mod starter;
 mod store;
 mod write;
-pub use history::{Author, rows};
+pub use history::{Author, agent_name, rows};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     env, fs, io,
@@ -87,6 +89,14 @@ pub struct Roles {
     pub project_rules: Vec<String>,
     pub daily: String,
     pub inbox: String,
+    /// What has no project, and questions for the owner. Empty: these go
+    /// into the note of the day.
+    pub tasks: String,
+    /// What stays useful in more than one project.
+    pub knowledge: String,
+    pub people: String,
+    pub templates: String,
+    pub archive: String,
     pub open: Vec<String>,
     pub open_label: String,
     /// The most the opening page may take. Unset, it grows for rules.
@@ -103,6 +113,11 @@ impl Default for Roles {
             project_rules: vec!["Rules.md".into()],
             daily: "Daily".into(),
             inbox: "Inbox".into(),
+            tasks: "Tasks.md".into(),
+            knowledge: "Knowledge".into(),
+            people: "People".into(),
+            templates: "Templates".into(),
+            archive: "Archive".into(),
             open: vec![],
             open_label: "Open".into(),
             page: None,

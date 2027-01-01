@@ -32,6 +32,7 @@ typedef struct { ZText target; bool wiki; } ZLinked;
 typedef struct { uint8_t kind; bool saved; ZChange change; ZText copy; } ZOutside;
 typedef struct { ZText path, name; uint32_t depth; bool is_dir; } ZEntry;
 typedef struct { ZText id, name, from; uint64_t deleted_ms; } ZTrashed;
+typedef struct { ZText text; bool ok; } ZAnswer;
 
 enum ZKind { ZTextBlock, ZHeading, ZBullet, ZNumber, ZTask, ZQuote, ZFence, ZCode, ZRule, ZTable, ZImage, ZMeta };
 enum ZCallout { ZNoCallout, ZNoteBox, ZAbstract, ZInfo, ZTodo, ZTip, ZImportant, ZSuccess, ZQuestion, ZWarning, ZFailure, ZDanger, ZBug, ZExample, ZQuoteBox };
@@ -43,6 +44,9 @@ enum ZName { ZValid, ZEmpty, ZReserved, ZTaken };
 // Last failure on this thread. Failed opens and failed path operations return null.
 int z_command(void);
 ZText z_error(void);
+// Question and answer are JSON. `accept` does it, and answers with the note to
+// show first. Valid until the next call on this thread.
+ZAnswer z_first_day(ZText wish, bool accept);
 // Called once, on the thread that failed, right before the program ends.
 typedef void (*ZPanicCallback)(ZText file, uint32_t line);
 void z_on_panic(ZPanicCallback);

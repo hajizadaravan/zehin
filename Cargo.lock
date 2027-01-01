@@ -561,6 +561,7 @@ dependencies = [
 name = "zehin-ffi"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "zehin-agent",
  "zehin-core",
  "zehin-memory",

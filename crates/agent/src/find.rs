@@ -11,7 +11,7 @@ use zehin_core::search::{
     Index,
     ask::{Answer, Fit, Passage},
 };
-use zehin_memory::{Memory, rows, shown};
+use zehin_memory::{Memory, replaced, rows, shown, starter};
 
 pub const NOTHING: &str = "Nothing in the notes seems to answer this.";
 pub const PARTLY: &str = "These lines have part of what was asked:";
@@ -78,7 +78,7 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
         if entries.len() >= 6 {
             break;
         }
-        if !seen.insert((&p.path, &p.sentence)) {
+        if starter::explains(&p.sentence) {
             continue;
         }
         // The search found it here. A name agents may not write to can
@@ -93,6 +93,33 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
         }
         let (raw, writers) = &authors[&p.path];
         if rows(raw).nth(p.line - 1) != Some(&p.sentence) {
+            continue;
+        }
+        // In place of a crossed out line stands the one that holds now.
+        let (mut line, mut sentence) = (p.line, p.sentence.as_str());
+        while let Some(old) = replaced::crossed_out(sentence)
+            && let Some((at, now)) = replaced::successor(raw, &old)
+            && at + 1 > line
+        {
+            (line, sentence) = (at + 1, now)
+        }
+        let mut now = Passage {
+            path: p.path.clone(),
+            line,
+            heading: p.heading.clone(),
+            date: p.date.clone(),
+            sentence: sentence.into(),
+            spot: p.spot.clone(),
+            score: p.score,
+        };
+        if line != p.line {
+            let (heading, day) = replaced::whereabouts(raw, line - 1);
+            now.heading = heading.into();
+            now.date = day.unwrap_or(&p.date).into();
+            now.spot = 0..0
+        }
+        let p = now;
+        if !seen.insert((p.path.clone(), p.sentence.clone())) {
             continue;
         }
         let who = writers[p.line - 1].label();
@@ -138,7 +165,7 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
     // The answer is often a few lines further on. What is best gets the most
     // room, and no line is shown twice.
     let mut taken = (entries.iter().take(budget.len()))
-        .map(|(p, _)| (p.path.as_str(), p.line))
+        .map(|(p, _)| (p.path.clone(), p.line))
         .collect::<HashSet<_>>();
     let mut context = vec![(String::new(), String::new()); budget.len()];
     for (i, (p, _)) in entries.iter().take(budget.len()).enumerate() {
@@ -160,7 +187,8 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
                 };
                 let size = line.chars().count() + 3;
                 let part = line.starts_with('#') || *line == "---";
-                if (part && step > 1) || size > left.min(500) || !taken.insert((&p.path, n)) {
+                if (part && step > 1) || size > left.min(500) || !taken.insert((p.path.clone(), n))
+                {
                     *open = false;
                 } else if !line.trim().is_empty() {
                     left -= size;
