@@ -39,9 +39,14 @@ QtObject {
         {key:"automaticUpdates",label:qsTr("Automatic updates"),disabled:!Updates.supported,
          hint:Updates.supported ? qsTr("Check once a day and install signed updates for the next launch.")
                                 : qsTr("Use the Windows installer or install Zehin in ~/.local/bin on Linux x86-64.")},
+    ].concat(Reports.supported ? [
+        {group:qsTr("Error reports"),key:"errorReports",label:qsTr("Send error reports without asking"),
+         hint:qsTr("After a crash, Zehin sends the error and a few facts about your system. Your notes and their names are never in it.")},
+        {key:"reportExample",label:qsTr("What a report contains"),kind:"action",action:qsTr("Show an example")}
+    ] : [], [
         {group:qsTr("Libraries and fonts"),key:"qt",label:qsTr("Qt"),hint:qsTr("GNU Lesser General Public License 3.0"),kind:"action",action:qsTr("Read license")},
         {key:"crates",label:qsTr("Rust crates"),kind:"action",action:qsTr("View licenses")},
         {key:"archivo",label:qsTr("Archivo"),hint:qsTr("SIL Open Font License 1.1"),kind:"action",action:qsTr("Read license")},
         {key:"martian",label:qsTr("Martian Mono"),hint:qsTr("SIL Open Font License 1.1"),kind:"action",action:qsTr("Read license")}
-    ]
+    ])
 }

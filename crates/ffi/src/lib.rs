@@ -10,6 +10,7 @@ use std::{
     ffi::c_void,
     fs::{self, File},
     io::{self, Write},
+    panic,
     path::{Path, PathBuf},
     slice, str,
     time::UNIX_EPOCH,
@@ -56,6 +57,19 @@ fn result<T: Default, E: ToString>(r: Result<T, E>) -> T {
 #[unsafe(no_mangle)]
 pub extern "C" fn z_error() -> ZText {
     ERROR.with_borrow(|s| ZText::new(s))
+}
+
+/// Tells where the core gave up, before the program ends. The message is left
+/// out on purpose: it can quote the note.
+#[unsafe(no_mangle)]
+pub extern "C" fn z_on_panic(callback: extern "C" fn(file: ZText, line: u32)) {
+    let before = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        before(info);
+        if let Some(at) = info.location() {
+            callback(ZText::new(at.file()), at.line());
+        }
+    }));
 }
 
 #[repr(C)]

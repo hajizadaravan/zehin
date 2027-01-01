@@ -75,6 +75,28 @@ Open **Settings → About** to see the version and check GitHub for a newer one.
 - On Linux x86-64, Zehin can update its own executable at `~/.local/bin/zehin`. It checks that the new program can run and saves the previous executable in `~/.local/state/zehin/updates/previous/` or the equivalent folder under `$XDG_STATE_HOME`.
 - If you installed Zehin elsewhere or have a package manager maintaining it, update it the way you installed it.
 
+## Error reports
+
+Zehin sends nothing about itself or about you. If it crashes, it asks the next time it opens whether you want to send a report. **Show the report** opens the whole text before anything is sent. **No**, closing the window or writing on without an answer all mean no. After a **No** it does not ask again.
+
+A report looks like this.
+
+```text
+Zehin 0.1.2701.72-alpha
+Error: SIGSEGV
+System: Arch Linux, 7.3, x86_64
+Screen: wayland, Hyprland, scale 1.5, OpenGL
+Qt: 6.12.1
+zehin+1a2b3c
+libQt6Quick.so.6+4d5e6f
+```
+
+The last lines are places in the program and in the libraries it uses. Your notes, their names, your folders, your user name and the name of your computer are not in it. There is no number that connects two reports from the same person.
+
+If you never want to be asked and do want to help, turn on **Send error reports without asking** in Settings, About. It is off until you do. **Show an example** there makes a report from your own system without sending it.
+
+Reports are stored in a database in Frankfurt that only the developer can read, and are deleted after 180 days. Zehin does not store your IP address. The company that runs the server, [Supabase](https://supabase.com/privacy), sees it, as with any connection, and keeps its own logs for a short time. A copy you build yourself has no address to send to, so it never asks.
+
 ## When something goes wrong
 
 **Another program changed the note you are writing in.** Both changes go into the note. If they touch the same words, the other version is saved beside it as `Name (outside change 2026-12-31 18.40).md` and Zehin tells you.

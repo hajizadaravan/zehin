@@ -4,10 +4,14 @@
 
 cmake_minimum_required(VERSION 3.24)
 # main . big update . year and month . build number, which grows with every install
-project(Zehin VERSION 0.1.2701.71 HOMEPAGE_URL "https://github.com/hajizadaravan/zehin" LANGUAGES CXX)
+project(Zehin VERSION 0.1.2701.72 HOMEPAGE_URL "https://github.com/hajizadaravan/zehin" LANGUAGES CXX)
 # alpha, beta, or empty for a stable version
 set(ZEHIN_STAGE alpha)
 string(JOIN "-" ZEHIN_VERSION ${PROJECT_VERSION} ${ZEHIN_STAGE})
+
+# Only the downloads are built with the address in packaging/reports.txt. Without
+# one the app neither writes down a crash nor asks about it.
+set(ZEHIN_REPORTS "" CACHE STRING "Where error reports are sent")
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Release, Debug or RelWithDebInfo" FORCE)

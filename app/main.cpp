@@ -2,6 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "crash.h"
+#include "reports.h"
 #include "workspace.h"
 #include <QGuiApplication>
 #include <QIcon>
@@ -34,6 +36,8 @@ int main(int argc, char *argv[])
     app.setApplicationVersion(QStringLiteral(ZEHIN_VERSION));
     app.setDesktopFileName(QStringLiteral("zehin"));
     app.setWindowIcon(QIcon(QStringLiteral(":/packaging/zehin.svg")));
+    if (Reports::supported())
+        Crash::watch();
     QQmlApplicationEngine engine;
     engine.loadFromModule("Zehin", "Main");
     if (engine.rootObjects().isEmpty())
@@ -45,6 +49,7 @@ int main(int argc, char *argv[])
         workspace->resume();
     if (workspace->forwarded())
         return 0;
+    engine.singletonInstance<Reports *>("Zehin.App", "Reports")->look(workspace->settings());
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     // On a small or enlarged screen the window buttons would end up outside it.
     const auto room = window->screen()->availableGeometry();

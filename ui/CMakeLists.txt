@@ -22,6 +22,7 @@ qt_add_qml_module(zehin_ui
         Toolbar.qml
         NoteView.qml
         StatusBar.qml
+        ReportSheet.qml
         settings/General.qml
         settings/Appearance.qml
         settings/TextPage.qml

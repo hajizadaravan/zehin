@@ -12,6 +12,8 @@ Rectangle {
     property string action
     property string secondaryAction
     property bool error: false
+    // Neither answer stands out.
+    property bool neutral: false
     signal triggered(int index)
 
     implicitWidth: content.implicitWidth + Style.toastPadding * 2
@@ -39,7 +41,8 @@ Rectangle {
         Button {
             text: banner.action
             visible: text.length > 0
-            variant: "primary"
+            variant: banner.neutral ? "default" : "primary"
+            onHighlight: banner.neutral
             onClicked: banner.triggered(0)
         }
         Button {

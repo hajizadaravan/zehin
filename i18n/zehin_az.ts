@@ -128,6 +128,26 @@
         <translation>Windows-da quraşdırıcıdan istifadə et. Linux x86-64-də Zehin-i ~/.local/bin qovluğuna quraşdır.</translation>
     </message>
     <message>
+        <source>Error reports</source>
+        <translation>Xəta hesabatları</translation>
+    </message>
+    <message>
+        <source>Send error reports without asking</source>
+        <translation>Xəta hesabatını soruşmadan göndər</translation>
+    </message>
+    <message>
+        <source>After a crash, Zehin sends the error and a few facts about your system. Your notes and their names are never in it.</source>
+        <translation>Zehin xəta ilə bağlananda xətanı və sistem haqqında bir neçə məlumatı göndərir. Qeydlər və onların adları hesabatda olmur.</translation>
+    </message>
+    <message>
+        <source>What a report contains</source>
+        <translation>Hesabatda nə olur</translation>
+    </message>
+    <message>
+        <source>Show an example</source>
+        <translation>Nümunəyə bax</translation>
+    </message>
+    <message>
         <source>Libraries and fonts</source>
         <translation>Kitabxanalar və şriftlər</translation>
     </message>
@@ -652,6 +672,22 @@
         <translation>Yan paneli göstər</translation>
     </message>
     <message>
+        <source>Zehin closed because of an error last time. Shall we send a report?</source>
+        <translation>Zehin keçən dəfə xəta ilə bağlandı. Hesabat göndərək?</translation>
+    </message>
+    <message>
+        <source>Show the report</source>
+        <translation>Hesabata bax</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Yox</translation>
+    </message>
+    <message>
+        <source>The report was sent.</source>
+        <translation>Hesabat göndərildi.</translation>
+    </message>
+    <message>
         <source>No open notes</source>
         <translation>Açıq qeyd yoxdur</translation>
     </message>
@@ -929,6 +965,49 @@
     <message>
         <source>This file is not plain text.</source>
         <translation>Bu, sadə mətn faylı deyil.</translation>
+    </message>
+</context>
+<context>
+    <name>ReportSheet</name>
+    <message>
+        <source>An example report</source>
+        <translation>Nümunə hesabat</translation>
+    </message>
+    <message>
+        <source>Error report</source>
+        <translation>Xəta hesabatı</translation>
+    </message>
+    <message>
+        <source>A report from this computer would look like this. The lines at the end are places in the program.</source>
+        <translation>Bu kompüterdən gedən hesabat belə görünər. Sondakı sətirlər proqramın içindəki yerlərdir.</translation>
+    </message>
+    <message>
+        <source>This is everything that will be sent. The lines at the end are places in the program where the error happened.</source>
+        <translation>Yalnız bu mətn göndəriləcək. Sondakı sətirlər proqramda xətanın baş verdiyi yerlərdir.</translation>
+    </message>
+    <message>
+        <source>Could not send the report. Try again later.</source>
+        <translation>Hesabat göndərilmədi. Sonra yenidən yoxla.</translation>
+    </message>
+    <message>
+        <source>It goes to the developer of Zehin and is deleted after 180 days.</source>
+        <translation>Hesabat Zehin-i hazırlayana gedir və 180 gündən sonra silinir.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Bağla</translation>
+    </message>
+    <message>
+        <source>Don’t send</source>
+        <translation>Göndərmə</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Göndərilir…</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Göndər</translation>
     </message>
 </context>
 <context>

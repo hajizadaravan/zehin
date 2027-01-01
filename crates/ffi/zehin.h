@@ -42,6 +42,9 @@ enum ZName { ZValid, ZEmpty, ZReserved, ZTaken };
 
 // Last failure on this thread. Failed opens and failed path operations return null.
 ZText z_error(void);
+// Called once, on the thread that failed, right before the program ends.
+typedef void (*ZPanicCallback)(ZText file, uint32_t line);
+void z_on_panic(ZPanicCallback);
 ZNote *z_note_open(ZText path, ZText state);
 void z_note_close(ZNote *);
 void z_note_prepare_for_editing(ZNote *);

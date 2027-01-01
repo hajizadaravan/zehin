@@ -332,11 +332,41 @@ WindowFrame {
             onTriggered: index => Workspace.resolve(index)
         }
     }
+    // It stands under the note from the first frame, so the text never moves and
+    // the keyboard stays where it is.
+    Banner {
+        id: question
+        objectName: "errorQuestion"
+        parent: window.pageItem
+        anchors.bottom: parent.bottom
+        width: parent.width
+        visible: Reports.state === Reports.Asking && window.mode === "notes"
+        neutral: true
+        text: qsTr("Zehin closed because of an error last time. Shall we send a report?")
+        action: qsTr("Show the report")
+        secondaryAction: qsTr("No")
+        onTriggered: index => {
+            if (index === 0) (report.createObject(window.contentItem) as ReportSheet).open()
+            else Reports.decline()
+        }
+    }
+    Component {
+        id: report
+        ReportSheet {
+            objectName: "reportSheet"
+            onClosed: { Reports.decline(); destroy() }
+        }
+    }
+    Connections {
+        target: Reports
+        function onChanged() { if (Reports.state === Reports.Sent) notice.show(qsTr("The report was sent.")) }
+    }
     NoteView {
         id: view
         parent: window.pageItem
         anchors.fill: parent
         anchors.topMargin: warning.visible ? warning.height : 0
+        anchors.bottomMargin: question.visible ? question.height : 0
         visible: window.writing
         source: window.source
         reading: window.reading

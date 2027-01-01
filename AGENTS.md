@@ -35,6 +35,7 @@
 - **No lost text.** A crash, a full disk or an outside edit must not cost the user a single character.
 - **Untouched lines stay byte for byte the same.** Opening and saving a note must not reformat it.
 - **Notes are plain `.md` files.** An Obsidian folder opens without conversion, and the search index can be deleted and rebuilt from the notes.
+- **Nothing leaves the computer unasked.** Error reports and automatic updates are off until someone turns them on. The app may ask once after a crash, with two equal buttons and no answer chosen in advance. Nothing may praise, hint at or hurry towards a yes, and the setup does not ask at all.
 - **Memory never edits a note on its own.** It points at the old sentence, the user decides.
 
 ## Performance limits
@@ -72,6 +73,8 @@ tools/check-notice.sh
 | Check the limits above | `build/tests/zehin-bench <note.md>` in a Release build, on a real screen |
 | See every control | `build/tests/gallery` |
 | Save pictures of the windows | `ZEHIN_PICTURES=<folder> build/tests/app/tst_settings` |
+| Test the server for error reports | `node --test tests/server` |
+| See which functions an error report names | `tools/read-report.py <unstripped zehin or zehin.map> < report.txt` |
 | Refresh the translations after changing interface text | `cmake --build build --target update_translations` |
 
 A new interface text needs its Azerbaijani translation in the same commit; a test checks it.
@@ -85,5 +88,5 @@ A new interface text needs its Azerbaijani translation in the same commit; a tes
 - Use Qt under the LGPL. Do not use Qt modules that are available only under the GPL or a commercial license.
 - Ask before adding a dependency that needs a network service, a beta toolkit or a non-permissive license.
 - Ask before anything that costs money, publishes something or deletes user data.
-- The version in `CMakeLists.txt` reads `0.1.2701.71-alpha`: main version, big update, year and month, build number, stage. The build number grows by one with every install and never starts over. The stage is `alpha`, then `beta`; a stable version has none.
+- The version in `CMakeLists.txt` reads `0.1.2701.72-alpha`: main version, big update, year and month, build number, stage. The build number grows by one with every install and never starts over. The stage is `alpha`, then `beta`; a stable version has none.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `feat(editor): …`, `fix(core): …`, `docs: …`.

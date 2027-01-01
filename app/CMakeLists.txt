@@ -8,8 +8,10 @@ qt_add_qml_module(zehin_app
     DEPENDENCIES Zehin.Editor
     SOURCES settings.h settings.cpp workspace.h workspace.cpp links.cpp treemodel.h treemodel.cpp tabs.h tabs.cpp vault.h
         reason.h reason.cpp updates.h updates.cpp updatepackage.h updatepackage.cpp
+        crash.h crash.cpp reports.h reports.cpp
 )
-target_compile_definitions(zehin_app PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}" ZEHIN_SOURCE="${PROJECT_HOMEPAGE_URL}")
+target_compile_definitions(zehin_app PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}" ZEHIN_SOURCE="${PROJECT_HOMEPAGE_URL}"
+    ZEHIN_REPORTS="${ZEHIN_REPORTS}")
 qt_add_resources(zehin_app licenses PREFIX "/licenses" FILES crates.txt)
 if(COMMAND qt_add_translations)
     qt_add_translations(TARGETS zehin_app
@@ -22,7 +24,7 @@ else()
     message(WARNING "Qt Linguist tools were not found: the interface will be in English only.")
 endif()
 target_include_directories(zehin_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(zehin_app PUBLIC zehin_editor Qt6::Network PRIVATE Qt6::Concurrent)
+target_link_libraries(zehin_app PUBLIC zehin_editor Qt6::Network PRIVATE Qt6::Concurrent ${CMAKE_DL_LIBS})
 if((WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
     find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
     target_link_libraries(zehin_app PRIVATE OpenSSL::Crypto)
@@ -41,6 +43,10 @@ if(WIN32)
 endif()
 target_link_libraries(zehin PRIVATE zehin_ui)
 target_compile_definitions(zehin PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}")
+if(MSVC)
+    # tools/read-report.py finds the names of functions in it.
+    target_link_options(zehin PRIVATE "/MAP:${CMAKE_BINARY_DIR}/zehin.map")
+endif()
 qt_add_resources(zehin appIcon PREFIX "/packaging" BASE "${PROJECT_SOURCE_DIR}/packaging/linux"
     FILES "${PROJECT_SOURCE_DIR}/packaging/linux/zehin.svg")
 

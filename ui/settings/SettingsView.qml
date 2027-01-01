@@ -151,6 +151,7 @@ Item {
         else if (spec.key === "qt") Qt.openUrlExternally("https://www.gnu.org/licenses/lgpl-3.0.html")
         else if (spec.key === "license") Qt.openUrlExternally("https://mozilla.org/MPL/2.0/")
         else if (spec.key === "crates") licenses.open()
+        else if (spec.key === "reportExample") (example.createObject(page) as ReportSheet).open()
         else Qt.openUrlExternally("https://openfontlicense.org/open-font-license-official-text/")
     }
     Item {
@@ -360,6 +361,10 @@ Item {
             Label { text: capture.error || qsTr("Press Escape to cancel."); color: capture.error ? Style.bad : Style.ink2; width: parent.width; wrapMode: Text.Wrap }
             Button { text: qsTr("Cancel"); onClicked: capture.close() }
         }
+    }
+    Component {
+        id: example
+        ReportSheet { example: true; onClosed: destroy() }
     }
     Sheet {
         id: licenses

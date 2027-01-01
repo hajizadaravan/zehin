@@ -17,6 +17,8 @@ class Settings : public QObject
     Q_PROPERTY(QString startup MEMBER startup NOTIFY changed)
     Q_PROPERTY(QString language MEMBER language NOTIFY changed)
     Q_PROPERTY(bool automaticUpdates MEMBER automaticUpdates NOTIFY changed)
+    Q_PROPERTY(bool errorReports MEMBER errorReports NOTIFY changed)
+    Q_PROPERTY(bool askAboutErrors MEMBER askAboutErrors NOTIFY changed)
     Q_PROPERTY(bool sameTab MEMBER sameTab NOTIFY changed)
     Q_PROPERTY(QString theme MEMBER theme NOTIFY changed)
     Q_PROPERTY(QString palette MEMBER palette NOTIFY changed)
@@ -62,6 +64,12 @@ class Settings : public QObject
     Q_INVOKABLE void showSource();
     Q_INVOKABLE QString systemFont() const;
 
+    // Error reports leave the computer without a question.
+    bool sendsReports() const { return errorReports; }
+
+    // After a crash, one question. A "no" ends the questions too.
+    bool asksAboutErrors() const { return askAboutErrors; }
+
     bool startEmpty() const { return startup == "empty"; }
 
     bool newNoteBeside() const { return beside; }
@@ -76,6 +84,8 @@ class Settings : public QObject
     QString startup = "tabs";
     QString language = "system";
     bool automaticUpdates = false;
+    bool errorReports = false;
+    bool askAboutErrors = true;
     bool sameTab = false;
     QString theme = "system";
     QString palette = "ink";
