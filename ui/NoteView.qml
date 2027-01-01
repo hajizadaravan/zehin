@@ -244,11 +244,23 @@ Item {
             size: Math.min(1,body.height / body.contentHeight)
             position: body.contentY / body.contentHeight
             visible: size < 1
-            opacity: pressed || hovered ? 1 : 0.45
             hoverEnabled: true
             Accessible.name: qsTr("Scroll note")
             onPositionChanged: if (pressed) body.contentY = position * body.contentHeight
-            contentItem: Rectangle { color: Style.link2; radius: Style.radius }
+            // Thin until the pointer comes, so it does not stand beside the text.
+            contentItem: Item {
+                Rectangle {
+                    readonly property bool wide: scroll.pressed || scroll.hovered
+                    anchors.right: parent.right
+                    anchors.rightMargin: wide ? 0 : Style.gap
+                    width: wide ? parent.width : Style.scrollThin
+                    height: parent.height
+                    radius: Style.smallRadius
+                    color: scroll.pressed ? Style.link3 : wide ? Style.link2 : Style.link
+                    Behavior on width { NumberAnimation { duration: Style.toggleTime; easing.type: Style.curve } }
+                    Behavior on anchors.rightMargin { NumberAnimation { duration: Style.toggleTime; easing.type: Style.curve } }
+                }
+            }
         }
     }
 }

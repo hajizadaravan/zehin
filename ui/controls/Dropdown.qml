@@ -20,7 +20,8 @@ Pressable {
     font: Style.mediumFont
     text: model[currentIndex] ?? ""
     opacity: enabled ? 1 : Style.disabledOpacity
-    fill: menu.held ? Style.link : onHighlight ? (over ? Style.page2 : Style.page)
+    // The menu is held by the colour of its strip, which a lit row has already.
+    fill: menu.held ? (onHighlight ? Style.link2 : Style.link) : onHighlight ? (over ? Style.page2 : Style.page)
                                                : (over ? Style.page3 : Style.page2)
     Accessible.role: Accessible.ComboBox
     onClicked: menu.visible ? menu.close() : menu.hang(box, -1)

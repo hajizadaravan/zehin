@@ -45,7 +45,7 @@ Item {
             implicitHeight: 34
             leftPadding: 3
             rightPadding: 6
-            fill: recent.held ? Style.link : hovered ? Style.ground2 : Style.clear
+            fill: recent.held ? Style.link : down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
             text: Workspace.folderName
             onClicked: recent.hang(name, -1)
             contentItem: RowLayout {
@@ -97,7 +97,7 @@ Item {
             shortcutText: Settings.shortcuts.newNote
             implicitWidth: Style.field
             implicitHeight: Style.field
-            fill: hovered ? Style.ground3 : Style.ground2
+            fill: down ? Style.link2 : hovered ? Style.ground3 : Style.ground2
             foreground: Style.ink
             onClicked: Workspace.newNote()
         }

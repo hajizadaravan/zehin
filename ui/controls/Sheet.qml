@@ -22,6 +22,9 @@ T.Popup {
     background: Rectangle {
         color: Style.page
         radius: Style.radius
+        // At night the window behind it is as dark as the sheet.
+        border.width: Style.night ? Style.hairline : 0
+        border.color: Style.link2
         transform: sheet.lift
     }
     enter: Transition {

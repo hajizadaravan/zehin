@@ -196,7 +196,7 @@ ListView {
         Accessible.expanded: expanded
         Accessible.selected: selected
         foreground: selected || hovered || tree.held === row ? Style.ink : Style.ink2
-        fill: tree.held === row ? Style.link : selected ? sheet.going && sheet.target === row ? Style.clear : Style.page : hovered ? Style.ground2 : Style.clear
+        fill: tree.held === row ? Style.link : selected ? sheet.going && sheet.target === row ? Style.clear : Style.page : down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
         background: Rectangle { color: row.fill; topLeftRadius: Style.radius; bottomLeftRadius: Style.radius }
         contentItem: RowLayout {
             spacing: 5

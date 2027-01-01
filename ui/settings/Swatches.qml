@@ -30,12 +30,15 @@ Row {
         }
         Label {
             x: 22; y: 24
+            // A part of a word says less than none.
+            visible: x + implicitWidth < parent.width
             text: qsTr("96 seats")
             color: Style.sample(false,"ink")
             font: Style.type(11,500,100)
         }
         Label {
             x: 22; y: 64
+            visible: x + implicitWidth < parent.width
             text: qsTr("Tickets")
             color: Style.sample(sample.dark,"ink")
             font: Style.type(11,600,100)
@@ -59,9 +62,10 @@ Row {
                     x: -4; y: -4
                     width: parent.width + 8
                     height: parent.height - 17
-                    color: Style.clear
+                    // Some of the colours are those of a row that is lit up.
+                    color: Style.page
                     border.width: 2
-                    border.color: pick.chosen ? Style.ink : pick.hovered ? Style.link2 : Style.clear
+                    border.color: pick.chosen ? Style.ink : pick.hovered ? Style.link3 : Style.clear
                 }
                 Loader {
                     width: parent.width
@@ -96,6 +100,8 @@ Row {
                     text: pick.text
                     color: pick.chosen ? Style.ink : Style.ink2
                     font: pick.chosen ? Style.actionFont : Style.smallFont
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 9
                 }
             }
         }

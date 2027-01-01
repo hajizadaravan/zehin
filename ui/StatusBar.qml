@@ -37,7 +37,7 @@ RowLayout {
         variant: "text"
         font: Style.smallFont
         text: bar.source ? qsTr("Markdown source") : qsTr("Markdown")
-        fill: hovered || bar.source ? Style.ground2 : Style.clear
+        fill: down ? Style.ground3 : hovered || bar.source ? Style.ground2 : Style.clear
         onClicked: bar.toggleSource()
     }
     Pressable {
@@ -45,9 +45,9 @@ RowLayout {
         visible: bar.writing && bar.width > 640
         Layout.maximumWidth: bar.width * 0.45
         horizontalPadding: 7
-        fill: hovered ? Style.ground2 : Style.clear
+        fill: down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
         text: Workspace.folderName + "/" + Workspace.tabs.path
-        contentItem: Label { text: path.text; color: Style.ink3; font: Style.smallFont; elide: Text.ElideMiddle }
+        contentItem: Label { text: path.text; color: path.hovered ? Style.ink : Style.ink3; font: Style.smallFont; elide: Text.ElideMiddle }
         Tooltip { visible: path.hovered; text: qsTr("Copy path") }
         onClicked: Workspace.copyPath(Workspace.tabs.path)
     }

@@ -84,7 +84,7 @@ Item {
                     horizontalPadding: 14
                     text: modelData.name
                     Accessible.selected: ListView.isCurrentItem
-                    fill: ListView.isCurrentItem ? sheet.going ? Style.clear : Style.page3 : hovered ? Style.page2 : Style.clear
+                    fill: ListView.isCurrentItem ? sheet.going ? Style.clear : Style.page3 : down ? Style.page3 : hovered ? Style.page2 : Style.clear
                     onClicked: list.currentIndex = index
                     onActiveFocusChanged: if (activeFocus) list.currentIndex = index
                     contentItem: Column {

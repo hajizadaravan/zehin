@@ -22,6 +22,11 @@ Rectangle {
     Accessible.role: Accessible.AlertMessage
     Accessible.name: text
 
+    component Answer: Button {
+        visible: text.length > 0
+        fill: variant === "primary" ? (down ? Style.ink3 : over ? Style.ink2 : Style.ink)
+            : down ? Style.link : over ? Style.page3 : Style.page
+    }
     RowLayout {
         id: content
 
@@ -38,17 +43,13 @@ Rectangle {
             color: Style.ink
             font: Style.bodyFont
         }
-        Button {
+        Answer {
             text: banner.action
-            visible: text.length > 0
             variant: banner.neutral ? "default" : "primary"
-            onHighlight: banner.neutral
             onClicked: banner.triggered(0)
         }
-        Button {
+        Answer {
             text: banner.secondaryAction
-            visible: text.length > 0
-            onHighlight: true
             onClicked: banner.triggered(1)
         }
     }

@@ -29,10 +29,12 @@ Pressable {
             anchors.verticalCenter: parent.verticalCenter
             x: inset + (parent.width - width - 2 * inset) * toggle.side
             readonly property real inset: (parent.height - height) / 2
-            width: Style.toggleKnob
-            height: width
+            width: toggle.down ? Style.toggleReach + Style.radius : height
+            height: toggle.hovered ? Style.toggleReach : Style.toggleKnob
             color: Style.page
             radius: Style.hairline
+            Behavior on width { NumberAnimation { duration: Style.toggleTime; easing.type: Style.curve } }
+            Behavior on height { NumberAnimation { duration: Style.toggleTime; easing.type: Style.curve } }
         }
     }
 }

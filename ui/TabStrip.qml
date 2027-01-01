@@ -130,7 +130,7 @@ Item {
                     if (!menu) menu = contextMenu.createObject(tab) as PopupMenu
                     menu.hang(tab, at)
                 }
-                color: menu?.held ? Style.link : active ? sheet.going ? Style.clear : Style.page : hover.hovered ? Style.ground2 : Style.clear
+                color: menu?.held ? Style.link : active ? sheet.going ? Style.clear : Style.page : name.down ? Style.ground3 : hover.hovered ? Style.ground2 : Style.clear
                 HoverHandler { id: hover }
                 Pressable {
                     id: name
@@ -156,7 +156,7 @@ Item {
                             Layout.fillWidth: true
                             text: tab.title
                             font: tab.active ? Style.type(13,600,100) : Style.bodyFont
-                            color: tab.active ? Style.ink : Style.ink2
+                            color: tab.active || hover.hovered || tab.menu?.held ? Style.ink : Style.ink2
                         }
                     }
                     Pressable.Hint { text: tab.path; wanted: name.hovered && !tab.menu?.visible }
@@ -226,7 +226,7 @@ Item {
                 spacing: 7
                 Icon { anchors.verticalCenter: parent.verticalCenter; name: special.kind === "trash" ? "trash" : special.kind === "drafts" ? "note" : "gear"; size: Style.smallIcon }
                 Label { anchors.verticalCenter: parent.verticalCenter; text: special.kind === "trash" ? qsTr("Trash") : special.kind === "drafts" ? qsTr("Unsaved text") : qsTr("Settings"); font: Style.actionFont }
-                IconButton { width: 20; height: 20; name: "x"; text: qsTr("Close tab"); size: Style.chevron; onClicked: strip.selected() }
+                IconButton { width: 20; height: 20; name: "x"; onPage: true; text: qsTr("Close tab"); size: Style.chevron; onClicked: strip.selected() }
             }
         }
         IconButton {

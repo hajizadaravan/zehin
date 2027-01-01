@@ -169,7 +169,7 @@ Item {
                 width: parent.width
                 height: Style.top
                 leftPadding: 14
-                fill: hovered ? Style.ground2 : Style.clear
+                fill: down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
                 onClicked: page.back()
                 contentItem: Row {
                     spacing: 9
@@ -201,7 +201,7 @@ Item {
                     highlighted: !page.query && page.section === modelData.key
                     corner: 0
                     leftPadding: 8
-                    fill: highlighted ? nav.going ? Style.clear : Style.page : hovered ? Style.ground2 : Style.clear
+                    fill: highlighted ? nav.going ? Style.clear : Style.page : down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
                     text: modelData.text
                     Accessible.selected: highlighted
                     onClicked: { search.clear(); page.section = modelData.key }

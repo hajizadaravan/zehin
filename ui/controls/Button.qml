@@ -15,11 +15,12 @@ Pressable {
     horizontalPadding: variant === "text" ? Style.inset : Style.buttonPadding
     spacing: Style.labelGap
     foreground: !enabled ? Style.ink3 : variant === "primary" ? Style.page
-        : variant === "danger" ? Style.bad : variant === "text" && !over ? Style.ink2 : Style.ink
+        : variant === "danger" ? (down ? Style.badOnLink : Style.bad) : variant === "text" && !over ? Style.ink2 : Style.ink
     fill: !enabled ? Style.page2
-        : variant === "primary" ? (over ? Style.ink2 : Style.ink)
-        : variant === "text" ? (over ? Style.page2 : Style.clear)
-        : down ? Style.link : onGround ? (over ? Style.ground3 : Style.ground2)
+        : variant === "primary" ? (down ? Style.ink3 : over ? Style.ink2 : Style.ink)
+        : variant === "text" ? (down ? Style.page3 : over ? Style.page2 : Style.clear)
+        // A row that is lit up has the colour of `link` itself.
+        : down ? (onHighlight ? Style.link2 : Style.link) : onGround ? (over ? Style.ground3 : Style.ground2)
         : onHighlight ? (over ? Style.page2 : Style.page) : over ? Style.page3 : Style.page2
 
     contentItem: Row {

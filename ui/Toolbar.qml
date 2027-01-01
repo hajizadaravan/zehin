@@ -72,13 +72,15 @@ Rectangle {
             implicitWidth: 100
             leftPadding: 8
             rightPadding: 4
-            fill: blocks.held ? Style.link : hovered ? Style.page2 : Style.clear
+            fill: blocks.held ? Style.link : down ? Style.page3 : hovered ? Style.page2 : Style.clear
             text: blocks.labels[Math.max(0,blocks.currentIndex)]
             enabled: bar.editor.note !== null && !bar.editor.note.readOnly
             onClicked: blocks.hang(kind, -1)
+            foreground: hovered || blocks.held ? Style.ink : Style.ink2
+            opacity: enabled ? 1 : Style.disabledOpacity
             contentItem: RowLayout {
-                Label { text: kind.text; font: Style.buttonFont; color: Style.ink2; Layout.fillWidth: true }
-                Icon { name: "down"; size: Style.chevron; color: Style.ink2 }
+                Label { text: kind.text; font: Style.buttonFont; color: kind.foreground; Layout.fillWidth: true }
+                Icon { name: "down"; size: Style.chevron; color: kind.foreground }
             }
             PopupMenu {
                 id: blocks
