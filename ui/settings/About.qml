@@ -37,7 +37,7 @@ QtObject {
              : Updates.state === Updates.Manual ? qsTr("View release") : qsTr("Check for updates")},
         {key:"automaticUpdates",label:qsTr("Automatic updates"),disabled:!Updates.supported,
          hint:Updates.supported ? qsTr("Check once a day and install signed updates for the next launch.")
-                                : qsTr("Use the Windows installer or install Zehin in ~/.local/bin on Linux x86-64.")},
+                                : qsTr("This copy is updated the same way it was installed.")},
     ].concat(Reports.supported ? [
         {group:qsTr("Error reports"),key:"errorReports",label:qsTr("Send error reports without asking"),
          hint:qsTr("After a crash, Zehin sends the error and a few facts about your system. Your notes and their names are never in it.")},

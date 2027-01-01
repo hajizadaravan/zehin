@@ -124,8 +124,8 @@
         <translation>Gündə bir dəfə yoxla və imzalı yeniləmələri növbəti açılış üçün quraşdır.</translation>
     </message>
     <message>
-        <source>Use the Windows installer or install Zehin in ~/.local/bin on Linux x86-64.</source>
-        <translation>Windows-da quraşdırıcıdan istifadə et. Linux x86-64-də Zehin-i ~/.local/bin qovluğuna quraşdır.</translation>
+        <source>This copy is updated the same way it was installed.</source>
+        <translation>Bu nüsxə necə qurulubsa, elə də yenilənir.</translation>
     </message>
     <message>
         <source>Error reports</source>

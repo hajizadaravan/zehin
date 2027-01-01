@@ -73,6 +73,7 @@ Open **Settings → About** to see the version and check GitHub for a newer one.
 
 - On Windows, you can also run a newer Setup yourself. It finds the installed version, saves and closes open Zehin windows, and replaces it.
 - On Linux x86-64, Zehin can update its own executable at `~/.local/bin/zehin`. It checks that the new program can run and saves the previous executable in `~/.local/state/zehin/updates/previous/` or the equivalent folder under `$XDG_STATE_HOME`.
+- A Flatpak does not update itself. Zehin tells you about a new version, and you install the newer file with `flatpak install --user`.
 - If you installed Zehin elsewhere or have a package manager maintaining it, update it the way you installed it.
 
 ## Error reports

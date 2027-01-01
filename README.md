@@ -48,7 +48,13 @@ It opens an Obsidian folder as it is, works offline and has no account. It is wr
 
 **Windows x64** · Run `zehin-windows-x86_64.exe` and open Zehin from the Start menu. Setup installs for your account and includes Qt. Windows may show an unknown publisher warning because the installer has no Authenticode certificate.
 
-**Linux x86-64** · The download uses your system libraries. It was built on Arch Linux with Qt 6.12, OpenSSL 4 and glibc 2.39 or newer. On an up-to-date Arch system, run these commands in the download folder.
+**Any Linux with Flatpak** · Download `zehin-linux-x86_64.flatpak`, for example for Ubuntu or Fedora, and run this in the download folder. Flatpak fetches Qt from Flathub. To update, install the newer file the same way.
+
+```sh
+flatpak install --user zehin-linux-x86_64.flatpak
+```
+
+**Arch Linux x86-64** · `zehin-linux-x86_64` uses your system libraries: Qt 6.12, OpenSSL 4 and glibc 2.39 or newer. Run these commands in the download folder.
 
 ```sh
 sudo pacman -S --needed qt6-declarative qt6-svg openssl
@@ -56,9 +62,9 @@ install -Dm755 zehin-linux-x86_64 ~/.local/bin/zehin
 ~/.local/bin/zehin
 ```
 
-On other distributions you can [build from source](#build-it).
+You can also [build it from source](#build-it).
 
-Open **Settings → About → Check for updates** to look for a new release. **Automatic updates** is off by default. When you turn it on, Zehin checks once a day and installs signed updates for the next launch. You can keep writing until you close the app. [How updates work](docs/using.md#updates).
+Open **Settings → About → Check for updates** to look for a new release. **Automatic updates** is off by default. When you turn it on, Zehin checks once a day and installs signed updates by itself. You keep writing and restart when it suits you. [How updates work](docs/using.md#updates).
 
 ## Try to lose a sentence
 
