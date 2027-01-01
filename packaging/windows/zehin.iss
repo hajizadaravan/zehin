@@ -78,10 +78,10 @@ en.UpdateButton=Update
 az.UpdateButton=Yenilə
 en.KeepNotes=Your notes and settings stay as they are. If Zehin is open, Setup saves your writing and closes it.
 az.KeepNotes=Qeydləriniz və ayarlarınız olduğu kimi qalacaq. Zehin açıqdırsa, yazdıqlarınız saxlanacaq və proqram bağlanacaq.
-#define HasNews (AppVersion == "0.1.2701.75-alpha")
+#define HasNews (AppVersion == "0.1.2701.76-alpha")
 #if HasNews
-en.WhatsNew=What’s new%n• Add a Zehin icon to your desktop.%n• Right-click a folder to open it in Zehin.%n• Install and uninstall Zehin in Azerbaijani.
-az.WhatsNew=Yeniliklər%n• İş masasına Zehin nişanı əlavə edə bilərsiniz.%n• Qovluğu sağ kliklə Zehin-də aça bilərsiniz.%n• Zehin-i Azərbaycan dilində quraşdıra və silə bilərsiniz.
+en.WhatsNew=What’s new%n• The shortcut settings show the keyboard you use.%n• Shortcuts work on keyboards that write another letter on W.%n• Sliders in the settings are easier to see.
+az.WhatsNew=Yeniliklər%n• Qısayollar bölməsində öz klaviaturanız görünür.%n• Qısayollar W düyməsi başqa hərf yazan klaviaturada da işləyir.%n• Ayarlardakı sürgülər daha aydın görünür.
 #endif
 en.UpToDate=Zehin is up to date
 az.UpToDate=Zehin-in son versiyası quraşdırılıb
