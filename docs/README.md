@@ -15,8 +15,9 @@ You do not need an account or an internet connection to use it.
 | Part | State |
 |---|---|
 | Editor, tables, links, folders, tabs, trash, settings | works, being tested |
-| Search, backlinks, all tasks in one list, graph | next |
-| Memory | designed, not written |
+| Search, links to a note, daily notes | works, being tested |
+| Memory | designed, next |
+| Tags, templates, graph, all tasks in one list | planned |
 | Sync | planned |
 | Windows x64 and Linux x86-64 | alpha downloads and signed updates |
 
