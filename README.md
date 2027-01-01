@@ -184,7 +184,7 @@ The Linux executable alone took **10.5 MB** on disk with debug symbols stripped.
 
 ## A memory you share with your agents
 
-You tell Claude Code or Codex something once, and it goes into your notes as an ordinary sentence. The next agent can read it there, from any project. So can you, and you can correct it. This works today: run `zehin setup --folder <your notes>` to see what it would add to your agents' settings.
+You tell Claude Code, Codex, OpenCode or another agent something once, and it goes into your notes as an ordinary sentence. The next agent can read it there, from any project. So can you, and you can correct it. This works today: choose **Set up a second brain** in the app, or run `zehin setup --folder <your notes>`. Both show what would be added to your agents' settings before anything is.
 
 When something new contradicts an old note, Zehin will point at the old sentence and leave the decision to you. It will also show which agent and model wrote what. Both are still to come.
 
@@ -199,7 +199,7 @@ If you do not use AI, leave all of this off. It is off until you turn it on. [Ho
 | Search in all notes, links to a note, daily notes | Tags, templates, a graph, one list of the tasks from all notes |
 | Folders, tabs, a trash, properties at the top of a note | Free encrypted sync between your own computers |
 | Right-to-left text, English and Azerbaijani interface | Testing with real input methods and screen readers |
-| A memory Claude Code and Codex share, in your own notes | |
+| A memory your agents share, in your own notes | |
 | Signed updates for Windows x64 and Linux x86-64 | |
 
 ## Build it

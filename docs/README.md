@@ -6,7 +6,7 @@ You do not need an account or an internet connection to use it.
 
 ## Where it is going
 
-- **A memory.** Claude Code and Codex can use the same notes you do, from whatever project you are in. When something new contradicts an old note, Zehin will point at the old sentence. You can leave this part off.
+- **A memory.** Claude Code, Codex, OpenCode and other agents can use the same notes you do, from whatever project you are in. When something new contradicts an old note, Zehin will point at the old sentence. You can leave this part off.
 - **Free sync** between your own computers, encrypted, without an account.
 - **Low weight.** This one is true already: it is written in Rust and Qt Quick and has no browser inside.
 
@@ -16,7 +16,7 @@ You do not need an account or an internet connection to use it.
 |---|---|
 | Editor, tables, links, folders, tabs, trash, settings | works, being tested |
 | Search, links to a note, daily notes | works, being tested |
-| Memory for Claude Code and Codex, from the terminal | works, being tested |
+| Memory for eight agents, and a first page that sets it up | works, being tested |
 | Memory in the app: authors, outdated sentences | designed, next |
 | Tags, templates, graph, all tasks in one list | planned |
 | Sync | planned |

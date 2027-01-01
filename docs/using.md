@@ -58,7 +58,7 @@ The eye above the note, or Ctrl+E, switches to the reading mode. There the signs
 
 ## Notes your agents can use
 
-Claude Code and Codex can start every session with a page from your notes, look things up in them and write down what was decided. `zehin setup --folder <your notes>` shows what it would change, and `--apply` turns it on. See [Memory](memory.md).
+Claude Code, Codex, OpenCode and five other agents can start every session with a page from your notes, look things up in them and write down what was decided. **Set up a second brain** on the first page makes a folder for this, and **Settings → Files → Places and agents** does it for the folder you have. Both show what would change before anything does. See [Memory](memory.md).
 
 ## Keys
 
