@@ -204,7 +204,7 @@ end;
 procedure RenewShortcuts(const Folder: String);
 var
   Found: TFindRec;
-  Shell: Variant;
+  Shell, Link: Variant;
   Target: String;
 begin
   try
@@ -212,7 +212,9 @@ begin
     if FindFirst(Folder + '\*.lnk', Found) then
     try
       repeat
-        Target := Lowercase(Shell.CreateShortcut(Folder + '\' + Found.Name).TargetPath);
+        Link := Shell.CreateShortcut(Folder + '\' + Found.Name);
+        Target := Link.TargetPath;
+        Target := Lowercase(Target);
         if (Pos(Lowercase(ExpandConstant('{app}\')), Target) = 1) and (ExtractFileName(Target) = 'zehin.exe')
           and (Target <> Lowercase(ExpandConstant('{app}\zehin.exe'))) then
           CopyFile(ExpandConstant('{userprograms}\Zehin.lnk'), Folder + '\' + Found.Name, False);
