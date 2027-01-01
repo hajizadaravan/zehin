@@ -19,6 +19,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 DisableDirPage=yes
+UsePreviousAppDir=yes
 CloseApplications=no
 RestartApplications=no
 OutputDir=..\..\build
@@ -29,7 +30,7 @@ WizardStyle=modern
 SetupIconFile=artwork\zehin.ico
 WizardImageFile=artwork\wizard.bmp
 WizardSmallImageFile=artwork\small.bmp
-UninstallDisplayIcon={app}\{#AppVersion}\zehin.exe
+UninstallDisplayIcon={app}\zehin.exe
 
 #if Pos("-alpha", AppVersion) > 0
 [Messages]
@@ -39,12 +40,145 @@ WelcomeLabel2=This is a test version of Zehin. Keep a backup of your notes while
 
 [Files]
 Source: "..\..\build\package\*"; DestDir: "{app}\{#AppVersion}"; Flags: ignoreversion recursesubdirs
+Source: "..\..\build\zehin-launcher.exe"; DestDir: "{app}"; DestName: "zehin.exe"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Zehin"; Filename: "{app}\{#AppVersion}\zehin.exe"
+Name: "{userprograms}\Zehin"; Filename: "{app}\zehin.exe"; AppUserModelID: "Hajizada.Zehin"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Zehin\Installer"; ValueType: string; ValueName: "Executable"; ValueData: "{app}\{#AppVersion}\zehin.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Run]
-Filename: "{app}\{#AppVersion}\zehin.exe"; Description: "Open Zehin"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\zehin.exe"; Description: "Open Zehin"; Flags: postinstall nowait skipifsilent
+
+[UninstallDelete]
+Type: dirifempty; Name: "{app}"
+
+[Code]
+var
+  Before: String;
+
+function InitializeSetup: Boolean;
+var
+  Executable: String;
+begin
+  if RegQueryStringValue(HKCU, 'Software\Zehin\Installer', 'Executable', Executable) and FileExists(Executable) then
+    Before := ExtractFileName(ExtractFileDir(Executable));
+  Result := True;
+end;
+
+procedure InitializeWizard;
+begin
+  if Before = '' then
+    Exit;
+  if Before = '{#AppVersion}' then
+  begin
+    WizardForm.WelcomeLabel1.Caption := 'Repair Zehin';
+    WizardForm.WelcomeLabel2.Caption := 'Zehin {#AppVersion} is already installed. Setup will install it again.';
+  end
+  else
+  begin
+    WizardForm.WelcomeLabel1.Caption := 'Update Zehin';
+    WizardForm.WelcomeLabel2.Caption := 'Setup will replace Zehin ' + Before + ' with {#AppVersion}.';
+  end;
+  WizardForm.WelcomeLabel2.Caption := WizardForm.WelcomeLabel2.Caption + #13#10#13#10 +
+    'Your notes and settings stay as they are. If Zehin is open, Setup saves your writing and closes it.';
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpReady) and (Before <> '');
+end;
+
+procedure CurPageChanged(PageID: Integer);
+begin
+  if Before = '' then
+    Exit;
+  if PageID = wpWelcome then
+  begin
+    if Before = '{#AppVersion}' then
+      WizardForm.NextButton.Caption := 'Repair'
+    else
+      WizardForm.NextButton.Caption := 'Update';
+  end;
+  if PageID = wpFinished then
+  begin
+    WizardForm.FinishedHeadingLabel.Caption := 'Zehin is up to date';
+    WizardForm.FinishedLabel.Caption := 'Zehin {#AppVersion} is installed.';
+  end;
+end;
+
+function IsOpen: Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq zehin.exe" /FI "USERNAME eq %USERNAME%" /NH | find /I "zehin.exe"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+// Asks every window to close, the way its close button does. Zehin saves first.
+function CloseZehin: Boolean;
+var
+  Code, Tries: Integer;
+begin
+  Result := not IsOpen;
+  if Result then
+    Exit;
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM zehin.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  for Tries := 1 to 20 do
+  begin
+    Sleep(500);
+    Result := not IsOpen;
+    if Result then
+      Exit;
+  end;
+end;
+
+// An update from inside Zehin leaves the windows open. It says so with this flag.
+function KeepsWindows: Boolean;
+begin
+  Result := Pos('/NOCLOSEAPPLICATIONS', Uppercase(GetCmdTail)) > 0;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not KeepsWindows and not CloseZehin then
+    Result := 'Zehin is still open and may need an answer from you. Close its window, then try again.';
+end;
+
+// A folder cannot be renamed while a program in it runs, so an open version stays.
+procedure RemoveOtherVersions;
+var
+  Found: TFindRec;
+  Root, Retired: String;
+begin
+  Root := ExpandConstant('{app}\');
+  if FindFirst(Root + '*-*', Found) then
+  try
+    repeat
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '{#AppVersion}') and
+         FileExists(Root + Found.Name + '\zehin.exe') then
+      begin
+        Retired := Root + Found.Name + '.old';
+        if RenameFile(Root + Found.Name, Retired) then
+          DelTree(Retired, True, True, True);
+      end;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RemoveOtherVersions;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := CloseZehin;
+  if not Result then
+    SuppressibleMsgBox('Zehin is still open. Close its window, then try again.', mbError, MB_OK, IDOK);
+end;

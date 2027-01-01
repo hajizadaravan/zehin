@@ -38,6 +38,11 @@ qt_add_executable(zehin WIN32 main.cpp)
 if(WIN32)
     configure_file("${PROJECT_SOURCE_DIR}/packaging/windows/zehin.rc.in" zehin.rc @ONLY)
     target_sources(zehin PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/zehin.rc")
+    add_executable(launcher WIN32 "${PROJECT_SOURCE_DIR}/packaging/windows/launcher.cpp"
+        "${CMAKE_CURRENT_BINARY_DIR}/zehin.rc")
+    # It has to run without the libraries in the folder of a version.
+    set_target_properties(launcher PROPERTIES OUTPUT_NAME zehin-launcher AUTOMOC OFF
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}" MSVC_RUNTIME_LIBRARY MultiThreaded)
 endif()
 target_link_libraries(zehin PRIVATE zehin_ui)
 target_compile_definitions(zehin PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}")

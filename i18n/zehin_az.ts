@@ -32,12 +32,12 @@
         <translation>%1 versiyası yoxlanılır və quraşdırılır…</translation>
     </message>
     <message>
-        <source>Version %1 is installed. Close and reopen Zehin when you’re ready.</source>
-        <translation>%1 versiyası quraşdırıldı. Hazır olanda Zehin-i bağlayıb yenidən aç.</translation>
+        <source>Version %1 is installed. Restart Zehin when you’re ready.</source>
+        <translation>%1 versiyası quraşdırıldı. Hazır olanda Zehin-i yenidən başlat.</translation>
     </message>
     <message>
-        <source>Another window updated Zehin. Reopen the app to use the new version.</source>
-        <translation>Zehin başqa pəncərədə yeniləndi. Yeni versiyanı işlətmək üçün proqramı yenidən aç.</translation>
+        <source>Zehin was updated while this window was open. Restart it to use the new version.</source>
+        <translation>Bu pəncərə açıq ikən Zehin yeniləndi. Yeni versiyaya keçmək üçün yenidən başlat.</translation>
     </message>
     <message>
         <source>Could not get the update from GitHub. Try again later.</source>
@@ -96,8 +96,8 @@
         <translation>Zehin yeniləmələri</translation>
     </message>
     <message>
-        <source>Installed</source>
-        <translation>Quraşdırıldı</translation>
+        <source>Restart Zehin</source>
+        <translation>Yenidən başlat</translation>
     </message>
     <message>
         <source>Please wait…</source>
@@ -624,8 +624,12 @@
 <context>
     <name>Main</name>
     <message>
-        <source>Zehin %1 is ready for the next launch.</source>
-        <translation>Zehin %1 növbəti açılış üçün hazırdır.</translation>
+        <source>Zehin %1 is installed.</source>
+        <translation>Zehin %1 quraşdırıldı.</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Yenidən başlat</translation>
     </message>
     <message>
         <source>%1 — Zehin</source>

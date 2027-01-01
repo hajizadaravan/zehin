@@ -71,7 +71,7 @@ void Updates::setAutomatic(bool on)
 
 void Updates::schedule()
 {
-    if (!enabled || status == Installed || status == Changed)
+    if (!enabled || replaced())
         return;
     if (!Settings::automaticUpdatesAllowed())
     {
@@ -107,7 +107,7 @@ void Updates::schedule()
 
 void Updates::run()
 {
-    if (pending || status == Installing || status == Installed || status == Changed)
+    if (pending || status == Installing || replaced())
         return;
     unattended = false;
     if (status == Manual)

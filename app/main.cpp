@@ -4,13 +4,19 @@
 
 #include "crash.h"
 #include "reports.h"
+#include "updates.h"
 #include "workspace.h"
 #include <QGuiApplication>
 #include <QIcon>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScreen>
 #include <cstdio>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shobjidl_core.h>
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -38,27 +44,41 @@ int main(int argc, char *argv[])
     app.setWindowIcon(QIcon(QStringLiteral(":/packaging/zehin.svg")));
     if (Reports::supported())
         Crash::watch();
-    QQmlApplicationEngine engine;
-    engine.loadFromModule("Zehin", "Main");
-    if (engine.rootObjects().isEmpty())
-        return 1;
-    auto *workspace = engine.singletonInstance<Workspace *>("Zehin.App", "Workspace");
-    if (app.arguments().size() > 1)
-        workspace->openRecent(QFileInfo(app.arguments().at(1)).absoluteFilePath());
-    else
-        workspace->resume();
-    if (workspace->forwarded())
-        return 0;
-    engine.singletonInstance<Reports *>("Zehin.App", "Reports")->look(workspace->settings());
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    // On a small or enlarged screen the window buttons would end up outside it.
-    const auto room = window->screen()->availableGeometry();
-    if (window->width() > room.width() || window->height() > room.height())
+#ifdef Q_OS_WIN
+    // The same name as the shortcut has: every version shares its taskbar icon.
+    SetCurrentProcessExplicitAppUserModelID(L"Hajizada.Zehin");
+#endif
+    int result;
+    QString successor, folder;
     {
-        QRect place({}, window->size().boundedTo(room.size()));
-        place.moveCenter(room.center());
-        window->setGeometry(place);
+        QQmlApplicationEngine engine;
+        engine.loadFromModule("Zehin", "Main");
+        if (engine.rootObjects().isEmpty())
+            return 1;
+        auto *workspace = engine.singletonInstance<Workspace *>("Zehin.App", "Workspace");
+        if (app.arguments().size() > 1)
+            workspace->openRecent(QFileInfo(app.arguments().at(1)).absoluteFilePath());
+        else
+            workspace->resume();
+        if (workspace->forwarded())
+            return 0;
+        engine.singletonInstance<Reports *>("Zehin.App", "Reports")->look(workspace->settings());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        // On a small or enlarged screen the window buttons would end up outside it.
+        const auto room = window->screen()->availableGeometry();
+        if (window->width() > room.width() || window->height() > room.height())
+        {
+            QRect place({}, window->size().boundedTo(room.size()));
+            place.moveCenter(room.center());
+            window->setGeometry(place);
+        }
+        window->show();
+        result = app.exec();
+        successor = engine.singletonInstance<Updates *>("Zehin.App", "Updates")->successor();
+        folder = workspace->folder();
     }
-    window->show();
-    return app.exec();
+    // Only now is the folder free for the new version.
+    if (!successor.isEmpty())
+        QProcess::startDetached(successor, folder.isEmpty() ? QStringList() : QStringList{folder});
+    return result;
 }

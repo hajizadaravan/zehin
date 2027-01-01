@@ -36,6 +36,8 @@ struct Target
 Target localInstall();
 enum class Result { Installed, Untrusted, Incompatible, Changed, Failed };
 QString directory(const Target &target);
+// What a shortcut opens: the newest installed version.
+QString launcher(const Target &target);
 Result install(const Target &target, const QString &version, const QString &staged,
                const QByteArray &signature);
 } // namespace UpdatePackage

@@ -42,4 +42,11 @@ jobs:
           $line = (Get-Content version.txt -Raw).Trim()
           if ($line -ne "zehin $new") { throw "Expected $new, found $line" }
           $window.Kill()
+          # Shortcuts open whatever Setup installed last.
+          $launcher = "$(Split-Path (Split-Path (Find-App)))\zehin.exe"
+          Start-Process $launcher
+          Start-Sleep 5
+          $open = @(Get-Process zehin)
+          if ($open.Count -ne 1 -or $open[0].Path -ne (Find-App)) { throw "The launcher opened: $($open.Path)" }
+          $open[0].Kill()
           Write-Host "$old updated itself to $new"

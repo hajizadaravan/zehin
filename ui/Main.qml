@@ -42,8 +42,12 @@ WindowFrame {
         target: Updates
         function onChanged() {
             if (Updates.state === Updates.Installed && window.mode !== "settings" && !notice.visible)
-                notice.show(qsTr("Zehin %1 is ready for the next launch.").arg(Updates.version))
+                notice.show(qsTr("Zehin %1 is installed.").arg(Updates.version),qsTr("Restart"))
         }
+    }
+    function restart() {
+        Updates.restarting = true
+        close()
     }
     Binding { target: Style; property: "animation"; value: Settings.animation }
     Binding { target: Style; property: "row"; value: Settings.density }
@@ -174,7 +178,9 @@ WindowFrame {
 
     onClosing: close => {
         close.accepted = view.commitTitle() && Workspace.finish()
-        if (!close.accepted) showNotes()
+        if (close.accepted) return
+        Updates.restarting = false
+        showNotes()
     }
     onActiveChanged: {
         if (hasFolder) {
@@ -190,7 +196,7 @@ WindowFrame {
             window.requestActivate()
         }
         function onToast(text: string, action: string) { notice.show(text,action) }
-        function onUndoGone() { notice.action = "" }
+        function onUndoGone() { if (notice.action !== qsTr("Restart")) notice.action = "" }
         function onShowDrafts() { window.mode = "drafts" }
         function onChooseFolder() { window.chooseFolder() }
         function onFolderChanged() { window.showNotes() }
@@ -407,6 +413,7 @@ WindowFrame {
             lag: window.lag
             onBack: window.showNotes()
             onChooseFolder: window.chooseFolder()
+            onRestart: window.restart()
         }
     }
     StatusBar {
@@ -419,7 +426,7 @@ WindowFrame {
         onToggleTheme: window.toggleTheme()
     }
 
-    Toast { id: notice; objectName: "notice"; onTriggered: Workspace.acceptOffer() }
+    Toast { id: notice; objectName: "notice"; onTriggered: action === qsTr("Restart") ? window.restart() : Workspace.acceptOffer() }
     Component {
         id: edit
         Prompt {

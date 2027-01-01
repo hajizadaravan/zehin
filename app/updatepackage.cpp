@@ -156,6 +156,15 @@ QString directory(const Target &target)
 #endif
 }
 
+QString launcher(const Target &target)
+{
+#ifdef Q_OS_WIN
+    return target.path + "/zehin.exe";
+#else
+    return target.path;
+#endif
+}
+
 Result install(const Target &target, const QString &version, const QString &staged,
                const QByteArray &signature)
 {
@@ -169,8 +178,8 @@ Result install(const Target &target, const QString &version, const QString &stag
         return Result::Changed;
 
 #ifdef Q_OS_WIN
-    // Setup installs into a version-specific directory and updates the Start
-    // menu shortcut. Open windows continue using their original DLLs.
+    // Setup installs into a version-specific directory and the launcher opens
+    // it from now on. Open windows continue using their original DLLs.
     const auto exitCode = QProcess::execute(staged,
         {"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS"});
     Target next = target;
@@ -216,6 +225,7 @@ Result install(const Target &target, const QString &version, const QString &stag
 #else
 Target localInstall() { return {}; }
 QString directory(const Target &) { return {}; }
+QString launcher(const Target &) { return {}; }
 Result install(const Target &, const QString &, const QString &, const QByteArray &)
 {
     return Result::Incompatible;

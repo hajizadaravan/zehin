@@ -22,6 +22,7 @@ Item {
     required property Item aside
     signal back()
     signal chooseFolder()
+    signal restart()
 
     General { id: general }
     Appearance { id: appearance }
@@ -147,7 +148,7 @@ Item {
         else if (spec.key === "folder") chooseFolder()
         else if (spec.key === "reset") reset.open()
         else if (spec.key === "version") Settings.showSource()
-        else if (spec.key === "updates") Updates.run()
+        else if (spec.key === "updates") Updates.replaced ? page.restart() : Updates.run()
         else if (spec.key === "qt") Qt.openUrlExternally("https://www.gnu.org/licenses/lgpl-3.0.html")
         else if (spec.key === "license") Qt.openUrlExternally("https://mozilla.org/MPL/2.0/")
         else if (spec.key === "crates") licenses.open()

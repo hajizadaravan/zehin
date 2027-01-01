@@ -23,6 +23,9 @@ class Updates : public QObject
     Q_PROPERTY(QString version READ version NOTIFY changed)
     Q_PROPERTY(bool automatic READ automatic WRITE setAutomatic NOTIFY automaticChanged)
     Q_PROPERTY(bool supported READ supported CONSTANT)
+    Q_PROPERTY(bool replaced READ replaced NOTIFY changed)
+    // The new version opens after this one has closed.
+    Q_PROPERTY(bool restarting MEMBER restarting)
   public:
     enum State
     {
@@ -38,6 +41,13 @@ class Updates : public QObject
     QString version() const { return candidate.version; }
     bool automatic() const { return enabled; }
     bool supported() const { return !destination.path.isEmpty(); }
+
+    // A newer version is installed than the one that is running.
+    bool replaced() const { return status == Installed || status == Changed; }
+    QString successor() const
+    {
+        return restarting && replaced() ? UpdatePackage::launcher(destination) : QString();
+    }
 
     void setAutomatic(bool on);
     Q_INVOKABLE void run();
@@ -62,4 +72,5 @@ class Updates : public QObject
     QByteArray signature;
     bool enabled = false;
     bool unattended = false;
+    bool restarting = false;
 };

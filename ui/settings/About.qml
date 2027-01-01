@@ -15,8 +15,8 @@ QtObject {
         case Updates.Manual: return qsTr("Version %1 is available. This installation needs a manual update.").arg(Updates.version)
         case Updates.Downloading: return qsTr("Downloading version %1…").arg(Updates.version)
         case Updates.Installing: return qsTr("Verifying and installing version %1…").arg(Updates.version)
-        case Updates.Installed: return qsTr("Version %1 is installed. Close and reopen Zehin when you’re ready.").arg(Updates.version)
-        case Updates.Changed: return qsTr("Another window updated Zehin. Reopen the app to use the new version.")
+        case Updates.Installed: return qsTr("Version %1 is installed. Restart Zehin when you’re ready.").arg(Updates.version)
+        case Updates.Changed: return qsTr("Zehin was updated while this window was open. Restart it to use the new version.")
         case Updates.NetworkError: return qsTr("Could not get the update from GitHub. Try again later.")
         case Updates.Untrusted: return qsTr("The signature did not match. Zehin kept your current version.")
         case Updates.Incompatible: return qsTr("The new version could not run on this computer. Zehin kept your current version.")
@@ -26,14 +26,13 @@ QtObject {
     }
     readonly property bool busy: Updates.state === Updates.Checking || Updates.state === Updates.Downloading
                                  || Updates.state === Updates.Installing
-    readonly property bool done: Updates.state === Updates.Installed || Updates.state === Updates.Changed
     readonly property var rows: [
         {group:qsTr("Zehin"),key:"version",label:qsTr("Version %1").arg(Settings.version),
          hint:Settings.version.endsWith("-alpha") ? qsTr("Alpha release. Keep a backup of your notes.")
               : qsTr("A Markdown notebook for Linux and Windows"),kind:"action",action:qsTr("Source code")},
         {key:"license",label:qsTr("Mozilla Public License 2.0"),kind:"action",action:qsTr("Read license")},
         {group:qsTr("Updates"),key:"updates",label:qsTr("Zehin updates"),keywords:qsTr("Check for updates"),hint:updateHint,kind:"action",
-         disabled:busy || done,action:done ? qsTr("Installed") : busy ? qsTr("Please wait…")
+         disabled:busy,action:Updates.replaced ? qsTr("Restart Zehin") : busy ? qsTr("Please wait…")
              : Updates.state === Updates.Available ? qsTr("Install update")
              : Updates.state === Updates.Manual ? qsTr("View release") : qsTr("Check for updates")},
         {key:"automaticUpdates",label:qsTr("Automatic updates"),disabled:!Updates.supported,

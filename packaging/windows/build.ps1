@@ -37,7 +37,7 @@ if ($Test) {
     return
 }
 cmake -B build "-DZEHIN_REPORTS=$((Get-Content packaging\reports.txt -Raw).Trim())"
-cmake --build build --target zehin --parallel 4
+cmake --build build --target zehin launcher --parallel 4
 
 $package = "$PWD\build\package"
 New-Item -ItemType Directory -Force "$package\licenses" | Out-Null
@@ -106,6 +106,39 @@ try {
     if (!(Select-String -Path "$notes\Windows check.md" -Pattern 'Typed on Windows' -Quiet)) { throw 'The note was not saved' }
     if (!$window.CloseMainWindow() -or !$window.WaitForExit(10000)) { throw 'Zehin did not close' }
     Write-Host "Zehin $version saved a note and closed."
+
+    # Two other versions are there, and one of them is open.
+    $root = Split-Path (Split-Path $app)
+    $launcher = "$root\zehin.exe"
+    foreach ($other in '0.1.2701.1-alpha', '0.1.2701.2-alpha') { Copy-Item -Recurse (Split-Path $app) "$root\$other" }
+    $window = Start-Process "$root\0.1.2701.2-alpha\zehin.exe" -ArgumentList "`"$notes`"" -PassThru
+    Start-Sleep 4
+    function Install([string[]]$more = @()) {
+        $setup = Start-Process build\zehin-windows-x86_64.exe -ArgumentList (@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') + $more) -Wait -PassThru
+        if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
+    }
+    # An update from inside Zehin keeps the open window and its files.
+    Install '/NOCLOSEAPPLICATIONS'
+    $window.Refresh()
+    if ($window.HasExited -or !$window.Responding) { throw 'The update closed an open window' }
+    if (Test-Path "$root\0.1.2701.1-alpha") { throw 'An unused version was left behind' }
+    if (!(Test-Path "$root\0.1.2701.2-alpha\qml")) { throw 'The update removed files of an open version' }
+    # Running Setup by hand closes it, so that two versions are never open.
+    $keys.AppActivate($window.Id) | Out-Null
+    $keys.SendKeys('^n'); Start-Sleep 1
+    $keys.SendKeys('Before setup{ENTER}'); Start-Sleep 1
+    $keys.SendKeys('Kept by Setup')
+    Install
+    if (!$window.WaitForExit(1000)) { throw 'Setup left the old version open' }
+    if (!(Select-String -Path "$notes\Before setup.md" -Pattern 'Kept by Setup' -Quiet)) { throw 'Setup lost writing' }
+    if (Test-Path "$root\0.1.2701.2-alpha") { throw 'The closed version was left behind' }
+    Start-Process $launcher -ArgumentList "`"$notes`""
+    Start-Sleep 4
+    $open = @(Get-Process zehin)
+    if ($open.Count -ne 1 -or $open[0].Path -ne $app) { throw "The launcher opened: $($open.Path)" }
+    $window = $open[0]
+    if (!$window.CloseMainWindow() -or !$window.WaitForExit(10000)) { throw 'Zehin did not close' }
+    Write-Host 'Setup replaced an open version.'
 } finally {
     if (!$window.HasExited) { $window.Kill() }
 }
