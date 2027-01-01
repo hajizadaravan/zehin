@@ -1,0 +1,8 @@
+project_id = "zehin-reports"
+
+# The app has no account, so nobody signs in.
+[functions.report]
+verify_jwt = false
+
+[auth]
+enable_signup = false
