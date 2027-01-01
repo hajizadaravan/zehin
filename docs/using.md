@@ -65,6 +65,16 @@ All of them can be changed in Settings, under Shortcuts.
 
 Tabs, folders, menus and pages slide into place. Nothing waits for it: you can click and type at once. To keep everything still, open Settings, Appearance and turn off **Animations**. Under it, **Speed** makes them twice as fast.
 
+## Updates
+
+Open **Settings → About** to see the version and check GitHub for a newer one. **Install update** downloads the release, checks its signature and installs it in the background. Close all Zehin windows and open the app again when you are ready. If you see **View release**, follow the instructions on the release page.
+
+**Automatic updates** is off until you turn it on. With it on, the first check runs after Zehin has been open for half a minute. The next check runs at most once a day. Alpha versions can receive alpha, beta and stable releases. Beta versions skip alphas. Stable versions only receive stable releases.
+
+- On Windows, Setup keeps each version in its own folder. Use the Start menu shortcut to open the new one.
+- On Linux x86-64, Zehin can update its own executable at `~/.local/bin/zehin`. It checks that the new program can run and saves the previous executable in `~/.local/state/zehin/updates/previous/` or the equivalent folder under `$XDG_STATE_HOME`.
+- If you installed Zehin elsewhere or have a package manager maintaining it, update it the way you installed it.
+
 ## When something goes wrong
 
 **Another program changed the note you are writing in.** Both changes go into the note. If they touch the same words, the other version is saved beside it as `Name (outside change 2026-12-31 18.40).md` and Zehin tells you.

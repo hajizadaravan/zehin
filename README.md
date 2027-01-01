@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-A notes app for Linux. You type Markdown and look at a finished page, and what ends up on the disk is an ordinary `.md` file in a folder you chose.
+A notes app for Linux and Windows. You type Markdown and look at a finished page, and what ends up on the disk is an ordinary `.md` file in a folder you chose.
 
 <p>
 <picture>
@@ -42,7 +42,23 @@ Doors open at **18:30**. Bring the keys.
 It opens an Obsidian folder as it is, works offline and has no account. It is written in Rust and Qt Quick, with no browser inside. The name is Azerbaijani for “mind”.
 
 > [!IMPORTANT]
-> This is an alpha, and for now you build it yourself. It has the editor, folders, tabs, a trash and settings. Search, backlinks, memory and sync are [still to come](docs/roadmap.md). Keep a backup of your notes while you try it.
+> **[Download Zehin Alpha for Windows or Linux](https://github.com/hajizadaravan/zehin/releases).** This is a test release. Keep a backup of your notes while you try it. Search, backlinks, memory and sync are [still to come](docs/roadmap.md).
+
+## Install the alpha
+
+**Windows x64** · Run `zehin-windows-x86_64.exe` and open Zehin from the Start menu. Setup installs for your account and includes Qt. Windows may show an unknown publisher warning because the installer has no Authenticode certificate.
+
+**Linux x86-64** · The download uses your system libraries. It was built on Arch Linux with Qt 6.12, OpenSSL 4 and glibc 2.39 or newer. On an up-to-date Arch system, run these commands in the download folder.
+
+```sh
+sudo pacman -S --needed qt6-declarative qt6-svg openssl
+install -Dm755 zehin-linux-x86_64 ~/.local/bin/zehin
+~/.local/bin/zehin
+```
+
+On other distributions you can [build from source](#build-it).
+
+Open **Settings → About → Check for updates** to look for a new release. **Automatic updates** is off by default. When you turn it on, Zehin checks once a day and installs signed updates for the next launch. You can keep writing until you close the app. [How updates work](docs/using.md#updates).
 
 ## Try to lose a sentence
 
@@ -168,16 +184,14 @@ The Linux executable alone took **10.5 MB** on disk with debug symbols stripped.
 | Tables you edit in their cells, links to notes and websites, a reading mode | One list of the tasks from all notes |
 | Folders, tabs, a trash, properties at the top of a note | A memory that points at an old note when a new one contradicts it |
 | Right-to-left text, English and Azerbaijani interface | Free encrypted sync between your own computers |
-| Input methods and screen readers are supported, but nobody has tried a real one yet | Packages for Linux and Windows |
-
-Zehin should build on Windows too, but nobody has tried it there yet.
+| Signed updates for Windows x64 and Linux x86-64 | Testing with real input methods and screen readers |
 
 ## Build it
 
-You need CMake 3.24, Ninja, a C++20 compiler, Rust, and Qt 6.12 with Qt Quick, Qt SVG and Qt Linguist. On Arch Linux:
+You need CMake 3.24, Ninja, a C++20 compiler, Rust, OpenSSL 1.1.1 or later, and Qt 6.12 with Qt Quick, Qt SVG and Qt Linguist. On Arch Linux:
 
 ```sh
-sudo pacman -S --needed base-devel cmake ninja rust qt6-declarative qt6-svg qt6-tools
+sudo pacman -S --needed base-devel cmake ninja rust openssl qt6-declarative qt6-svg qt6-tools
 ```
 
 Then:

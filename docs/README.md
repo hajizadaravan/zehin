@@ -1,6 +1,6 @@
 # About Zehin
 
-Zehin is a notes app for Linux, with Windows to follow. It keeps notes as ordinary Markdown files in a folder you choose. Take the app away and the notes are still there, readable in any editor.
+Zehin is a notes app for Linux and Windows. It keeps notes as ordinary Markdown files in a folder you choose. Take the app away and the notes are still there, readable in any editor.
 
 You do not need an account or an internet connection to use it.
 
@@ -18,13 +18,13 @@ You do not need an account or an internet connection to use it.
 | Search, backlinks, all tasks in one list, graph | next |
 | Memory | designed, not written |
 | Sync | planned |
-| Windows | shares the code, not tried yet |
+| Windows x64 and Linux x86-64 | alpha downloads and signed updates |
 
 ## What to read
 
 | If you want to | Read |
 |---|---|
-| Install it | [README](../README.md#build-it) |
+| Install it | [README](../README.md#install-the-alpha) |
 | Use it | [Using Zehin](using.md) |
 | Know how it works inside | [Architecture](architecture.md) |
 | Know what comes next | [Roadmap](roadmap.md) |

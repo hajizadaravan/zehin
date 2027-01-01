@@ -4,12 +4,19 @@ Please do not open an issue for a security problem. Use [Report a vulnerability]
 
 Say what an attacker could do, how to make it happen, and which version you have. The version is in Settings, under About.
 
-There is no release yet, so fixes go into the latest code and nowhere else.
+During the alpha, fixes go into the newest release. Keep a separate backup of your notes.
+
+## Updates
+
+Zehin only checks GitHub when you ask or enable automatic updates. It sends no notes, folder names or account data. Like any HTTPS request, the check exposes your IP address to the service.
+
+Zehin verifies each in-app update against its [public key](packaging/zehin.pub) before running it. The detached Ed25519 signature covers the exact file name, the version without the leading `v` and the lowercase SHA-256 digest of the file. Each field ends with a single line feed. The Windows installer has a detached signature and does not carry an Authenticode certificate.
 
 ## What counts
 
-Zehin opens no network connection of its own. It reads and writes files in a folder that other programs, and sometimes other people, can change too. So these matter most:
+Zehin reads and writes files in a folder that other programs and other people can change. Please report any of the following.
 
+- an update that can replace the app without a valid signature for its platform and version
 - a note, a file name or a link inside the folder that makes Zehin read, change or delete something outside it;
 - a note that runs a command or a program;
 - unsaved text or earlier versions that another user of the same computer can read.
