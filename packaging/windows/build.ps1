@@ -120,12 +120,18 @@ try {
         $setup = Start-Process build\zehin-windows-x86_64.exe -ArgumentList (@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') + $more) -Wait -PassThru
         if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
     }
+    # A shortcut that someone made from an older version.
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\My Zehin.lnk")
+    $shortcut.TargetPath = "$root\0.1.2701.1-alpha\zehin.exe"
+    $shortcut.Save()
     # An update from inside Zehin keeps the open window and its files.
     Install '/NOCLOSEAPPLICATIONS'
     $window.Refresh()
     if ($window.HasExited -or !$window.Responding) { throw 'The update closed an open window' }
     if (Test-Path "$root\0.1.2701.1-alpha") { throw 'An unused version was left behind' }
     if (!(Test-Path "$root\0.1.2701.2-alpha\qml")) { throw 'The update removed files of an open version' }
+    if ($shell.CreateShortcut($shortcut.FullName).TargetPath -ne $launcher) { throw 'The shortcut was left behind' }
     # Running Setup by hand closes it, so that two versions are never open.
     $keys.AppActivate($window.Id) | Out-Null
     $keys.SendKeys('^n'); Start-Sleep 1

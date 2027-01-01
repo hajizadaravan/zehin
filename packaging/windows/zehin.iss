@@ -198,10 +198,41 @@ begin
   end;
 end;
 
+// A shortcut that someone pinned or copied may point to the version it was made
+// from. It becomes a copy of the one in the Start menu, which always opens the
+// installed version.
+procedure RenewShortcuts(const Folder: String);
+var
+  Found: TFindRec;
+  Shell: Variant;
+  Target: String;
+begin
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    if FindFirst(Folder + '\*.lnk', Found) then
+    try
+      repeat
+        Target := Lowercase(Shell.CreateShortcut(Folder + '\' + Found.Name).TargetPath);
+        if (Pos(Lowercase(ExpandConstant('{app}\')), Target) = 1) and (ExtractFileName(Target) = 'zehin.exe')
+          and (Target <> Lowercase(ExpandConstant('{app}\zehin.exe'))) then
+          CopyFile(ExpandConstant('{userprograms}\Zehin.lnk'), Folder + '\' + Found.Name, False);
+      until not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
+  except
+    Log('Shortcuts stay as they are: ' + GetExceptionMessage);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
+    RenewShortcuts(ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'));
+    RenewShortcuts(ExpandConstant('{userdesktop}'));
     RemoveOtherVersions;
+  end;
 end;
 
 function InitializeUninstall: Boolean;
