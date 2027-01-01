@@ -207,6 +207,31 @@ class SessionTest : public QObject
     }
 #endif
 
+#ifndef Q_OS_WIN
+    // After a crash the file stays behind, and its number may be that of a living process.
+    void aLockThatWasLeftBehindDoesNotCloseTheFolder()
+    {
+        Folder f;
+        f.write("note.md", "text");
+        const auto key = QCryptographicHash::hash(QFileInfo(f.url().toLocalFile()).canonicalFilePath().toUtf8(),
+                                                  QCryptographicHash::Sha256).toHex().left(32);
+        const auto path = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/zehin/" + key + ".lock";
+        QVERIFY(QDir().mkpath(QFileInfo(path).path()));
+        QFile old(path);
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        old.write(QByteArray::number(QCoreApplication::applicationPid()) + '\n' +
+                  QCoreApplication::applicationName().toUtf8() + '\n' + QSysInfo::machineHostName().toUtf8() + '\n');
+        old.close();
+        {
+            Workspace first;
+            QVERIFY(first.openFolder(f.url()));
+            FolderLock second(path);
+            QVERIFY(!second.take());
+        }
+        QVERIFY(!QFile::exists(path));
+    }
+#endif
+
     void secondStartRaisesTheFirst()
     {
         Folder f;

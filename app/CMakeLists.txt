@@ -8,7 +8,7 @@ qt_add_qml_module(zehin_app
     DEPENDENCIES Zehin.Editor
     SOURCES settings.h settings.cpp workspace.h workspace.cpp links.cpp treemodel.h treemodel.cpp tabs.h tabs.cpp vault.h
         reason.h reason.cpp updates.h updates.cpp updatepackage.h updatepackage.cpp
-        crash.h crash.cpp reports.h reports.cpp keyboard.h keyboard.cpp desktop.h desktop.cpp
+        crash.h crash.cpp reports.h reports.cpp keyboard.h keyboard.cpp desktop.h desktop.cpp folderlock.h folderlock.cpp
 )
 target_compile_definitions(zehin_app PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}" ZEHIN_SOURCE="${PROJECT_HOMEPAGE_URL}"
     ZEHIN_REPORTS="${ZEHIN_REPORTS}")

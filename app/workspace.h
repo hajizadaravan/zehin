@@ -3,11 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #pragma once
+#include "folderlock.h"
 #include "tabs.h"
 #include "settings.h"
 #include "treemodel.h"
 #include <QLocalServer>
-#include <QLockFile>
 #include <QUrl>
 
 class Workspace : public QObject
@@ -137,7 +137,7 @@ class Workspace : public QObject
     QStringList history;
     QTimer checkpoint;
     std::unique_ptr<ZVault, decltype(&z_vault_close)> vault{nullptr, z_vault_close};
-    std::unique_ptr<QLockFile> lock;
+    std::unique_ptr<FolderLock> lock;
     std::unique_ptr<QLocalServer> server;
     bool sent = false;
     bool fail(QString reason);

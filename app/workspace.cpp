@@ -124,10 +124,12 @@ bool Workspace::openFolder(QUrl url)
     }
     const QString key =
         QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha256).toHex().left(32);
-    auto guard = std::make_unique<QLockFile>(storage + key + ".lock");
-    guard->setStaleLockTime(0);
-    const auto address = "zehin-" + key;
-    if (!guard->tryLock())
+    auto guard = std::make_unique<FolderLock>(storage + key + ".lock");
+    auto address = "zehin-" + key;
+    // The windows of a Flatpak share only this folder.
+    if (const auto id = qEnvironmentVariable("FLATPAK_ID"); !id.isEmpty())
+        address = qEnvironmentVariable("XDG_RUNTIME_DIR") + "/app/" + id + '/' + address;
+    if (!guard->take())
     {
         QLocalSocket socket;
         socket.connectToServer(address);
