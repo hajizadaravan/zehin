@@ -42,7 +42,7 @@ Doors open at **18:30**. Bring the keys.
 It opens an Obsidian folder as it is, works offline and has no account. It is written in Rust and Qt Quick, with no browser inside. The name is Azerbaijani for “mind”.
 
 > [!IMPORTANT]
-> **[Download Zehin Alpha for Windows or Linux](https://github.com/hajizadaravan/zehin/releases).** This is a test release. Keep a backup of your notes while you try it. Memory and sync are [still to come](docs/roadmap.md).
+> **[Download Zehin Alpha for Windows or Linux](https://github.com/hajizadaravan/zehin/releases).** This is a test release. Keep a backup of your notes while you try it. The memory for agents works from the terminal so far, and sync is [still to come](docs/roadmap.md).
 
 ## Install the alpha
 
@@ -184,23 +184,22 @@ The Linux executable alone took **10.5 MB** on disk with debug symbols stripped.
 
 ## A memory you share with your agents
 
-This is the part Zehin is being built towards, and it is not in the alpha yet.
+You tell Claude Code or Codex something once, and it goes into your notes as an ordinary sentence. The next agent can read it there, from any project. So can you, and you can correct it. This works today: run `zehin setup --folder <your notes>` to see what it would add to your agents' settings.
 
-You tell Claude Code or Codex something once, and it goes into your notes as an ordinary sentence. The next agent can read it there, from any project. So can you, and you can correct it.
+When something new contradicts an old note, Zehin will point at the old sentence and leave the decision to you. It will also show which agent and model wrote what. Both are still to come.
 
-When something new contradicts an old note, Zehin will point at the old sentence and leave the decision to you. It will also show which agent and model wrote what.
-
-If you do not use AI, you can leave all of this off. [How the memory will work](docs/memory.md).
+If you do not use AI, leave all of this off. It is off until you turn it on. [How the memory works](docs/memory.md).
 
 ## What works, and what does not yet
 
 | Works today | Comes next, in this order |
 |---|---|
-| Headings, lists, tasks, quotes, code, images, and boxes that fold | A memory your coding agents share, in your own notes |
+| Headings, lists, tasks, quotes, code, images, and boxes that fold | Who wrote what, shown in the app |
 | Tables you edit in their cells, links to notes and websites, a reading mode | A sign at an old note when a new one contradicts it |
 | Search in all notes, links to a note, daily notes | Tags, templates, a graph, one list of the tasks from all notes |
 | Folders, tabs, a trash, properties at the top of a note | Free encrypted sync between your own computers |
 | Right-to-left text, English and Azerbaijani interface | Testing with real input methods and screen readers |
+| A memory Claude Code and Codex share, in your own notes | |
 | Signed updates for Windows x64 and Linux x86-64 | |
 
 ## Build it

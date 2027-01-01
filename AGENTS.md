@@ -57,7 +57,7 @@ Measure with the window focused and the machine otherwise idle, at least three r
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build -j4
-cargo test -p zehin-core -p zehin-ffi
+cargo test --workspace
 ```
 
 The tests draw to memory, so no window opens. Before a commit, run these too:
@@ -73,6 +73,7 @@ tools/check-notice.sh
 | Check the limits above | `build/tests/zehin-bench <note.md>` in a Release build, on a real screen |
 | See every control | `build/tests/gallery` |
 | Save pictures of the windows | `ZEHIN_PICTURES=<folder> build/tests/app/tst_settings` |
+| Measure `zehin find` on questions with known answers | `cargo run --release -p zehin-agent --example measure -- <questions.json> [earlier result]` |
 | Test the server for error reports | `node --test tests/server` |
 | See which functions an error report names | `tools/read-report.py <unstripped zehin or zehin.map> < report.txt` |
 | Refresh the translations after changing interface text | `cmake --build build --target update_translations` |

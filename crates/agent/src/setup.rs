@@ -178,6 +178,11 @@ fn settings(agent: &str) -> io::Result<PathBuf> {
 
 pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
     let mut folder = None;
+    if Path::new("/.flatpak-info").exists() {
+        return Err(invalid(
+            "Agents cannot call the Flatpak. Install the download for Linux to use this",
+        ));
+    }
     let installed = ["claude", "codex"]
         .into_iter()
         .filter(|a| settings(a).is_ok_and(|p| p.parent().is_some_and(Path::is_dir)))

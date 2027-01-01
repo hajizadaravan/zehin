@@ -6,9 +6,10 @@
 ui/        QML    windows, panels, settings
 app/       C++    open folder, tabs, folder tree, settings file
 editor/    C++    text layout, painting, cursor, input, screen readers
-crates/ffi Rust   plain C interface, zehin.h
-crates/memory Rust  roles, line authors, journal and dated entries
-crates/core Rust  files, Markdown, undo, merging, recovery, trash
+crates/ffi    Rust plain C interface, zehin.h
+crates/agent  Rust the zehin command, agents' events, the opening page
+crates/memory Rust roles, line authors, journal, dated entries
+crates/core   Rust files, Markdown, undo, merging, recovery, trash
 ```
 
 Each part knows only the ones below it. The core has never heard of Qt, so a command-line tool or a phone app can use it as it is. The editor reports a successful save on the disk worker, while it still holds the memory folder lock.
@@ -62,11 +63,15 @@ Nothing outside the notes folder is needed to read the notes. The local history 
 
 The first time memory opens a folder it records the existing lines as yours. On each change it follows unchanged runs of lines, then looks for moves among the removed lines. A new copy belongs to the writer. This can be ambiguous when the same sentence occurs several times. Each change records the old and new text. A write carries a request id so a retry after interruption can finish the same entry once.
 
+An agent's step has a beginning and an end, and Zehin compares the folder at both. If steps of two sessions overlap, a changed line belongs to a session only if its own command contains that line.
+
+All of this happens under one lock per folder. Nobody waits longer than a few seconds for it, and the editor only for a moment: a save always goes through, at worst without a name. Notes and their journal are forced to the drive. Everything else can be made again and is only renamed into place.
+
 ## Search
 
 The index knows, for every word, the lines it stands in, and for every note, the links it holds. It lives on disk in 128 files; memory keeps only a small table of contents. After a note changes, the one file that holds it is written again. Reading, searching and writing happen on a worker thread, and a newer question cancels the older one. Another process may use the same index at the same time.
 
-The terminal search uses the same index. It weighs a word by how few notes contain it. A title, heading or table header can supply the context for a match. Each passage is checked against the file before display, so a stale index cannot quote a line the owner just removed.
+`zehin find` uses the same index. It ranks single lines and does not ask for every word. It weighs a word by how few notes contain it. A title, heading or table header can supply the context for a match. Each passage is checked against the file before display, so a stale index cannot quote a line the owner just removed.
 
 A link leads to the same note whether you click it or see it in the list of links to a note: both ask the same code in `crates/core/src/search/links.rs`.
 

@@ -56,6 +56,10 @@ The calendar button, or Ctrl+D, opens the note of today and creates it if there 
 
 The eye above the note, or Ctrl+E, switches to the reading mode. There the signs stay hidden, a click never changes the text, and the arrow keys, Page Up, Page Down and Space turn the page. Links open, tasks can be ticked and text can be copied. The same button brings you back to writing.
 
+## Notes your agents can use
+
+Claude Code and Codex can start every session with a page from your notes, look things up in them and write down what was decided. `zehin setup --folder <your notes>` shows what it would change, and `--apply` turns it on. See [Memory](memory.md).
+
 ## Keys
 
 | | |
@@ -134,6 +138,6 @@ Reports are stored in a database in Frankfurt that only the developer can read, 
 | Notes | the folder you chose |
 | Deleted notes | `.trash` in the same folder |
 | Settings and shortcuts | `~/.config/zehin/settings.json` |
-| Unsaved text, open tabs, earlier versions and the search index | `~/.local/state/zehin`, which only you can read |
+| Unsaved text, open tabs, earlier versions, the search index and the memory's history | `~/.local/state/zehin`, which only you can read |
 
 Only the first one matters for reading your notes. To move to another computer, copy that folder.

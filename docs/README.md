@@ -6,7 +6,7 @@ You do not need an account or an internet connection to use it.
 
 ## Where it is going
 
-- **A memory.** Coding agents such as Claude Code and Codex will use the same notes you do, from whatever project you are in. When something new contradicts an old note, Zehin will point at the old sentence. You can leave this part off.
+- **A memory.** Claude Code and Codex can use the same notes you do, from whatever project you are in. When something new contradicts an old note, Zehin will point at the old sentence. You can leave this part off.
 - **Free sync** between your own computers, encrypted, without an account.
 - **Low weight.** This one is true already: it is written in Rust and Qt Quick and has no browser inside.
 
@@ -16,7 +16,8 @@ You do not need an account or an internet connection to use it.
 |---|---|
 | Editor, tables, links, folders, tabs, trash, settings | works, being tested |
 | Search, links to a note, daily notes | works, being tested |
-| Memory | designed, next |
+| Memory for Claude Code and Codex, from the terminal | works, being tested |
+| Memory in the app: authors, outdated sentences | designed, next |
 | Tags, templates, graph, all tasks in one list | planned |
 | Sync | planned |
 | Windows x64 and Linux x86-64 | alpha downloads and signed updates |
@@ -29,7 +30,7 @@ You do not need an account or an internet connection to use it.
 | Use it | [Using Zehin](using.md) |
 | Know how it works inside | [Architecture](architecture.md) |
 | Know what comes next | [Roadmap](roadmap.md) |
-| See how the memory will work | [Memory](memory.md) |
+| Share the notes with your agents | [Memory](memory.md) |
 | See the measurements behind Rust and Qt Quick | [Research](research.md) |
 | Change the code | [AGENTS.md](../AGENTS.md) |
 

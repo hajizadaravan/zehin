@@ -1,113 +1,137 @@
 # Memory
 
-*This is a design. None of it is written yet; it is the next part of the [roadmap](roadmap.md).*
+You tell an agent something once, in any project, and every other agent can find it. You find the same thing in your notes, in ordinary sentences, and can correct it there.
 
-You tell an agent something once, in any project, and every other agent knows it. You find the same thing in your notes, in ordinary sentences, and can correct it there.
+Claude Code and Codex can read and write the notes today, through a small command. What belongs in the window of the app, such as colours for who wrote what and a sign at an outdated sentence, is [still to come](#still-to-come).
 
 ## Four rules
 
 1. **The notes are the memory.** There is no second store with things the agent knows and you cannot see. The search index can be deleted at any time.
-2. **Nothing runs in the background.** Agents call a small command, `zehin`, which does its work and exits. The app can be closed.
+2. **Nothing runs in the background.** Agents call `zehin`, which does its work and exits. The app can be closed.
 3. **Little at the start, the rest on demand.** A session begins with one page. Everything else is looked up when it is needed.
-4. **It never fails quietly.** If an agent worked and nothing arrived, the app says so.
+4. **It never fails quietly.** If an agent worked and wrote nothing down, the next session says so.
+
+## Turning it on
+
+```
+zehin setup --folder ~/Notes
+```
+
+This shows every line it would add to the settings of Claude Code and Codex, and changes nothing. Add `--apply` to write them. In Codex, accept the new commands once with `/hooks`.
+
+**From then on these agents can read every note in that folder**, and what they read goes to the company behind the agent, like everything else in a session. Choose the folder with that in mind.
+
+`zehin setup --remove --apply` takes out its own lines and leaves the rest as it is.
+
+On Windows, call the command by its full path, `%LOCALAPPDATA%\Programs\Zehin\bin\zehin.exe`. Agents cannot call the Flatpak; use the other download for Linux.
 
 ## What is in the folder
 
-| Role | A new folder gets | What it holds |
+| Role | Where Zehin looks first | What it holds |
 |---|---|---|
 | You | `About me.md` | who you are, how to address you, what matters to you |
 | Rules | `Rules.md` | what agents always or never do |
-| Projects | `Projects/<name>.md` | one note per project: where it stands, decisions with dates, tasks |
+| Projects | `Projects/` | one note or folder per project: where it stands, decisions with dates, tasks. A `Rules.md` beside the note holds the rules of that project |
 | Days | `Daily/2026-12-31.md` | what was done, a few lines per session |
 | Unsorted | `Inbox/` | what has no place yet |
 
-These are roles, not fixed names. In a folder that already exists Zehin looks for the notes that play them, shows what it found and lets you correct it. It moves and renames nothing. The names follow the language of the app, and everything outside these five is yours to arrange as you like.
+These are roles, not fixed names. If your notes are called something else, say so in `.zehin/memory.json` in the folder. Everything you leave out keeps the name above:
 
-There is no list of open work and no file of past sessions to keep short. Both are put together from the project notes and the days each time, so they cannot grow out of hand or go stale.
+```json
+{
+  "version": 1,
+  "about": ["Haqqımda.md"],
+  "rules": ["Qaydalar.md"],
+  "projects": "Layihələr",
+  "daily": "Günlər",
+  "inbox": "Gələnlər",
+  "open": ["Suallar.md"],
+  "open_label": "Cavab gözləyənlər",
+  "page": 5000
+}
+```
 
-## The first run
+`open` lists notes with questions for you, `open_label` is the heading over them, and `page` is the length of the opening page in characters, 10,000 at most.
 
-Three ways in: **set up a second brain**, **open a folder I have**, **just take notes**.
-
-The first asks four questions, and each can be skipped:
-
-1. What should agents call you, and in which language should they answer?
-2. What are you working on now?
-3. What should they always do, or never do? A few common answers can be picked.
-4. Which of these agents do you use? The ones found on the computer are ticked.
-
-Rules already written for Claude Code or Codex are offered for import instead of being asked for again. Then Zehin shows every line it is about to add to each agent's settings, adds them, and tries it out: *Claude Code read the summary. Model seen: Opus 5.6.* Codex asks you to trust a new command once, and the last screen shows how.
+A project is recognised by the folder an agent works in. Run `zehin project "Projects/Ticket site.md"` there once. In a folder Zehin does not know, what an agent writes goes to the inbox under the name of that folder.
 
 ## A session
 
 | Moment | What `zehin` does |
 |---|---|
-| **It starts** | Prints one page: you, your rules, the note of this project, the last three sessions, what waits for your answer. At most 5,000 characters. |
+| **It starts** | Gives the agent one page: you, your rules, the note of this project, the last three sessions, what waits for your answer. |
 | **You write a message** | Nothing. Guessing what might be relevant fills the session with things that are not. The agent searches when it needs to. |
-| **The agent finishes a step** | Notes down which notes changed, by which agent and model. Uses no AI and takes a few milliseconds. |
-| **The agent is about to stop, or the session is about to be shortened** | If something was decided or changed and not yet written down, asks the agent once to write it. |
-| **It ends** | Closes the entry. If the session was cut off, the next one in the same project starts with "the last session ended without a note" and where to find it. |
+| **The agent takes a step** | Notes down which lines changed in the notes, by which agent and model. Uses no AI. |
+| **The agent is about to stop** | If it changed something and wrote nothing down, it is reminded, once. |
+| **The session is shortened** | Gives the page again, so your rules are not lost with the old messages. |
 
-The project is recognised by its folder. When an agent works in a folder Zehin has not seen, what it writes goes to the inbox under the name of that folder, and one click turns it into a project.
+If your rules do not fit on the page, it says how many are missing and how to read them. Rules under the headings named in `first` in `memory.json`, come before the others.
 
-## Writing something down
+## The commands
 
-```
-zehin note "The server moved to OVH" --project "Ticket site"
-```
+You can use all of them yourself, in any terminal.
 
-The command adds the sentence with its date to the project note and answers with old sentences that may be about the same thing:
+| | |
+|---|---|
+| `zehin find "words" "other words"` | finds the sentence that answers, with its note, line, date and author |
+| `zehin note "The server moved to OVH"` | adds a dated line to the note of the project. `--project "Name"` picks another one, `--said` marks it as your words, `--from <address>` as somebody else's |
+| `zehin done "What was done" --open "What waits for you"` | writes the session into the note of the day. A second call replaces the first |
+| `zehin rules` | all rules, yours and those of the project |
+| `zehin note --rule "Text"` | proposes a rule |
+| `zehin approve` | shows you what waits for your word |
+| `zehin project` | which project this folder belongs to |
+| `zehin status` | the last sessions, and what went wrong |
 
-```
-Saved in Projects/Ticket site.md, line 24.
-Could this replace one of these?
-  a  Projects/Ticket site.md:12   The server is at Hetzner.
-  b  Daily/2026-11-03.md:8        Paid Hetzner for a year.
-Answer: zehin replaces a | zehin replaces none
-```
+`zehin find` does not need every word to match. Give it two or three ways to say the same thing. When nothing fits well, it says so, shows the closest lines and names the words that are in no note.
 
-The agent has just heard you say it, so it is the one who knows. It costs a few words instead of a second model reading everything again. **The old sentence is not touched.** The app draws the band from the new sentence to the old one, and you choose: update, keep both, or not a contradiction.
-
-Sentences you type yourself have no agent beside them. If you allow it, Zehin asks the agent on your computer to go through the new ones once a day, within a limit you set. Lines such as `server:: OVH` are compared without any AI.
-
-Every entry carries its date. When an agent looks something up, newer comes first and replaced sentences are marked as such.
+To open a folder that is called `find`, write `zehin ./find`.
 
 ## Who wrote it
 
-Beside a sentence, in the note's history and in the list of everything agents wrote: **Opus 5.6 · Claude Code · T3 Code, 14:20.** The list can be narrowed to one agent, one model or one project.
+Zehin follows every line from one version of a note to the next, so it knows the author even after the line has moved. What was there before you turned memory on counts as yours, and so does what you type in the app.
 
-If an agent rewrote a sentence that was there before, the note opens with the new text, marked, and one button brings the old one back. If two agents worked at the same moment or an agent cannot report its steps, it says "changed outside". Zehin does not guess.
+If two agents worked at the same moment, or something else changed a note, and the author cannot be told for sure, the line counts as changed outside. Zehin does not guess.
 
-## Which agents
+**What came from outside does not reach the opening page by itself.** Neither does a rule written by an agent. A sentence copied from a website could otherwise give orders in every session. The page says how many lines are held back, and `zehin approve` lets you read and accept them. It only answers to you, in your own terminal, and not to an agent.
 
-Any agent that can read files can use the notes. How much happens by itself depends on what the agent allows:
+This also concerns your own edits in another editor: Zehin cannot tell them from anybody else's. Agents still find them with `zehin find`, marked as outside.
 
-| | Summary at the start | Reminder to write | Agent and model shown |
+## What is remembered beside the notes
+
+On this computer only, in `~/.local/state/zehin/memory/`: the author of each line, every change with the text before and after, the page each session was given, and what it searched for and found. It is there so that you can later see why an agent believed something. It contains old text of your notes, so keep it as private as the notes. It does not know which files an agent opened by itself.
+
+## When something breaks
+
+- If two programs write at once, both texts stay.
+- If `zehin` is stopped halfway, the note is whole, and the next call finishes the entry.
+- If a file of the memory itself is damaged, it is made again from the notes. Only the authors of the lines concerned are lost.
+- An agent is never stopped by a fault in Zehin. The next page says that something failed, and `zehin status` says what.
+
+## Still to come
+
+In the app:
+
+- **A first run** that asks what to call you, what you are working on and what agents should never do, looks for the notes that play the roles above, and sets up the agents you have.
+- **Who wrote it, beside the sentence:** **Opus 5.6 · Claude Code, 14:20**, and a list of everything agents wrote, by agent, model or project. If an agent rewrote your sentence, one button brings the old one back.
+- **A sign at an outdated sentence.** When an agent writes down something new, Zehin answers with old sentences that may be about the same thing, and the agent says which one is replaced. **The old sentence is not touched.** The app shows both, and you choose: update, keep both, or not a contradiction. Lines such as `server:: OVH` are compared without any AI.
+
+And for more agents:
+
+| | Page at the start | Reminder to write | Agent and model shown |
 |---|---|---|---|
-| Claude Code, Codex, Antigravity | yes | yes | yes |
-| Cursor | yes | yes | yes |
-| GitHub Copilot CLI | yes | yes | agent only |
-| OpenCode | yes | through a plugin | to be tried |
-| Others | reads the instruction file | no | no |
+| Antigravity, Cursor | planned | planned | planned |
+| GitHub Copilot CLI | planned | planned | agent only |
+| OpenCode | planned | through a plugin | to be tried |
+| Others | read the instruction file | no | no |
 
-This follows their documentation. Each one counts as supported only after its own test passes on Linux and on Windows. The first release supports Claude Code, Codex and Antigravity; the rest follow one at a time.
+Each one counts as supported only after its own test. On Windows the commands are part of Setup but have not been tried with real agents yet.
 
 ## Several folders
 
 One folder is the memory. Others can be opened and edited as usual, and agents do not write to them. Splitting the memory would break links between projects and make every agent guess where to write.
 
-## Search
-
-Words first: fast, no download, works offline. Endings are taken into account, because in Azerbaijani, Turkish or Finnish the same word appears in dozens of forms. Agents search with two wordings at once. Search by meaning can be added as a download for large folders, once it has been measured on real notes.
-
-## When it breaks
-
-- An agent was used and reported nothing: the app names it and offers to repair the setup.
-- An agent's update changed its settings file: Zehin compares it with what it wrote and shows the difference.
-- The index is damaged: it is rebuilt from the notes, and the app says so.
-
 ## Not decided
 
 - Whether `Daily` notes written on two computers at once merge cleanly in practice.
-- Whether agents answer `zehin replaces` reliably. If not, the question moves to the app.
-- Whether each agent's terms allow Zehin to start it for the daily check.
+- Whether agents say reliably which sentence is replaced. If not, the question moves to the app.
+- Whether search by meaning is worth a download for large folders.
