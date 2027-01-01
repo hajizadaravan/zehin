@@ -610,14 +610,15 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         format!("{n} more rules are not shown. Run \"zehin rules\" before you change anything.\n")
     };
     let mut free = limit.saturating_sub(size(&how) + size(&trouble));
-    // Long rules must not push everything else off the page.
+    // Long rules must not push everything else off the page, and a longer
+    // page is there for the rules first.
     let others = [&about, &project, &sessions, &p.waiting]
         .into_iter()
         .flatten()
         .map(|l| size(l) + 1)
         .sum::<usize>()
         + 60;
-    let mut budget = free - (free * 2 / 5).min(others);
+    let mut budget = free - (free.min(5000) * 2 / 5).min(others);
     let cost = |r: &Rule, heading: &str| {
         let title = if r.heading == heading {
             0

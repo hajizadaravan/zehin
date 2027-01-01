@@ -236,6 +236,20 @@ fn a_cut_list_of_open_work_says_where_the_rest_is() {
 }
 
 #[test]
+fn a_longer_page_goes_to_the_rules_first() {
+    let h = Home::new();
+    h.put(".zehin/memory.json", r#"{"open":["Açıq.md"],"page":9500}"#);
+    h.put("Açıq.md", &"- gözləyən iş\n".repeat(900));
+    h.put(
+        "Rules.md",
+        &"- Bu, altmış işarəlik adi bir qaydadır, yeri də bəllidir.\n".repeat(110),
+    );
+    let page = h.page("a", "startup");
+    assert_eq!(page.matches("altmış işarəlik").count(), 110);
+    assert!(page.contains("gözləyən iş"));
+}
+
+#[test]
 fn a_bystander_is_not_credited_or_reminded() {
     let h = Home::new();
     h.put("A.md", "Başlıq\nköhnə cümlə");
