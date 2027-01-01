@@ -167,6 +167,16 @@ fn damaged_cache_and_a_same_length_outside_write() {
     assert_eq!(search(&mut index, "before").notes, 1);
     fs::write(&file, b"broken while open").unwrap();
     assert_eq!(search(&mut index, "before").notes, 1);
+    // Nothing outside shows this damage, only reading does.
+    let before = fs::metadata(&file).unwrap();
+    fs::write(&file, vec![0xff; before.len() as usize]).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(before.modified().unwrap())
+        .unwrap();
+    assert_eq!(search(&mut index, "before").notes, 1);
     write(p, "a.md", "second");
     index.refresh(|| false).unwrap();
     assert_eq!(search(&mut index, "before").notes, 0);

@@ -147,17 +147,47 @@ impl Index {
         Ok(())
     }
 
+    // An index that cannot be read is made again from the notes, once.
+    fn retry(
+        &mut self,
+        stop: &impl Fn() -> bool,
+        ask: impl Fn(&mut Self) -> io::Result<Results>,
+    ) -> io::Result<Results> {
+        match ask(self) {
+            Err(e) if e.kind() != io::ErrorKind::Interrupted => {
+                let _ = fs::remove_dir_all(&self.cache);
+                self.groups.fill_with(|| None);
+                self.refresh(stop)?;
+                ask(self)
+            }
+            result => result,
+        }
+    }
+
     pub fn search(
         &mut self,
         query: &str,
         expanded: &HashSet<String>,
         stop: impl Fn() -> bool,
     ) -> io::Result<Results> {
+        self.retry(&stop, |index| index.find(query, expanded, &stop))
+    }
+
+    pub fn links(&mut self, path: &str, stop: impl Fn() -> bool) -> io::Result<Results> {
+        self.retry(&stop, |index| index.incoming(path, &stop))
+    }
+
+    fn find(
+        &mut self,
+        query: &str,
+        expanded: &HashSet<String>,
+        stop: &impl Fn() -> bool,
+    ) -> io::Result<Results> {
         let terms = query::parse(query);
         if terms.is_empty() {
             return Ok(Results::default());
         }
-        self.repair(&stop)?;
+        self.repair(stop)?;
         let mut found = vec![];
         let mut buf = Vec::new();
         let mut result = Results::default();
@@ -256,8 +286,8 @@ impl Index {
         Ok(result.finish(found))
     }
 
-    pub fn links(&mut self, path: &str, stop: impl Fn() -> bool) -> io::Result<Results> {
-        self.repair(&stop)?;
+    fn incoming(&mut self, path: &str, stop: &impl Fn() -> bool) -> io::Result<Results> {
+        self.repair(stop)?;
         let mut found = Vec::new();
         let mut buf = Vec::new();
         let mut result = Results::default();

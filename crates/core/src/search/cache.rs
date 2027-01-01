@@ -93,8 +93,16 @@ impl Catalog {
     }
 }
 
+// Some systems are late to tell the time of a change, so the length counts too.
+type Seen = Option<(SystemTime, u64)>;
+
+fn seen(file: &File) -> Seen {
+    let meta = file.metadata().ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
 enum Data {
-    Disk(File, Option<SystemTime>),
+    Disk(File, Seen),
     Memory(Vec<u8>),
 }
 
@@ -106,7 +114,7 @@ pub(super) struct Group {
 impl Group {
     pub fn load(path: &Path) -> Option<Self> {
         let mut file = File::open(path).ok()?;
-        let modified = file.metadata().ok()?.modified().ok();
+        let before = seen(&file);
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).ok()?;
         let (body, sum) = bytes.split_at_checked(bytes.len().checked_sub(8)?)?;
@@ -125,13 +133,13 @@ impl Group {
         catalog.compact();
         Some(Self {
             catalog,
-            data: Data::Disk(file, modified),
+            data: Data::Disk(file, before),
         })
     }
 
     pub fn intact(&self) -> bool {
         match &self.data {
-            Data::Disk(f, time) => f.metadata().and_then(|m| m.modified()).ok() == *time,
+            Data::Disk(f, before) => seen(f) == *before,
             Data::Memory(_) => true,
         }
     }
@@ -267,8 +275,8 @@ impl Group {
         let file = save(cache, &catalog, &mut data);
         let data = match file {
             Ok(file) => {
-                let modified = file.metadata().ok().and_then(|m| m.modified().ok());
-                Data::Disk(file, modified)
+                let now = seen(&file);
+                Data::Disk(file, now)
             }
             Err(_) => Data::Memory(data),
         };
