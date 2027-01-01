@@ -6,6 +6,7 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 use tempfile::NamedTempFile;
 
@@ -62,6 +63,19 @@ pub(crate) fn snapshot(path: &Path) -> io::Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
     f.read_to_end(&mut bytes)?;
     Ok(Some(bytes))
+}
+
+// A writer that is about to finish is worth a short wait: afterwards there is
+// a whole text to work with. None if it keeps the file open.
+pub(crate) fn settled(path: &Path, patience: Duration) -> io::Result<Option<Vec<u8>>> {
+    let until = Instant::now() + patience;
+    loop {
+        let seen = snapshot(path)?;
+        if seen.is_some() || Instant::now() >= until {
+            return Ok(seen);
+        }
+        std::thread::sleep(Duration::from_millis(4));
+    }
 }
 
 /// For threads that work for the disk. Waking one of them must not push the
@@ -248,12 +262,13 @@ pub fn replace_entry(path: &Path, expected: Option<&[u8]>, bytes: &[u8]) -> io::
     replace(path, expected, entry_prefix, write, || Ok(()))
 }
 
-/// Remove what an earlier `replace_entry` left. A file that is not `ours`
-/// holds somebody's edit from the last moment and becomes visible.
+/// Remove what an earlier `replace_entry` left. A file that is not `ours`, or
+/// that another program still has open for writing, holds somebody's edit from
+/// the last moment and becomes visible.
 pub fn settle_entry(path: &Path, ours: impl Fn(&[u8]) -> bool) -> io::Result<()> {
     let dest = destination(path)?;
     for file in beside(&dest, &entry_prefix(&dest))? {
-        if ours(&fs::read(&file)?) {
+        if settled(&file, Duration::from_millis(250))?.is_some_and(|left| ours(&left)) {
             fs::remove_file(file)?
         } else {
             promote(&dest, &file)?;
@@ -662,6 +677,33 @@ mod tests {
             assert_eq!(n.save().unwrap(), crate::Outside::Same);
             assert_eq!(fs::read(&p).unwrap(), b"saved one\n\ntyped meanwhile two\n");
             assert!(crate::Note::recoveries(dir.path()).unwrap().is_empty());
+        }
+    }
+
+    // Another program has the note open during the swap and writes after it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn settling_waits_for_a_program_that_is_still_writing() {
+        use std::{thread::sleep, time::Duration};
+        for wait in [20, 400] {
+            let dir = crate::test_dir();
+            let p = dir.path().join("a.md");
+            fs::write(&p, b"mine").unwrap();
+            let left = p.with_file_name(entry_prefix(&p) + "left");
+            fs::write(&left, b"old").unwrap();
+            let mut writer = File::options().append(true).open(&left).unwrap();
+            let other = std::thread::spawn(move || {
+                sleep(Duration::from_millis(wait));
+                writer.write_all(b" and theirs").unwrap()
+            });
+            settle_entry(&p, |left| b"old".starts_with(left)).unwrap();
+            other.join().unwrap();
+            let texts = fs::read_dir(dir.path())
+                .unwrap()
+                .map(|e| fs::read(e.unwrap().path()).unwrap())
+                .collect::<Vec<_>>();
+            assert!(texts.contains(&b"old and theirs".to_vec()), "{wait}");
+            assert_eq!(fs::read(&p).unwrap(), b"mine");
         }
     }
 

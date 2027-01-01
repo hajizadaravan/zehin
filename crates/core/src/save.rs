@@ -22,7 +22,7 @@ use std::{
     io,
     path::{Path, PathBuf, absolute},
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 pub(crate) type Text = Arc<Vec<u8>>;
@@ -284,19 +284,6 @@ pub(crate) fn relate(
     })
 }
 
-// A writer that is about to finish is worth a short wait: afterwards there is
-// a whole text to work with. None if it keeps the file open.
-fn settled(path: &Path, patience: Duration) -> io::Result<Option<Vec<u8>>> {
-    let until = Instant::now() + patience;
-    loop {
-        let seen = disk::snapshot(path)?;
-        if seen.is_some() || Instant::now() >= until {
-            return Ok(seen);
-        }
-        std::thread::sleep(Duration::from_millis(4));
-    }
-}
-
 impl Task {
     pub fn run(mut self, write: Write) -> Outcome {
         let before = self.known.base.clone();
@@ -392,7 +379,7 @@ impl Task {
         let patience = Duration::from_millis(if self.save { 50 } else { 0 });
         let mut version = None;
         for _ in 0..5 {
-            let current = match settled(&self.path, patience) {
+            let current = match disk::settled(&self.path, patience) {
                 Ok(None) => return Ok(()),
                 Ok(Some(bytes)) => Some(Arc::new(bytes)),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => None,
@@ -502,7 +489,7 @@ impl Task {
             if self.known.absorbed.contains(&file) {
                 continue;
             }
-            let bytes = match settled(&file, Duration::from_millis(250)) {
+            let bytes = match disk::settled(&file, Duration::from_millis(250)) {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                 other => other?,
             };
