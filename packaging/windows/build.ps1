@@ -36,6 +36,7 @@ if ($Test) {
     if ($failed) { throw "Failed: $failed" }
     return
 }
+cmake -B build "-DZEHIN_REPORTS=$((Get-Content packaging\reports.txt -Raw).Trim())"
 cmake --build build --target zehin --parallel 4
 
 $package = "$PWD\build\package"

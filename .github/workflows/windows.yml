@@ -60,6 +60,13 @@ jobs:
           name: zehin-windows-x86_64
           path: build/zehin-windows-x86_64.exe
           if-no-files-found: error
+      # Error reports cannot be read without it.
+      - uses: actions/upload-artifact@v4
+        if: matrix.part == 'installer'
+        with:
+          name: zehin-windows-map
+          path: build/zehin.map
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure() && matrix.part == 'tests'
         with:
