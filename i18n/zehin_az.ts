@@ -4,12 +4,72 @@
 <context>
     <name>About</name>
     <message>
+        <source>Checking GitHub for a newer version…</source>
+        <translation>GitHub-da yeni versiya axtarılır…</translation>
+    </message>
+    <message>
+        <source>No releases are available yet.</source>
+        <translation>Hələ heç bir buraxılış yoxdur.</translation>
+    </message>
+    <message>
+        <source>Zehin is up to date.</source>
+        <translation>Zehin-in ən son versiyası quraşdırılıb.</translation>
+    </message>
+    <message>
+        <source>Version %1 is available. You can keep writing while it installs.</source>
+        <translation>%1 versiyası mövcuddur. Quraşdırma zamanı yazmağa davam edə bilərsən.</translation>
+    </message>
+    <message>
+        <source>Version %1 is available. This installation needs a manual update.</source>
+        <translation>%1 versiyası mövcuddur. Zehin-i əl ilə yeniləməlisən.</translation>
+    </message>
+    <message>
+        <source>Downloading version %1…</source>
+        <translation>%1 versiyası endirilir…</translation>
+    </message>
+    <message>
+        <source>Verifying and installing version %1…</source>
+        <translation>%1 versiyası yoxlanılır və quraşdırılır…</translation>
+    </message>
+    <message>
+        <source>Version %1 is installed. Close and reopen Zehin when you’re ready.</source>
+        <translation>%1 versiyası quraşdırıldı. Hazır olanda Zehin-i bağlayıb yenidən aç.</translation>
+    </message>
+    <message>
+        <source>Another window updated Zehin. Reopen the app to use the new version.</source>
+        <translation>Zehin başqa pəncərədə yeniləndi. Yeni versiyanı işlətmək üçün proqramı yenidən aç.</translation>
+    </message>
+    <message>
+        <source>Could not get the update from GitHub. Try again later.</source>
+        <translation>Yeniləməni GitHub-dan almaq olmadı. Bir az sonra yenidən cəhd et.</translation>
+    </message>
+    <message>
+        <source>The signature did not match. Zehin kept your current version.</source>
+        <translation>İmza uyğun gəlmədi. Zehin əvvəlki versiyanı saxladı.</translation>
+    </message>
+    <message>
+        <source>The new version could not run on this computer. Zehin kept your current version.</source>
+        <translation>Yeni versiya bu kompüterdə açılmadı. Zehin əvvəlki versiyanı saxladı.</translation>
+    </message>
+    <message>
+        <source>Could not install the update. Check disk space and write permissions.</source>
+        <translation>Yeniləməni quraşdırmaq olmadı. Diskdəki boş yeri və yazma icazələrini yoxla.</translation>
+    </message>
+    <message>
+        <source>Checks GitHub without sending your notes.</source>
+        <translation>Qeydlərini göndərmədən GitHub-da yeni versiyanı yoxlayır.</translation>
+    </message>
+    <message>
         <source>Zehin</source>
         <translation>Zehin</translation>
     </message>
     <message>
         <source>Version %1</source>
         <translation>Versiya %1</translation>
+    </message>
+    <message>
+        <source>Alpha release. Keep a backup of your notes.</source>
+        <translation>Alfa sınaq versiyasıdır. Qeydlərinin ehtiyat nüsxəsini saxla.</translation>
     </message>
     <message>
         <source>A Markdown notebook for Linux and Windows</source>
@@ -26,6 +86,46 @@
     <message>
         <source>Read license</source>
         <translation>Lisenziyanı oxu</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <translation>Yeniləmələr</translation>
+    </message>
+    <message>
+        <source>Zehin updates</source>
+        <translation>Zehin yeniləmələri</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Quraşdırıldı</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Gözlə…</translation>
+    </message>
+    <message>
+        <source>Install update</source>
+        <translation>Yeniləməni quraşdır</translation>
+    </message>
+    <message>
+        <source>View release</source>
+        <translation>Buraxılışa bax</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Yeniləmələri yoxla</translation>
+    </message>
+    <message>
+        <source>Automatic updates</source>
+        <translation>Avtomatik yeniləmələr</translation>
+    </message>
+    <message>
+        <source>Check once a day and install signed updates for the next launch.</source>
+        <translation>Gündə bir dəfə yoxla və imzalı yeniləmələri növbəti açılış üçün quraşdır.</translation>
+    </message>
+    <message>
+        <source>Use the Windows installer or install Zehin in ~/.local/bin on Linux x86-64.</source>
+        <translation>Windows-da quraşdırıcıdan istifadə et. Linux x86-64-də Zehin-i ~/.local/bin qovluğuna quraşdır.</translation>
     </message>
     <message>
         <source>Libraries and fonts</source>
@@ -503,6 +603,10 @@
 </context>
 <context>
     <name>Main</name>
+    <message>
+        <source>Zehin %1 is ready for the next launch.</source>
+        <translation>Zehin %1 növbəti açılış üçün hazırdır.</translation>
+    </message>
     <message>
         <source>%1 — Zehin</source>
         <translation>%1 — Zehin</translation>

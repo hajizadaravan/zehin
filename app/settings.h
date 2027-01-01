@@ -16,6 +16,7 @@ class Settings : public QObject
     QML_SINGLETON
     Q_PROPERTY(QString startup MEMBER startup NOTIFY changed)
     Q_PROPERTY(QString language MEMBER language NOTIFY changed)
+    Q_PROPERTY(bool automaticUpdates MEMBER automaticUpdates NOTIFY changed)
     Q_PROPERTY(bool sameTab MEMBER sameTab NOTIFY changed)
     Q_PROPERTY(QString theme MEMBER theme NOTIFY changed)
     Q_PROPERTY(QString palette MEMBER palette NOTIFY changed)
@@ -53,6 +54,7 @@ class Settings : public QObject
 
     QVariantList commands() const;
     QString version() const;
+    static bool automaticUpdatesAllowed();
     QString licenses() const;
     Q_INVOKABLE void reset();
     Q_INVOKABLE QString assign(QString command, int key, int modifiers);
@@ -73,6 +75,7 @@ class Settings : public QObject
   private:
     QString startup = "tabs";
     QString language = "system";
+    bool automaticUpdates = false;
     bool sameTab = false;
     QString theme = "system";
     QString palette = "ink";

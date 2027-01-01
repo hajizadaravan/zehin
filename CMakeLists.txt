@@ -4,7 +4,7 @@
 
 cmake_minimum_required(VERSION 3.24)
 # main . big update . year and month . build number, which grows with every install
-project(Zehin VERSION 0.1.2701.69 HOMEPAGE_URL "https://github.com/hajizadaravan/zehin" LANGUAGES CXX)
+project(Zehin VERSION 0.1.2701.70 HOMEPAGE_URL "https://github.com/hajizadaravan/zehin" LANGUAGES CXX)
 # alpha, beta, or empty for a stable version
 set(ZEHIN_STAGE alpha)
 string(JOIN "-" ZEHIN_VERSION ${PROJECT_VERSION} ${ZEHIN_STAGE})
@@ -13,6 +13,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Release, Debug or RelWithDebInfo" FORCE)
 endif()
 
+if(MSVC)
+    add_compile_options(/utf-8 /bigobj)
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

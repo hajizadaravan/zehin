@@ -4,6 +4,7 @@
 
 #include "window.h"
 #include "settings.h"
+#include "updates.h"
 #include <QDesktopServices>
 #include <QStandardPaths>
 #include <QJsonDocument>
@@ -58,6 +59,43 @@ class SettingsTest : public QObject
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(QJsonDocument::fromJson(file.readAll())["future"]["layout"].toInt(), 123);
         QCOMPARE(settings.property("density").toInt(), 30);
+    }
+
+    void aboutShowsUpdates()
+    {
+        Window win;
+        win.frame->setProperty("mode", "settings");
+        win.item("settingsView")->setProperty("section", "about");
+        QCoreApplication::processEvents();
+        auto *check = seek(win.frame->contentItem(), "setting-updates");
+        auto *toggle = seek(win.frame->contentItem(), "setting-automaticUpdates");
+        QVERIFY(check && toggle);
+        auto *settings = win.engine.singletonInstance<Settings *>("Zehin.App", "Settings");
+        QVERIFY(!settings->property("automaticUpdates").toBool());
+        auto *updates = win.engine.singletonInstance<Updates *>("Zehin.App", "Updates");
+        QCOMPARE(updates->state(), Updates::Idle);
+        if (qEnvironmentVariableIsSet("ZEHIN_CHECK_GITHUB"))
+        {
+            QTest::qWait(600);
+            const auto at = check->mapToScene(QPointF(check->width() - 68, check->height() / 2)).toPoint();
+            QTest::mouseClick(win.frame, Qt::LeftButton, {}, at);
+            QTRY_VERIFY_WITH_TIMEOUT(updates->state() != Updates::Checking, 35000);
+            const auto state = updates->state();
+            qInfo() << state << updates->version();
+            QVERIFY(state == Updates::Empty || state == Updates::Current ||
+                    state == Updates::Manual || state == Updates::Available);
+        }
+#ifdef ZEHIN_TRANSLATED
+        QVERIFY(settings->setProperty("language", "az"));
+        const auto action = [&] {
+            auto *row = seek(win.frame->contentItem(), "setting-updates");
+            return row ? win.engine.newQObject(row).property("spec").property("action").toString()
+                       : QString();
+        };
+        QTRY_COMPARE(action(), updates->state() == Updates::Manual ? "Buraxılışa bax" :
+                               updates->state() == Updates::Available ? "Yeniləməni quraşdır" :
+                               "Yeniləmələri yoxla");
+#endif
     }
 
     void aSettingKeepsItsControl()

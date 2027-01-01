@@ -155,13 +155,24 @@ Settings *Settings::create(QQmlEngine *engine, QJSEngine *)
     return settings;
 }
 
+static QString settingsPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
+           "/zehin/settings.json";
+}
+
+bool Settings::automaticUpdatesAllowed()
+{
+    // Another open window may have turned off updates.
+    return readFile(settingsPath()).value("automaticUpdates").toBool(false);
+}
+
 Settings::Settings(QObject *parent) : QObject(parent)
 {
     for (const auto &cmd : commandsList)
         keys[cmd.id] = cmd.key;
     defaults = written = values();
-    path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
-           "/zehin/settings.json";
+    path = settingsPath();
     QFile file(path);
     if (file.open(QIODevice::ReadOnly))
     {

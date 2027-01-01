@@ -37,6 +37,14 @@ WindowFrame {
     sidebarVisible: mode === "settings" || (hasFolder && side)
     statusVisible: hasFolder && Settings.statusBar
     windowButtons: Settings.windowButtons
+    Binding { target: Updates; property: "automatic"; value: Settings.automaticUpdates }
+    Connections {
+        target: Updates
+        function onChanged() {
+            if (Updates.state === Updates.Installed && window.mode !== "settings" && !notice.visible)
+                notice.show(qsTr("Zehin %1 is ready for the next launch.").arg(Updates.version))
+        }
+    }
     Binding { target: Style; property: "animation"; value: Settings.animation }
     Binding { target: Style; property: "row"; value: Settings.density }
     Binding { target: Style; property: "sidebar"; value: Settings.sidebarWidth }

@@ -7,7 +7,7 @@ qt_add_qml_module(zehin_app
     STATIC NO_PLUGIN URI Zehin.App
     DEPENDENCIES Zehin.Editor
     SOURCES settings.h settings.cpp workspace.h workspace.cpp links.cpp treemodel.h treemodel.cpp tabs.h tabs.cpp vault.h
-        reason.h reason.cpp
+        reason.h reason.cpp updates.h updates.cpp updatepackage.h updatepackage.cpp
 )
 target_compile_definitions(zehin_app PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}" ZEHIN_SOURCE="${PROJECT_HOMEPAGE_URL}")
 qt_add_resources(zehin_app licenses PREFIX "/licenses" FILES crates.txt)
@@ -22,7 +22,13 @@ else()
     message(WARNING "Qt Linguist tools were not found: the interface will be in English only.")
 endif()
 target_include_directories(zehin_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(zehin_app PUBLIC zehin_editor Qt6::Network)
+target_link_libraries(zehin_app PUBLIC zehin_editor Qt6::Network PRIVATE Qt6::Concurrent)
+if((WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+    find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
+    target_link_libraries(zehin_app PRIVATE OpenSSL::Crypto)
+    qt_add_resources(zehin_app update_key PREFIX "/updates" BASE "${PROJECT_SOURCE_DIR}/packaging"
+        FILES "${PROJECT_SOURCE_DIR}/packaging/zehin.pub")
+endif()
 target_link_libraries(zehin_ui PUBLIC zehin_app)
 target_sources(zehin_ui INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/imports.cpp")
 

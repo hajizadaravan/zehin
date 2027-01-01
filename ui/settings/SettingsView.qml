@@ -50,7 +50,7 @@ Item {
         for (const p of pages) {
             if (!query && p.key !== section) continue
             for (const row of p.rows) {
-                if (query && ![p.text,row.label,row.hint,row.group,row.sequence].join(" ").toLowerCase().includes(query)) continue
+                if (query && ![p.text,row.label,row.hint,row.group,row.sequence,row.keywords].join(" ").toLowerCase().includes(query)) continue
                 result.push(Object.assign({},row,{page:p.key,group: query ? p.text : row.group}))
             }
         }
@@ -147,6 +147,7 @@ Item {
         else if (spec.key === "folder") chooseFolder()
         else if (spec.key === "reset") reset.open()
         else if (spec.key === "version") Settings.showSource()
+        else if (spec.key === "updates") Updates.run()
         else if (spec.key === "qt") Qt.openUrlExternally("https://www.gnu.org/licenses/lgpl-3.0.html")
         else if (spec.key === "license") Qt.openUrlExternally("https://mozilla.org/MPL/2.0/")
         else if (spec.key === "crates") licenses.open()

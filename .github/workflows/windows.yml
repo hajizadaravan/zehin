@@ -1,0 +1,47 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows.yml'
+      - 'packaging/windows/**'
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Qt
+        shell: pwsh
+        run: |
+          $root = "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121_msvc2022_64/qt.qt6.6121.win64_msvc2022_64"
+          $packages = @{
+            qtbase = "7e96dac9569f350c4e328be9f4a53ed18175ebfeec3e997cdd16832582ceb71e"
+            qtdeclarative = "00e0c3b59893fdb19379a50d695a795ba0264c5038c99b6f291f5b42752ebbe1"
+            qtsvg = "a45551f4e5876ad1b2cd8d969967f78f5040f3c31cf9991892a3da130b8ee739"
+            qttools = "38870d9905d612d6801d2b2e0d2a1e48dc84a641f0674ee7106df3a80f820215"
+            qttranslations = "716a4c98a0a9db9f1ef043be44eac7a711e165f19e7b882625ba311617298a3e"
+          }
+          foreach ($name in $packages.Keys) {
+            $url = "$root/6.12.1-0-202611180427$name-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z"
+            curl.exe -fsSL --retry 4 -o "$name.7z" $url
+            if ((Get-FileHash "$name.7z").Hash -ne $packages[$name]) { throw "Invalid Qt archive $name" }
+            7z x -y -oC:\Qt "$name.7z" | Out-Null
+            if ($LASTEXITCODE) { throw "Cannot extract $name" }
+          }
+          @('[Paths]', 'Prefix=..') | Set-Content C:\Qt\bin\qt.conf
+          "C:\Qt\bin" >> $env:GITHUB_PATH
+      - name: Build and test Zehin
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          pwsh -NoProfile -File packaging\windows\build.ps1

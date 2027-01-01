@@ -70,6 +70,7 @@ Rectangle {
     Component {
         id: toggleControl
         Toggle {
+            enabled: !row.spec.disabled
             text: row.spec.label
             onHighlight: row.selected
             checked: row.spec.off === undefined ? row.value : row.value !== row.spec.off
@@ -122,6 +123,7 @@ Rectangle {
     Component {
         id: actionControl
         Button {
+            enabled: !row.spec.disabled
             onHighlight: row.selected
             text: row.spec.action
             Accessible.name: row.spec.label + " · " + text
