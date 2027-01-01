@@ -2,7 +2,7 @@
 
 **Zehin** is an open-source, local-first Markdown notes app: an Obsidian alternative with free built-in sync and a memory that notices when a note is out of date. The name is Azerbaijani for "mind".
 
-**Status:** the first part of the [roadmap](docs/roadmap.md). Work on one part at a time, in the order it gives.
+**Status:** the second part of the [roadmap](docs/roadmap.md). Work on one part at a time, in the order it gives.
 
 [docs/architecture.md](docs/architecture.md) shows how the parts work together. Read the roadmap before proposing a feature. Read [docs/research.md](docs/research.md) before reopening a technology choice: the alternatives were measured.
 

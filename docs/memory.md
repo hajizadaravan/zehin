@@ -1,6 +1,6 @@
 # Memory
 
-*This is a design. None of it is written yet; it is the third part of the [roadmap](roadmap.md).*
+*This is a design. None of it is written yet; it is the next part of the [roadmap](roadmap.md).*
 
 You tell an agent something once, in any project, and every other agent knows it. You find the same thing in your notes, in ordinary sentences, and can correct it there.
 
