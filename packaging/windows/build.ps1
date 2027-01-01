@@ -15,6 +15,8 @@ if (!(Test-Path "$ssl\include\openssl\evp.h") -or !(Test-Path "$ssl\bin\libcrypt
 $env:Path = "$ssl\bin;$env:Path"
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt" "-DOPENSSL_ROOT_DIR=$ssl"
 cmake --build build --target zehin tst_updates --parallel 4
+# Without a console Qt sends test results to the debugger.
+$env:QT_FORCE_STDERR_LOGGING = '1'
 ctest --test-dir build -R '^updates$' --output-on-failure
 
 $package = "$PWD\build\package"

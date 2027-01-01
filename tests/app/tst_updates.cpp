@@ -98,6 +98,16 @@ bool writeFile(const QString &path, const QByteArray &data)
     QFile f(path);
     return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
 }
+
+// Linux replaces one file. Windows adds a folder for each version.
+UpdatePackage::Target targetIn(const QTemporaryDir &home)
+{
+#ifdef Q_OS_WIN
+    return {home.path(), {}, {}, {}};
+#else
+    return {home.filePath("zehin"), {}, {}, {}};
+#endif
+}
 } // namespace
 
 class UpdatesTest : public QObject
@@ -154,8 +164,10 @@ class UpdatesTest : public QObject
 
     void checkAndDownloadAreSeparate()
     {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
         Network network;
-        Updates updates(&network, {"test", {}, {}, {}});
+        Updates updates(&network, targetIn(home));
         const auto available = QJsonDocument(QJsonArray{release("99.1.2701.71")}).toJson();
         network.responses = {"[]", {}, available, QByteArray(64, 's'), "not signed"};
         QCOMPARE(updates.state(), Updates::Idle);
@@ -188,8 +200,10 @@ class UpdatesTest : public QObject
             Settings settings(nullptr);
             QVERIFY(settings.setProperty("automaticUpdates", true));
         }
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
         Network network;
-        Updates updates(&network, {"test", {}, {}, {}});
+        Updates updates(&network, targetIn(home));
         const auto record = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) +
                             "/zehin/updates.ini";
         QSettings(record, QSettings::IniFormat).clear();
@@ -202,7 +216,7 @@ class UpdatesTest : public QObject
         timer->start(1);
         QTRY_COMPARE(updates.state(), Updates::Untrusted);
         QCOMPARE(network.requests.size(), 3);
-        Updates second(&network, {"test", {}, {}, {}});
+        Updates second(&network, targetIn(home));
         second.setAutomatic(true);
         auto *later = second.findChild<QTimer *>();
         QVERIFY(later);
