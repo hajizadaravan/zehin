@@ -143,8 +143,10 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if not KeepsWindows and not CloseZehin then
-    Result := 'Zehin is still open and may need an answer from you. Close its window, then try again.';
+  // Nested, because every part of a condition is carried out here.
+  if not KeepsWindows then
+    if not CloseZehin then
+      Result := 'Zehin is still open and may need an answer from you. Close its window, then try again.';
 end;
 
 // Windows does not delete a program that runs, so an open version stays complete.
@@ -156,10 +158,15 @@ begin
   if FindFirst(ExpandConstant('{app}\*.*.*.*'), Found) then
   try
     repeat
-      Folder := ExpandConstant('{app}\') + Found.Name;
-      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '{#AppVersion}') and
-         (not FileExists(Folder + '\zehin.exe') or DeleteFile(Folder + '\zehin.exe')) then
-        DelTree(Folder, True, True, True);
+      // Nested, because every part of a condition is carried out here.
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '{#AppVersion}') then
+      begin
+        Folder := ExpandConstant('{app}\') + Found.Name;
+        if FileExists(Folder + '\zehin.exe') then
+          DeleteFile(Folder + '\zehin.exe');
+        if not FileExists(Folder + '\zehin.exe') then
+          DelTree(Folder, True, True, True);
+      end;
     until not FindNext(Found);
   finally
     FindClose(Found);
