@@ -134,10 +134,10 @@ WindowFrame {
         actions.hang(place, at)
     }
     function rename(path: string) {
-        edit.path = path
-        edit.value = Workspace.tree.isFolder(path) ? path.split("/").pop() : path.split("/").pop().slice(0,-3)
-        edit.message = ""
-        edit.open()
+        const name = path.split("/").pop()
+        const value = Workspace.tree.isFolder(path) ? name : name.slice(0, -3)
+        const dialog = edit.createObject(window.contentItem, {path, value}) as Prompt
+        dialog.open()
     }
     function move(path: string) {
         destinations.path = path
@@ -146,19 +146,22 @@ WindowFrame {
     function remove(path: string) {
         if (!confirmDeletion) Workspace.trash(path)
         else {
-            removePrompt.path = path
-            removePrompt.open()
+            const dialog = removePrompt.createObject(window.contentItem, {path}) as Prompt
+            dialog.open()
         }
     }
-    Prompt {
+    Component {
         id: removePrompt
-        objectName: "removePrompt"
-        property string path
-        heading: qsTr("Move “%1” to trash?").arg(path.split("/").pop())
-        message: qsTr("You can restore it from the trash.")
-        acceptText: qsTr("Move to trash")
-        destructive: true
-        onAccepted: { Workspace.trash(path); close() }
+        Prompt {
+            objectName: "removePrompt"
+            required property string path
+            heading: qsTr("Move “%1” to trash?").arg(path.split("/").pop())
+            message: qsTr("You can restore it from the trash.")
+            acceptText: qsTr("Move to trash")
+            destructive: true
+            onAccepted: { Workspace.trash(path); close() }
+            onClosed: destroy()
+        }
     }
 
     onClosing: close => {
@@ -193,20 +196,22 @@ WindowFrame {
         title: creating ? qsTr("Choose where to create the folder") : qsTr("Open a folder")
         onAccepted: {
             if (creating) {
-                create.value = qsTr("New folder")
-                create.message = ""
-                create.open()
+                const dialog = create.createObject(window.contentItem, {value: qsTr("New folder")}) as Prompt
+                dialog.open()
             } else Workspace.openFolder(selectedFolder)
         }
     }
-    Prompt {
+    Component {
         id: create
-        heading: qsTr("Create a folder")
-        acceptText: qsTr("Create")
-        editing: true
-        onAccepted: name => {
-            if (Workspace.createFolder(picker.selectedFolder,name)) close()
-            else message = Workspace.error
+        Prompt {
+            heading: qsTr("Create a folder")
+            acceptText: qsTr("Create")
+            editing: true
+            onAccepted: name => {
+                if (Workspace.createFolder(picker.selectedFolder,name)) close()
+                else message = Workspace.error
+            }
+            onClosed: destroy()
         }
     }
     Sidebar {
@@ -258,31 +263,44 @@ WindowFrame {
         page: window.mode
         onSelected: window.showNotes()
     }
-    Welcome {
-        objectName: "welcome"
+    // The folder is restored between loading the window and showing it.
+    Loader {
         parent: window.pageItem
         anchors.centerIn: parent
-        visible: !window.hasFolder && window.mode === "notes"
-        lag: window.lag
-        opened: window.opened
-        onOpenFolder: window.chooseFolder()
-        onCreateFolder: { picker.creating = true; picker.open() }
+        active: window.visible && !window.hasFolder
+        visible: window.mode === "notes"
+        sourceComponent: Welcome {
+            objectName: "welcome"
+            lag: window.lag
+            opened: window.opened
+            onOpenFolder: window.chooseFolder()
+            onCreateFolder: { picker.creating = true; picker.open() }
+        }
     }
-    TrashView {
+    Loader {
         parent: window.pageItem
         anchors.fill: parent
-        visible: window.mode === "trash"
-        lag: window.lag
-        onRestored: window.showNotes()
+        // Show the shelf once it can take focus and play its arrival.
+        onLoaded: (item as Item).visible = true
+        sourceComponent: window.mode === "trash" ? trash : window.mode === "drafts" ? drafts : null
     }
-    DraftsView {
-        objectName: "drafts"
-        parent: window.pageItem
-        anchors.fill: parent
-        visible: window.mode === "drafts"
-        lag: window.lag
-        onOpened: window.showNotes()
-        onFinished: window.showNotes()
+    Component {
+        id: trash
+        TrashView {
+            visible: false
+            lag: window.lag
+            onRestored: window.showNotes()
+        }
+    }
+    Component {
+        id: drafts
+        DraftsView {
+            objectName: "drafts"
+            visible: false
+            lag: window.lag
+            onOpened: window.showNotes()
+            onFinished: window.showNotes()
+        }
     }
     // News comes out from under the tabs and pushes the note down.
     Arrival { id: fall }
@@ -364,15 +382,18 @@ WindowFrame {
     }
 
     Toast { id: notice; objectName: "notice"; onTriggered: Workspace.acceptOffer() }
-    Prompt {
+    Component {
         id: edit
-        property string path
-        editing: true
-        heading: qsTr("Rename")
-        acceptText: qsTr("Rename")
-        onAccepted: name => {
-            if (Workspace.rename(path,name)) close()
-            else message = Workspace.error
+        Prompt {
+            required property string path
+            editing: true
+            heading: qsTr("Rename")
+            acceptText: qsTr("Rename")
+            onAccepted: name => {
+                if (Workspace.rename(path,name)) close()
+                else message = Workspace.error
+            }
+            onClosed: destroy()
         }
     }
     PopupMenu {
@@ -405,10 +426,10 @@ WindowFrame {
         id: destinations
         objectName: "destinations"
         property string path
-        readonly property list<string> dirs: [""].concat(Array.from(Workspace.tree.directories).filter(
-            dir => dir !== path && !dir.startsWith(path + "/")))
-        model: dirs.map(dir => ({text: dir || Workspace.folderName,icon: "folder"}))
-        onTriggered: index => Workspace.move(path,dirs[index])
+        model: prepared ? [""].concat(Array.from(Workspace.tree.directories).filter(
+            dir => dir !== path && !dir.startsWith(path + "/"))).map(
+            dir => ({text: dir || Workspace.folderName, icon: "folder", dir})) : []
+        onTriggered: (index, choice) => Workspace.move(path, choice.dir)
     }
 
     Shortcut { sequence: Settings.shortcuts.newNote; enabled: window.hasFolder; onActivated: Workspace.newNote() }

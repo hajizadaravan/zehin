@@ -9,6 +9,45 @@ class TreeTest : public QObject
     Q_OBJECT
   private slots:
 
+    void openingAFolderPublishesTheRestoredTreeOnce()
+    {
+        Folder f;
+        f.write("A/B/Qeyd.md");
+        {
+            Workspace w;
+            QVERIFY(w.openFolder(f.url()));
+            w.tree()->reveal("A/B/Qeyd.md");
+            QVERIFY(w.finish());
+        }
+        Workspace w;
+        QSignalSpy rebuilt(w.tree(), &TreeModel::rebuilt);
+        QVERIFY(w.openFolder(f.url()));
+        QCOMPARE(w.tree()->rowCount(), 3);
+        QCOMPARE(rebuilt.size(), 1);
+        w.tree()->setFilter("qeyd");
+        QCOMPARE(w.tree()->pathAt(2), "A/B/Qeyd.md");
+    }
+
+    void watchingNoteContentStillCatchesChangesToTheTree()
+    {
+        Folder f;
+        f.write("Mətn.md", "one\n");
+        Workspace w;
+        QVERIFY(w.openFolder(f.url()));
+        QVERIFY(w.tabs()->open("Mətn.md"));
+        auto *note = w.tabs()->note();
+        f.write("Mətn.md", "one\niki\n");
+        QTRY_COMPARE(note->line(1), QString("iki"));
+
+        f.write("Mətn.md", "one\niki\nüç\n");
+        f.write("A/Şəki.md");
+        QTRY_VERIFY(w.tree()->contains("A/Şəki.md"));
+        QTRY_COMPARE(note->line(2), QString("üç"));
+        QVERIFY(QFile::rename(f.file("Mətn.md"), f.file("Başqa.md")));
+        QTRY_VERIFY(!w.tree()->contains("Mətn.md"));
+        QVERIFY(w.tree()->contains("Başqa.md"));
+    }
+
     void treeKeepsOpenFoldersAfterARefresh()
     {
         Folder f;

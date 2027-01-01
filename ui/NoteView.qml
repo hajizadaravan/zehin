@@ -226,7 +226,8 @@ Item {
                 }
             }
             Label {
-                visible: body.note !== null && body.note.words === 0 && !body.activeFocus && body.contentHeight < body.headerHeight + 110
+                visible: view.visible && !body.activeFocus && body.contentHeight < body.headerHeight + 110
+                      && body.note !== null && body.note.displayWords === 0
                 x: Math.max(16,(body.width - body.style.lineWidth) / 2 + 10)
                 y: body.headerHeight - body.contentY + Settings.paragraphGap
                 text: qsTr("Start writing…")

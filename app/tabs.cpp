@@ -47,6 +47,8 @@ QList<Note *> Tabs::notes() const
 
 int Tabs::indexOf(const QString &path) const
 {
+    if (restoring)
+        return restoring->value(path, -1);
     for (int i = 0; i < rowCount(); ++i)
         if (items[i].path == path)
             return i;
@@ -106,6 +108,11 @@ void Tabs::setCurrent(int i)
 {
     if (i < 0 || i >= rowCount() || i == active)
         return;
+    if (restoring)
+    {
+        active = i;
+        return;
+    }
     remember();
     if (note())
     {
@@ -135,7 +142,17 @@ bool Tabs::open(const QString &path, bool inNew)
     const auto real = QFileInfo(absolute).canonicalFilePath();
     if (!real.isEmpty() && real != absolute && !QFileInfo(real).isFile())
         return false;
-    if (!real.isEmpty())
+    if (!real.isEmpty() && restoring)
+    {
+        const int row = restoring->value(real, -1);
+        if (row >= 0)
+        {
+            restoring->insert(path, row);
+            setCurrent(row);
+            return true;
+        }
+    }
+    else if (!real.isEmpty())
     {
         for (int i = 0; i < rowCount(); ++i)
         {
@@ -183,6 +200,14 @@ bool Tabs::open(const QString &path, bool inNew)
         items[active] = Tab{path, raw};
         emit dataChanged(index(active), index(active));
         present();
+    }
+    else if (restoring)
+    {
+        active = rowCount();
+        items.append(Tab{path, raw});
+        restoring->insert(path, active);
+        if (!real.isEmpty())
+            restoring->insert(real, active);
     }
     else
     {
@@ -382,11 +407,9 @@ void Tabs::reset(const QString &folder, const QJsonObject &state)
     previous.clear();
     next.clear();
     root = folder;
-    endResetModel();
-    emit countChanged();
-    navigating = true;
-    auto attached = editor;
-    editor = nullptr;
+    // Publish the selection once. Selecting each tab in turn would lay out
+    // its text, count its words and expand its parent folders.
+    restoring.emplace();
     for (auto value : state["tabs"].toArray())
     {
         const auto entry = value.toObject();
@@ -396,10 +419,10 @@ void Tabs::reset(const QString &folder, const QJsonObject &state)
         tab.pinned = entry["pinned"].toBool();
         tab.cursor = {size_t(entry["line"].toInt()), size_t(entry["col"].toInt())};
         tab.y = entry["scroll"].toDouble();
-        emit dataChanged(index(active), index(active), {Pinned});
     }
     setCurrent(indexOf(state["current"].toString()));
-    navigating = false;
-    editor = attached;
+    restoring.reset();
+    endResetModel();
+    emit countChanged();
     present();
 }

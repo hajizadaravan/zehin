@@ -166,6 +166,84 @@ fn words_ignore_metadata_code_and_destinations() {
     )
 }
 #[test]
+fn background_words_follow_text_and_block_changes() {
+    let mut d = doc(&"ə **işıq** e\u{301} 👍 [çay](https://example.org)\r\n".repeat(1200));
+    let mut batch = d.word_batch().unwrap();
+    d.replace(Pos::default(), Pos { line: 0, col: 1 }, "söz iki");
+    batch.count();
+    d.accept_words(&batch);
+    assert!(d.word_batch().is_some());
+    assert_eq!(d.words(), 4801);
+    assert!(d.word_batch().is_none());
+
+    // The text is unchanged on all but the first line. It is now code.
+    let mut d = doc(&"bir iki\n".repeat(1200));
+    let mut batch = d.word_batch().unwrap();
+    d.replace(Pos::default(), Pos { line: 0, col: 7 }, "```");
+    batch.count();
+    d.accept_words(&batch);
+    while let Some(mut batch) = d.word_batch() {
+        batch.count();
+        d.accept_words(&batch);
+    }
+    assert_eq!(d.words(), 0);
+    d.undo();
+    assert_eq!(d.words(), 2400);
+    d.redo();
+    assert_eq!(d.words(), 0);
+}
+
+#[test]
+fn background_words_survive_shortening_and_a_synchronous_read() {
+    let mut d = doc(&"şirin su\n".repeat(900));
+    let mut batch = d.word_batch().unwrap();
+    d.set_to("elə 👍 belə".as_bytes()).unwrap();
+    assert_eq!(d.words(), 2);
+    batch.count();
+    d.accept_words(&batch);
+    assert_eq!(d.words(), 2);
+    d.undo();
+    while let Some(mut batch) = d.word_batch() {
+        batch.count();
+        d.accept_words(&batch);
+    }
+    assert_eq!(d.words(), 1800);
+    let end = Pos { line: 105, col: 0 };
+    d.replace(end, end, "bir ");
+    assert!(d.word_batch().is_none());
+    assert_eq!(d.words(), 1801);
+}
+
+#[test]
+fn background_words_match_the_visible_unicode_text() {
+    use unicode_segmentation::UnicodeSegmentation;
+
+    let sample = "---\na: 1\n---\n> [!tip] 📚\n> Əl **işi** və e\u{301}lan\n\n\
+                  | ad | yer |\n|---|---|\n| [[Əli\\|dost]] | [Bakı](https://a.az) |\n\
+                  👍 [**tünd** *qırmızı*](a) ==işıq== #yazı \n3. 中 文 👨‍👩‍👦 birlikdə\n\
+                  ```rs\nignore me\n```\n";
+    let d = doc(&sample.repeat(40));
+    let mut expected = 0;
+    for i in 0..d.line_count() {
+        if matches!(d.block(i).kind, Meta | Fence | Code) {
+            continue;
+        }
+        let mut visible = d.line(i).to_owned();
+        for s in d.spans(i).iter().rev().filter(|s| s.style == MARKER) {
+            let from = byte_at(&visible, s.from as usize);
+            let to = byte_at(&visible, s.to as usize);
+            visible.replace_range(from..to, "");
+        }
+        expected += visible.unicode_words().count();
+    }
+    while let Some(mut batch) = d.word_batch() {
+        batch.count();
+        d.accept_words(&batch);
+    }
+    assert_eq!(d.words(), expected);
+}
+
+#[test]
 fn blocks_follow_edits() {
     let sample = "---\na: 1\n---\n## Zal\n```ts\ncode\n```\na|b\n--|--\n1|2\n> ə\n\n> [!tip]- ə\n> - b\n> c\nd\n";
     let mut d = doc(sample);
@@ -205,6 +283,7 @@ fn blocks_follow_edits() {
             ][rand() % 11],
         );
         let fresh = Document::from_bytes(&d.to_bytes()).unwrap();
+        assert_eq!(d.words(), fresh.words(), "edit {j}");
         for i in 0..d.line_count() {
             assert_eq!(
                 d.block(i),
@@ -241,6 +320,10 @@ fn huge_paste_stays_plain() {
     };
     d.replace(p, p, "ə");
     assert!(d.spans(0).is_empty());
+    let mut batch = d.word_batch().unwrap();
+    batch.count();
+    d.accept_words(&batch);
+    assert!(d.word_batch().is_none());
     assert_eq!(d.words(), 1);
 }
 

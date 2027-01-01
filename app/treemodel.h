@@ -33,7 +33,7 @@ class TreeModel : public QAbstractListModel
 
     QHash<int, QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &, int) const override;
-    void load(ZVault *vault);
+    void load(ZVault *vault, const QStringList &folders = {});
     void relocate(const QString &path, const QString &to);
 
     QStringList directories() const { return dirs; }
@@ -63,7 +63,8 @@ class TreeModel : public QAbstractListModel
   private:
     struct Entry
     {
-        QString path, name, key;
+        QString path, name;
+        mutable QString key;
         int depth, parent, children;
         bool folder;
     };
@@ -76,6 +77,7 @@ class TreeModel : public QAbstractListModel
     ZVault *vault = nullptr;
     QString query;
     QString fold(const QString &) const;
+    const QString &searchKey(const Entry &) const;
     QVector<int> listed() const;
     void unfold();
 };

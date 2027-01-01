@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::{Block, byte_at, utf16_len};
+use crate::{byte_at, utf16_len};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Pos {
@@ -61,6 +61,12 @@ pub(crate) fn lines(s: &str) -> Vec<Line> {
     lines
 }
 
+fn file_lines(bytes: &[u8]) -> Result<(Vec<Line>, bool), NotText> {
+    let text = std::str::from_utf8(bytes).map_err(|_| NotText)?;
+    let body = text.strip_prefix('\u{feff}');
+    Ok((lines(body.unwrap_or(text)), body.is_some()))
+}
+
 // Lines that differ between two versions, as one range: first, removed, added.
 pub(crate) fn span(old: &[Line], new: &[Line]) -> (usize, usize, usize) {
     let first = old.iter().zip(new).take_while(|(a, b)| a == b).count();
@@ -115,7 +121,6 @@ struct Hunk {
     first: usize,
     removed: usize,
     lines: Vec<Line>,
-    rows: Vec<(Block, usize)>,
 }
 
 /// Line edits worked out away from the document, highest position first.
@@ -125,15 +130,13 @@ pub(crate) struct Patch {
 }
 
 impl Patch {
-    // Diffing, splitting and counting words cost milliseconds in a long
-    // note. All of it happens here, before the document is touched.
+    // Only the text is needed here. The receiving document updates its blocks
+    // and a visible view can request word counts for any lines that changed.
     pub fn between(old: &[u8], new: &[u8]) -> Result<Self, NotText> {
-        let text = std::str::from_utf8(old).map_err(|_| NotText)?;
-        let body = text.strip_prefix('\u{feff}');
-        let before = lines(body.unwrap_or(text));
-        let next = Document::from_bytes(new)?;
-        let bom = (body.is_some() != next.bom).then_some(next.bom);
-        let (first, removed, added) = span(&before, &next.lines);
+        let (before, old_bom) = file_lines(old)?;
+        let (next, new_bom) = file_lines(new)?;
+        let bom = (old_bom != new_bom).then_some(new_bom);
+        let (first, removed, added) = span(&before, &next);
         let mut ranges = Vec::new();
         if !crate::merge::unanchored(old, new) {
             let mut opts = diffy::DiffOptions::new();
@@ -151,10 +154,10 @@ impl Patch {
         // The diff does not see the empty line after a final line break.
         let (mut a, mut b) = (0, 0);
         let exact = ranges.iter().rev().all(|r| {
-            let same = before[a..r.0] == next.lines[b..r.2];
+            let same = before[a..r.0] == next[b..r.2];
             (a, b) = (r.0 + r.1, r.2 + r.3);
             same
-        }) && before[a..] == next.lines[b..];
+        }) && before[a..] == next[b..];
         if !exact || ranges.len() > 64 || ranges.is_empty() && bom.is_some() {
             ranges = vec![(first, removed, first, added)];
         }
@@ -164,8 +167,7 @@ impl Patch {
             .map(|(first, removed, from, added)| Hunk {
                 first,
                 removed,
-                lines: next.lines[from..from + added].to_vec(),
-                rows: (from..from + added).map(|i| next.row(i)).collect(),
+                lines: next[from..from + added].to_vec(),
             })
             .collect();
         Ok(Self { hunks, bom })
@@ -202,9 +204,7 @@ pub struct Document {
 
 impl Document {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, NotText> {
-        let text = std::str::from_utf8(bytes).map_err(|_| NotText)?;
-        let body = text.strip_prefix('\u{feff}');
-        let lines = lines(body.unwrap_or(text));
+        let (lines, bom) = file_lines(bytes)?;
         let mut markdown = crate::markdown::Markdown::default();
         markdown.update(&lines, 0, 0, lines.len());
         Ok(Self {
@@ -217,7 +217,7 @@ impl Document {
                 other => other,
             },
             lines,
-            bom: body.is_some(),
+            bom,
         })
     }
 
@@ -410,7 +410,6 @@ impl Document {
             });
             self.markdown
                 .update(&self.lines, c.first, c.removed, c.added);
-            self.markdown.count(h.first, h.rows);
             changes.push(c);
         }
         step.parts.reverse();
@@ -532,6 +531,22 @@ mod tests {
             assert_eq!(d.block(i), fresh.block(i), "{shown:?} {i}");
             assert_eq!(d.spans(i), fresh.spans(i), "{shown:?} {i}");
         }
+    }
+
+    #[test]
+    fn an_outside_edit_waits_for_a_reader_to_count_words() {
+        let before = b"old";
+        let after = "ə **bir**\r\n".repeat(800);
+        let mut d = Document::from_bytes(before).unwrap();
+        assert_eq!(d.words(), 1);
+        let patch = Patch::between(before, after.as_bytes()).unwrap();
+        d.adopt(patch, &[]).unwrap();
+        assert!(d.word_batch().is_some());
+        assert_eq!(d.words(), 1600);
+        d.undo();
+        assert_eq!(d.words(), 1);
+        d.redo();
+        assert_eq!(d.words(), 1600);
     }
 
     // Both sides edit at random. The way back and forth has to agree with a

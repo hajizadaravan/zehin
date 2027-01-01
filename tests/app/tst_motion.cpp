@@ -121,7 +121,10 @@ class Motion : public QObject
              }},
             {"news about the note", [=, &win] { win.item("problem")->setProperty("text", "Dəyişib"); }},
             {"no news", [=, &win] { win.item("problem")->setProperty("text", ""); }},
-            {"a question", [=, &win] { QMetaObject::invokeMethod(win.item("removePrompt"), "open"); }},
+            {"a question", [=, &win] {
+                 settings(win)->setProperty("askBeforeDeleting", true);
+                 QMetaObject::invokeMethod(frame, "remove", QString("Site/Payments.md"));
+             }},
             {"no answer", [=, &win] { QMetaObject::invokeMethod(win.item("removePrompt"), "close"); }},
             {"settings", [=] { frame->setProperty("mode", "settings"); }},
             {"another setting", [=] { point(frame, item("setting-language")->mapToScene({40, 20}).toPoint()); }},

@@ -18,7 +18,9 @@ T.Popup {
     property var model: []
     property int currentIndex: -1
     property int highlightedIndex: -1
-    signal triggered(int index)
+    signal triggered(int index, var choice)
+    // Measure before positioning the menu, and keep the model through the fade.
+    property bool prepared: false
 
     property Item place
     // Where the pointer is inside the place, or -1 without one.
@@ -45,14 +47,36 @@ T.Popup {
     focus: true
     margins: Style.inset
     padding: Style.menuPadding
-    implicitWidth: Math.max(Style.menuWidth, rows.implicitWidth + padding * 2)
-    implicitHeight: rows.implicitHeight + padding * 2
+    // Include long names outside the viewport without making a button for every folder.
+    FontMetrics { id: labels; font: Style.mediumFont }
+    FontMetrics { id: keys; font: Style.keyFont }
+    readonly property size extent: {
+        if (!prepared) return Qt.size(0, 0)
+        let widest = 0, total = 0
+        for (let i = 0; i < model.length; ++i) {
+            const row = model[i]
+            if (row.separator) {
+                total += Style.inset + Style.hairline
+                continue
+            }
+            total += Style.field
+            let w = Math.ceil(labels.advanceWidth(typeof row === "string" ? row : row.text ?? ""))
+            if (row.icon) w += Style.menuGap + Style.smallIcon
+            if (i === currentIndex || row.checked) w += Style.menuGap + Style.smallIcon
+            else if (row.shortcut) w += Style.menuGap + Math.ceil(keys.advanceWidth(row.shortcut))
+            widest = Math.max(widest, w)
+        }
+        return Qt.size(widest + 2 * Style.menuInset, total)
+    }
+    implicitWidth: Math.max(Style.menuWidth, extent.width + padding * 2)
+    implicitHeight: extent.height + padding * 2
     height: Math.min(implicitHeight, room)
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
     function hang(item: Item, pointer: real) {
         place = item
         at = pointer
+        prepared = true
         join()
         open()
     }
@@ -91,34 +115,36 @@ T.Popup {
         let index = highlightedIndex
         if (index < 0 && step < 0)
             index = 0
-        for (let i = 0; i < entries.count; ++i) {
-            index = (index + step + entries.count) % entries.count
-            const entry = entries.itemAt(index)
-            if (!entry.enabled)
+        for (let i = 0; i < model.length; ++i) {
+            index = (index + step + model.length) % model.length
+            if (!available(index))
                 continue
             highlightedIndex = index
-            if (entry.y < scroll.contentY)
-                scroll.contentY = entry.y
-            else if (entry.y + entry.height > scroll.contentY + scroll.height)
-                scroll.contentY = entry.y + entry.height - scroll.height
+            scroll.positionViewAtIndex(index, ListView.Contain)
             return
         }
     }
 
+    function available(index: int): bool {
+        return index >= 0 && index < model.length && !model[index].separator && model[index].enabled !== false
+    }
+
     function pick(index: int) {
-        const entry = entries.itemAt(index)
-        if (entry && entry.enabled) {
+        if (available(index)) {
+            const choice = model[index]
             close()
-            triggered(index)
+            triggered(index, choice)
         }
     }
 
     onAboutToShow: {
+        prepared = true
         leaving = false
-        scroll.contentY = 0
+        scroll.positionViewAtBeginning()
         highlightedIndex = currentIndex
     }
     onAboutToHide: leaving = true
+    onClosed: prepared = false
 
     // The whole menu is there in the first frame and only settles into its place.
     enter: Transition {
@@ -190,11 +216,16 @@ T.Popup {
         }
     }
 
-    contentItem: Flickable {
+    contentItem: ListView {
         id: scroll
         focus: true
         clip: true
-        contentHeight: rows.implicitHeight
+        // Only now is the height limited to the room above or below the button.
+        model: menu.visible ? menu.model : null
+        currentIndex: -1
+        keyNavigationEnabled: false
+        cacheBuffer: 0
+        reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
         transform: Translate { y: menu.lift }
         Keys.onUpPressed: menu.move(-1)
@@ -203,78 +234,71 @@ T.Popup {
         Keys.onEnterPressed: menu.pick(menu.highlightedIndex)
         Keys.onSpacePressed: menu.pick(menu.highlightedIndex)
 
-        ColumnLayout {
-            id: rows
-            spacing: 0
+        delegate: Pressable {
+            id: entry
+
+            required property int index
+            required property var modelData
+            readonly property bool separator: !!modelData.separator
+            readonly property bool selected: index === menu.currentIndex || !!modelData.checked
+            readonly property bool lit: enabled && index === menu.highlightedIndex
+            readonly property color danger: lit ? Style.bad : Style.badOnLink
+
             width: scroll.width
-            Repeater {
-                id: entries
-                model: menu.model
-                Pressable {
-                    id: entry
+            implicitHeight: separator ? Style.inset + Style.hairline : Style.field
+            horizontalPadding: Style.menuInset
+            text: typeof modelData === "string" ? modelData : modelData.text ?? ""
+            enabled: !separator && modelData.enabled !== false
+            opacity: enabled || separator ? 1 : Style.disabledOpacity
+            focusPolicy: Qt.NoFocus
+            // A ListView can focus its first delegate even with key navigation off.
+            Keys.forwardTo: [scroll]
+            Accessible.role: separator ? Accessible.Separator : Accessible.MenuItem
+            foreground: modelData.danger ? danger : Style.ink
+            fill: lit ? Style.page : Style.clear
+            corner: Style.smallRadius
+            onHoveredChanged: {
+                if (hovered && enabled)
+                    menu.highlightedIndex = index
+            }
+            onClicked: menu.pick(index)
 
-                    required property int index
-                    required property var modelData
-                    readonly property bool separator: !!modelData.separator
-                    readonly property bool selected: index === menu.currentIndex || !!modelData.checked
-                    readonly property bool lit: enabled && index === menu.highlightedIndex
-                    readonly property color danger: lit ? Style.bad : Style.badOnLink
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                height: Style.hairline
+                color: Style.link2
+                visible: entry.separator
+            }
 
+            contentItem: RowLayout {
+                visible: !entry.separator
+                spacing: Style.menuGap
+                Icon {
+                    name: entry.modelData.icon ?? ""
+                    visible: name.length > 0
+                    size: Style.smallIcon
+                    color: entry.modelData.danger ? entry.danger : Style.ink2
+                }
+                Text {
                     Layout.fillWidth: true
-                    implicitHeight: separator ? Style.inset + Style.hairline : Style.field
-                    horizontalPadding: Style.menuInset
-                    text: typeof modelData === "string" ? modelData : modelData.text ?? ""
-                    enabled: !separator && modelData.enabled !== false
-                    opacity: enabled || separator ? 1 : Style.disabledOpacity
-                    focusPolicy: Qt.NoFocus
-                    Accessible.role: separator ? Accessible.Separator : Accessible.MenuItem
-                    foreground: modelData.danger ? danger : Style.ink
-                    fill: lit ? Style.page : Style.clear
-                    corner: Style.smallRadius
-                    onHoveredChanged: {
-                        if (hovered && enabled)
-                            menu.highlightedIndex = index
-                    }
-                    onClicked: menu.pick(index)
-
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        height: Style.hairline
-                        color: Style.link2
-                        visible: entry.separator
-                    }
-
-                    contentItem: RowLayout {
-                        visible: !entry.separator
-                        spacing: Style.menuGap
-                        Icon {
-                            name: entry.modelData.icon ?? ""
-                            visible: name.length > 0
-                            size: Style.smallIcon
-                            color: entry.modelData.danger ? entry.danger : Style.ink2
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: entry.text
-                            textFormat: Text.PlainText
-                            color: entry.foreground
-                            font: Style.mediumFont
-                        }
-                        Icon {
-                            size: Style.smallIcon
-                            name: "check"
-                            visible: entry.selected
-                        }
-                        Text {
-                            text: entry.modelData.shortcut ?? ""
-                            visible: !entry.selected && text.length > 0
-                            textFormat: Text.PlainText
-                            color: Style.ink2
-                            font: Style.keyFont
-                        }
-                    }
+                    elide: Text.ElideRight
+                    text: entry.text
+                    textFormat: Text.PlainText
+                    color: entry.foreground
+                    font: Style.mediumFont
+                }
+                Icon {
+                    size: Style.smallIcon
+                    name: "check"
+                    visible: entry.selected
+                }
+                Text {
+                    text: entry.modelData.shortcut ?? ""
+                    visible: !entry.selected && text.length > 0
+                    textFormat: Text.PlainText
+                    color: Style.ink2
+                    font: Style.keyFont
                 }
             }
         }

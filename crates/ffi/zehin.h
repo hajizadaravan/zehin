@@ -14,6 +14,7 @@ extern "C" {
 // Each handle has one owner. Copy borrowed results before the next call on it.
 // Text is UTF-8, lengths are bytes, columns count UTF-16 units.
 typedef struct ZNote ZNote;
+typedef struct ZWordBatch ZWordBatch;
 typedef struct ZDraft ZDraft;
 typedef struct ZVault ZVault;
 typedef struct ZWatch ZWatch;
@@ -43,6 +44,7 @@ enum ZName { ZValid, ZEmpty, ZReserved, ZTaken };
 ZText z_error(void);
 ZNote *z_note_open(ZText path, ZText state);
 void z_note_close(ZNote *);
+void z_note_prepare_for_editing(ZNote *);
 size_t z_note_line_count(const ZNote *);
 ZText z_note_line(const ZNote *, size_t);
 ZText z_note_slice(ZNote *, ZPos, ZPos);
@@ -56,6 +58,12 @@ ZLinked z_note_link(ZNote *, ZPos);
 size_t z_note_property_count(ZNote *);
 ZProperty z_note_property(ZNote *, size_t);
 size_t z_note_words(const ZNote *);
+// Null when z_note_words is ready. The batch owns its text and can be counted
+// on another thread. Accept it on the note's thread, then close it.
+ZWordBatch *z_note_word_batch(const ZNote *);
+void z_word_batch_count(ZWordBatch *);
+void z_note_accept_words(const ZNote *, const ZWordBatch *);
+void z_word_batch_close(ZWordBatch *);
 bool z_note_dirty(const ZNote *);
 bool z_note_recovered(const ZNote *);
 bool z_note_recovery_damaged(const ZNote *);

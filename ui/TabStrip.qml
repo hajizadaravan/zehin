@@ -125,7 +125,12 @@ Item {
                 height: list.height
                 topLeftRadius: Style.radius
                 topRightRadius: Style.radius
-                color: menu.held ? Style.link : active ? sheet.going ? Style.clear : Style.page : hover.hovered ? Style.ground2 : Style.clear
+                property PopupMenu menu
+                function showMenu(at: real) {
+                    if (!menu) menu = contextMenu.createObject(tab) as PopupMenu
+                    menu.hang(tab, at)
+                }
+                color: menu?.held ? Style.link : active ? sheet.going ? Style.clear : Style.page : hover.hovered ? Style.ground2 : Style.clear
                 HoverHandler { id: hover }
                 Pressable {
                     id: name
@@ -139,7 +144,7 @@ Item {
                     onActiveFocusChanged: if (activeFocus) list.positionViewAtIndex(tab.index,ListView.Contain)
                     Keys.onPressed: event => {
                         if (event.key===Qt.Key_Menu || (event.key===Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)) {
-                            menu.hang(tab,-1)
+                            tab.showMenu(-1)
                             event.accepted = true
                         }
                     }
@@ -154,7 +159,7 @@ Item {
                             color: tab.active ? Style.ink : Style.ink2
                         }
                     }
-                    Tooltip { text: tab.path; visible: name.hovered && !menu.visible }
+                    Pressable.Hint { text: tab.path; wanted: name.hovered && !tab.menu?.visible }
                 }
                 IconButton {
                     width: 20
@@ -174,19 +179,21 @@ Item {
                 }
                 TapHandler {
                     acceptedButtons: Qt.RightButton
-                    onPressedChanged: if (pressed) menu.hang(tab,point.position.x)
+                    onPressedChanged: if (pressed) tab.showMenu(point.position.x)
                 }
-                PopupMenu {
-                    id: menu
-                    objectName: "tabMenu"
-                    model: [{text: tab.pinned ? qsTr("Unpin") : qsTr("Pin"), icon:"pin"},
-                            {text: qsTr("Move left"), enabled: tab.index>0, icon:"back"},
-                            {text: qsTr("Move right"), enabled: tab.index+1 < list.count, icon:"fwd"},
-                            {text: qsTr("Close tab"), icon:"x", shortcut:Settings.shortcuts.closeTab}]
-                    onTriggered: i => {
-                        if (i === 0) Workspace.tabs.pin(tab.index)
-                        if (i === 1 || i === 2) Workspace.tabs.move(tab.index,tab.index + (i === 1 ? -1 : 1))
-                        if (i === 3) Workspace.tabs.close(tab.index)
+                Component {
+                    id: contextMenu
+                    PopupMenu {
+                        objectName: "tabMenu"
+                        model: [{text: tab.pinned ? qsTr("Unpin") : qsTr("Pin"), icon:"pin"},
+                                {text: qsTr("Move left"), enabled: tab.index>0, icon:"back"},
+                                {text: qsTr("Move right"), enabled: tab.index+1 < list.count, icon:"fwd"},
+                                {text: qsTr("Close tab"), icon:"x", shortcut:Settings.shortcuts.closeTab}]
+                        onTriggered: i => {
+                            if (i === 0) Workspace.tabs.pin(tab.index)
+                            if (i === 1 || i === 2) Workspace.tabs.move(tab.index,tab.index + (i === 1 ? -1 : 1))
+                            if (i === 3) Workspace.tabs.close(tab.index)
+                        }
                     }
                 }
             }

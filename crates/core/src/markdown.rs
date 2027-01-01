@@ -4,7 +4,7 @@
 
 use crate::{Change, Document, Pos, byte_at, document::Line, utf16_len};
 use pulldown_cmark::{Event, Options, Parser, Tag};
-use std::{cell::OnceCell, ops::Range};
+use std::{cell::Cell, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 
 #[repr(u8)]
@@ -322,10 +322,21 @@ struct Row {
     // Store the distance to the first line. Inserting above a block never
     // invalidates its metadata or its cached word count.
     block: Block,
-    words: OnceCell<usize>,
+    // Zero means unknown. A count plus one fits, even for a line of isize::MAX bytes.
+    words: Cell<usize>,
+}
+impl Row {
+    fn count(&self) -> Option<usize> {
+        self.words.get().checked_sub(1)
+    }
 }
 #[derive(Default)]
-pub(crate) struct Markdown(Vec<Row>);
+pub(crate) struct Markdown {
+    rows: Vec<Row>,
+    // Includes every cached row. Only rows in pending may still need counting.
+    total: Cell<usize>,
+    pending: Cell<Range<usize>>,
+}
 impl Markdown {
     pub fn update(&mut self, lines: &[Line], first: usize, removed: usize, added: usize) {
         let mut i = first;
@@ -333,22 +344,28 @@ impl Markdown {
         // anywhere can turn an initial rule into front matter.
         if i > 0 {
             i -= 1;
-            i -= self.0[i].block.first as usize;
+            i -= self.rows[i].block.first as usize;
         }
         if lines[0].text.trim() == "---"
             && self
-                .0
+                .rows
                 .first()
                 .is_none_or(|r| r.block.kind != Kind::Meta || first < r.block.count as usize)
         {
             i = 0;
         }
-        self.0
-            .splice(first..first + removed, (0..added).map(|_| Row::default()));
+        let mut changed = first..first + added;
+        let total = self.total.get_mut();
+        for row in self
+            .rows
+            .splice(first..first + removed, (0..added).map(|_| Row::default()))
+        {
+            *total -= row.count().unwrap_or(0);
+        }
         while i < lines.len() {
             let (mut b, closed) = scan(lines, i);
             b.first = 0;
-            if i >= first + added && self.0[i].block == b {
+            if i >= first + added && self.rows[i].block == b {
                 break;
             }
             for offset in 0..b.count {
@@ -365,28 +382,41 @@ impl Markdown {
                 if b.kind == Kind::Fence && offset > 0 && !(closed && offset + 1 == b.count) {
                     line.kind = Kind::Code;
                 }
-                self.0[i + offset as usize] = Row {
-                    block: line,
-                    words: OnceCell::new(),
-                };
+                let at = i + offset as usize;
+                let row = &mut self.rows[at];
+                if row.block != line {
+                    *total -= row.count().unwrap_or(0);
+                    let empty = matches!(line.kind, Kind::Code | Kind::Fence | Kind::Meta)
+                        || lines[at].text.is_empty();
+                    row.words.set(usize::from(empty));
+                    row.block = line;
+                    changed.start = changed.start.min(at);
+                    changed.end = changed.end.max(at + 1);
+                }
             }
             i += b.count as usize;
         }
+        let pending = self.pending.get_mut();
+        if pending.start == pending.end {
+            *pending = changed;
+        } else {
+            pending.start = pending.start.min(changed.start);
+            pending.end = changed.end.max(pending.end.saturating_sub(removed) + added);
+        }
     }
 
-    // Take over word counts made elsewhere for lines that mean the same here.
-    pub fn count(&mut self, first: usize, rows: Vec<(Block, usize)>) {
-        for (row, (block, words)) in self.0[first..].iter_mut().zip(rows) {
-            if row.block == block {
-                row.words = OnceCell::from(words);
-            }
+    fn remember(&self, i: usize, words: usize) {
+        let row = &self.rows[i];
+        if row.count().is_none() {
+            row.words.set(words + 1);
+            self.total.set(self.total.get() + words);
         }
     }
 }
 
 impl Document {
     pub fn block(&self, i: usize) -> Block {
-        let mut b = self.markdown.0[i].block;
+        let mut b = self.markdown.rows[i].block;
         b.first = i as u32 - b.first;
         b
     }
@@ -408,26 +438,10 @@ impl Document {
     }
     pub fn spans(&self, i: usize) -> Vec<Span> {
         let b = self.block(i);
-        if matches!(b.kind, Kind::Code | Kind::Fence | Kind::Meta) {
-            return vec![];
-        }
         let s = self.line(i);
-        let offset = byte_at(s, b.prefix as usize);
-        if s.len() > 10000 && utf16_len(s) > 10000 {
-            return Vec::new();
-        }
-        let mut flags = vec![0; s.len()];
-        flags[..offset].fill(MARKER);
-        inline(&s[offset..], &mut flags[offset..]);
-        if b.kind == Kind::Table {
-            // A bar that belongs to the text, not to the table.
-            let mut escaped = false;
-            for (at, c) in s.char_indices() {
-                if c == '|' && escaped {
-                    flags[at - 1] |= MARKER;
-                }
-                escaped = c == '\\' && !escaped;
-            }
+        let flags = inline_flags(s, b);
+        if flags.is_empty() {
+            return vec![];
         }
         let mut result = Vec::new();
         let mut from = 0;
@@ -495,32 +509,128 @@ impl Document {
         link(&s[address], false)
     }
     pub fn words(&self) -> usize {
-        (0..self.markdown.0.len()).map(|i| self.line_words(i)).sum()
+        for i in self.markdown.pending.take() {
+            self.line_words(i);
+        }
+        self.markdown.total.get()
     }
     fn line_words(&self, i: usize) -> usize {
-        let row = &self.markdown.0[i];
-        *row.words.get_or_init(|| {
-            if matches!(row.block.kind, Kind::Fence | Kind::Code | Kind::Meta) {
-                return 0;
-            }
-            let s = self.line(i);
-            let mut visible = String::new();
-            let mut last = 0;
-            let mut col = 0;
-            for span in self.spans(i).into_iter().filter(|s| s.style == MARKER) {
-                let start = last + byte_at(&s[last..], (span.from - col) as usize);
-                let end = start + byte_at(&s[start..], (span.to - span.from) as usize);
-                col = span.to;
-                visible.push_str(&s[last..start]);
-                last = end;
-            }
-            visible.push_str(&s[last..]);
-            visible.unicode_words().count()
-        })
+        let row = &self.markdown.rows[i];
+        if let Some(words) = row.count() {
+            return words;
+        }
+        let words = count_words(self.line(i), row.block);
+        self.markdown.remember(i, words);
+        words
     }
-    pub(crate) fn row(&self, i: usize) -> (Block, usize) {
-        (self.markdown.0[i].block, self.line_words(i))
+    /// A limited amount of work for another thread. None when words() is ready.
+    pub fn word_batch(&self) -> Option<WordBatch> {
+        let mut pending = self.markdown.pending.take();
+        let first = pending.find(|&i| self.markdown.rows[i].count().is_none())?;
+        let range = first..pending.end;
+        self.markdown.pending.set(range.clone());
+        // Ordinary typing and short notes need no round trip to another thread.
+        if range.len() <= 4 && range.clone().all(|i| self.line(i).len() <= 256) {
+            self.words();
+            return None;
+        }
+        // Keep a whole line together for Unicode boundaries and inline markup.
+        let mut batch = WordBatch::default();
+        for i in range.take(256) {
+            let row = &self.markdown.rows[i];
+            if row.count().is_some() {
+                continue;
+            }
+            let text = self.line(i);
+            let start = batch.text.len();
+            if start != 0 && start + text.len() > 64 * 1024 {
+                break;
+            }
+            batch.text.push_str(text);
+            batch.lines.push(WordLine {
+                i,
+                block: row.block,
+                text: start..batch.text.len(),
+                words: None,
+            });
+        }
+        Some(batch)
     }
+
+    /// An edit can change the meaning of lines it never touched, e.g. a code fence.
+    pub fn accept_words(&self, batch: &WordBatch) {
+        for line in &batch.lines {
+            if let Some(words) = line.words
+                && let Some(row) = self.markdown.rows.get(line.i)
+                && row.block == line.block
+                && self.line(line.i) == &batch.text[line.text.clone()]
+            {
+                self.markdown.remember(line.i, words);
+            }
+        }
+    }
+}
+
+struct WordLine {
+    i: usize,
+    block: Block,
+    text: Range<usize>,
+    words: Option<usize>,
+}
+
+#[derive(Default)]
+pub struct WordBatch {
+    lines: Vec<WordLine>,
+    text: String,
+}
+
+impl WordBatch {
+    pub fn count(&mut self) {
+        for line in &mut self.lines {
+            line.words = Some(count_words(&self.text[line.text.clone()], line.block));
+        }
+    }
+}
+
+fn count_words(s: &str, b: Block) -> usize {
+    if matches!(b.kind, Kind::Fence | Kind::Code | Kind::Meta) {
+        return 0;
+    }
+    let flags = inline_flags(s, b);
+    if !flags.contains(&MARKER) {
+        return s.unicode_words().count();
+    }
+    let mut visible = String::with_capacity(s.len());
+    for (at, c) in s.char_indices() {
+        if flags[at] != MARKER {
+            visible.push(c);
+        }
+    }
+    visible.unicode_words().count()
+}
+
+fn inline_flags(s: &str, b: Block) -> Vec<u16> {
+    if matches!(b.kind, Kind::Code | Kind::Fence | Kind::Meta) {
+        return vec![];
+    }
+    let offset = byte_at(s, b.prefix as usize);
+    if s.len() > 10000 && utf16_len(s) > 10000 {
+        return Vec::new();
+    }
+    let mut flags = vec![0; s.len()];
+    flags[..offset].fill(MARKER);
+    inline(&s[offset..], &mut flags[offset..]);
+    if b.kind == Kind::Table {
+        // A bar that belongs to the text, not to the table.
+        let mut escaped = false;
+        for (at, c) in s.char_indices() {
+            if c == '|' && escaped {
+                flags[at - 1] |= MARKER;
+            }
+            escaped = c == '\\' && !escaped;
+        }
+    }
+    flags
 }
 
 /// One entry of the front matter.

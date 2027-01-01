@@ -10,7 +10,7 @@ RowLayout {
     id: bar
     property bool source
     property bool writing
-    readonly property int words: Workspace.tabs.note ? Workspace.tabs.note.words : 0
+    readonly property int words: visible && writing && Workspace.tabs.note ? Workspace.tabs.note.displayWords : -1
     signal shortcuts()
     signal toggleTheme()
     signal toggleSource()
@@ -20,14 +20,14 @@ RowLayout {
         Layout.leftMargin: 21
         Layout.rightMargin: 14
         visible: bar.writing
-        text: bar.words === 1 ? qsTr("1 word") : qsTr("%1 words").arg(bar.words)
+        text: bar.words < 0 ? "" : bar.words === 1 ? qsTr("1 word") : qsTr("%1 words").arg(bar.words)
         font: Style.smallFont
         color: Style.ink2
     }
     Label {
         Layout.rightMargin: 7
         visible: bar.writing && bar.width > 510
-        text: qsTr("%1 min read").arg(Math.max(1,Math.round(bar.words / 180)))
+        text: bar.words < 0 ? "" : qsTr("%1 min read").arg(Math.max(1,Math.round(bar.words / 180)))
         font: Style.smallFont
         color: Style.ink2
     }

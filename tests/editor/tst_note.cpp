@@ -20,6 +20,53 @@ private slots:
         QCOMPARE(change.added, 1);
         QCOMPARE(change.removed, 1);
     }
+    void wordCountFollowsTheVisibleNote()
+    {
+        Fixture f(QByteArray("ağac **çiçək** [işıq](https://example.org) 👍\n").repeated(3000));
+        QSignalSpy updates(f.note.get(), &Note::displayWordsChanged);
+        QCOMPARE(f.note->displayWords(), -1);
+        // Leaving the tab stops requests after the part already in flight.
+        QTRY_COMPARE(updates.size(), 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(f.note->displayWords(), -1);
+        int shown = -1;
+        connect(f.note.get(), &Note::displayWordsChanged, this, [&] {
+            shown = f.note->displayWords();
+            QVERIFY(shown == -1 || shown == 9001);
+        });
+        f.note->replace({ }, { }, "ə ");
+        QTRY_COMPARE(shown, 9001);
+        QCOMPARE(f.note->words(), shown);
+    }
+    void wordCountIgnoresOldResults()
+    {
+        Fixture f(QByteArray("bir iki\n").repeated(3000));
+        QCOMPARE(f.note->displayWords(), -1);
+        f.note->replace({ }, { 3000, 0 }, "élan 🌷");
+        QCOMPARE(f.note->words(), 1);
+        QTRY_COMPARE(f.note->displayWords(), 1);
+        f.note->undo();
+        QCOMPARE(f.note->displayWords(), -1);
+        QCOMPARE(f.note->words(), 6000);
+        f.note->redo();
+        QCOMPARE(f.note->words(), 1);
+        QTRY_COMPARE(f.note->displayWords(), 1);
+        f.note->undo();
+        QCOMPARE(f.note->displayWords(), -1);
+        f.note.reset();
+        QCoreApplication::processEvents();
+    }
+    void wordCountFollowsOutsideChanges()
+    {
+        Fixture f("bir iki");
+        QCOMPARE(f.note->displayWords(), 2);
+        int shown = 2;
+        connect(f.note.get(), &Note::displayWordsChanged, this, [&] { shown = f.note->displayWords(); });
+        write(f.path, "[üç](https://example.org)\n```\ngörünmür\n```\n");
+        f.note->checkDisk();
+        QTRY_COMPARE(shown, 1);
+        QCOMPARE(f.note->words(), shown);
+    }
     void savesByItself()
     {
         Fixture f;
@@ -138,6 +185,7 @@ private slots:
         Fixture f("\xfe");
         QVERIFY(f.note->readOnly());
         QCOMPARE(f.note->line(0), "ş");
+        QCOMPARE(f.note->displayWords(), 1);
         f.note->replace({ }, { }, "x");
         f.note->save();
         QCOMPARE(f.note->line(0), "ş");
@@ -249,6 +297,7 @@ private slots:
         QCOMPARE(drafts.size(), 1);
         f.note = Note::open(f.path, nullptr, state);
         QVERIFY(f.note);
+        QCOMPARE(f.note->displayWords(), 2);
         f.note->flush();
         QVERIFY(!QFile::exists(f.path));
         QVERIFY(!Note::recover(drafts.first(), f.dir.filePath("duplicate.md")));

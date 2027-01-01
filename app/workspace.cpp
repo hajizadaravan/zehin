@@ -25,8 +25,17 @@ QJsonObject readObject(const QString &path)
 
 bool writeObject(const QString &path, const QJsonObject &data)
 {
-    QSaveFile file(path);
     const auto bytes = QJsonDocument(data).toJson(QJsonDocument::Compact);
+    // The first focus change and closing the window often persist exactly
+    // the same state. Check the file, since another window can update it.
+    QFile existing(path);
+    if (existing.size() == bytes.size() && existing.open(QIODevice::ReadOnly))
+    {
+        if (existing.read(bytes.size() + 1) == bytes && existing.error() == QFileDevice::NoError)
+            return true;
+        existing.close();
+    }
+    QSaveFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
 } // namespace
@@ -154,8 +163,7 @@ bool Workspace::openFolder(QUrl url)
     sessionFile = storage + key + ".json";
     auto session = readObject(sessionFile);
     vault = std::move(opened);
-    files.load(vault.get());
-    files.restore(session["folders"].toVariant().toStringList());
+    files.load(vault.get(), session["folders"].toVariant().toStringList());
     pages.reset(root, preferences.startEmpty() ? QJsonObject() : session);
     reloadTrash();
     findDrafts();
@@ -195,6 +203,11 @@ void Workspace::refresh()
     }
     if (status == ZMerged)
         files.load(vault.get());
+    checkOpenNotes();
+}
+
+void Workspace::checkOpenNotes()
+{
     for (auto *note : pages.notes())
     {
         if (preferences.takeChanges() || issues[note].missing)
@@ -365,15 +378,45 @@ void Workspace::copyPath(QString path)
     emit toast(tr("Path copied."), {});
 }
 
+void Workspace::filesChanged(const QStringList &paths)
+{
+    // A write to a listed note cannot change the tree. For directory events,
+    // new or missing paths and watcher overflows, reconcile the whole folder.
+    const QDir dir(root);
+    bool contentOnly = !unavailable && !paths.isEmpty();
+    for (const auto &path : paths)
+    {
+        const QFileInfo info(path);
+        const QString relative = dir.relativeFilePath(path);
+        if (!files.contains(relative) || files.isFolder(relative) || !info.isFile() ||
+            info.isSymLink() || relative.contains(QChar::ReplacementCharacter))
+        {
+            contentOnly = false;
+            break;
+        }
+    }
+    if (contentOnly)
+        checkOpenNotes();
+    else
+        refresh();
+}
+
 void Workspace::watch()
 {
     if (watching)
     {
         watcher.reset(z_watch_open(
             view(root.toUtf8()),
-            [](void *context, const ZText *, size_t) {
+            [](void *context, const ZText *paths, size_t count) {
                 auto *workspace = static_cast<Workspace *>(context);
-                QMetaObject::invokeMethod(workspace, &Workspace::refresh, Qt::QueuedConnection);
+                QStringList changed;
+                // A bulk import is cheaper to rescan than to stat path by path.
+                if (count <= 64)
+                    for (size_t i = 0; i < count; ++i)
+                        changed.append(relativePath(paths[i]));
+                QMetaObject::invokeMethod(
+                    workspace, [workspace, changed] { workspace->filesChanged(changed); },
+                    Qt::QueuedConnection);
             },
             this));
     }

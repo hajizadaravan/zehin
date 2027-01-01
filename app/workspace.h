@@ -126,6 +126,8 @@ class Workspace : public QObject
     void openEmpty();
     void observe(Note *note);
     void watch();
+    void filesChanged(const QStringList &paths);
+    void checkOpenNotes();
     TreeModel files;
     Tabs pages;
     QString root, problem, lastTrash, storage, sessionFile;

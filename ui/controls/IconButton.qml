@@ -29,9 +29,9 @@ Pressable {
         }
     }
 
-    Tooltip {
+    Pressable.Hint {
         text: button.text
         shortcutText: button.shortcutText
-        visible: button.hovered && !button.down && !button.held && button.text.length > 0
+        wanted: button.hovered && !button.down && !button.held && button.text.length > 0
     }
 }

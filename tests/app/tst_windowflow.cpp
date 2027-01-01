@@ -150,6 +150,7 @@ class WindowFlow : public QObject
             QQuickItem *tab = nullptr;
             QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(tab), current));
             QVERIFY(tab);
+            QVERIFY(!tab->findChild<QObject *>("tabMenu"));
             QVERIFY(place(tab).left() >= place(list).left() - 1);
             QVERIFY(place(tab).right() <= place(list).right() + 1);
         }
@@ -263,6 +264,82 @@ class WindowFlow : public QObject
         QCOMPARE(title->property("text"), name);
     }
 
+    void promptsAndShelvesWaitForTheirTurn()
+    {
+        Folder f;
+        f.write("A.md", "one");
+        f.write("B.md", "two");
+        Window win;
+        auto *w = win.workspace;
+        QVERIFY(w->openFolder(f.url()));
+        QVERIFY(w->tabs()->open("A.md"));
+        for (auto name : {"drafts", "emptyTrash", "removePrompt", "promptField"})
+            QVERIFY2(!win.frame->findChild<QObject *>(name), name);
+
+        auto *tree = qobject_cast<QQuickItem *>(win.item("folderTree"));
+        tree->forceActiveFocus();
+        QTest::keyClick(win.frame, Qt::Key_F2);
+        auto *field = win.frame->activeFocusItem();
+        QVERIFY(field);
+        QCOMPARE(field->objectName(), "promptField");
+        QCOMPARE(field->property("selectedText"), "A");
+        QTest::keyClick(win.frame, Qt::Key_S);
+        QTest::keyClick(win.frame, Qt::Key_Return);
+        QCOMPARE(f.read("s.md"), "one");
+
+        QVERIFY(w->trash("B.md"));
+        QVERIFY(w->trash("s.md"));
+        for (int i = 0; i < 2; ++i)
+        {
+            win.frame->setProperty("mode", "trash");
+            QVERIFY(win.item("emptyTrash")->property("enabled").toBool());
+            // The focused item can be the current delegate inside the list.
+            auto *list = win.frame->activeFocusItem();
+            while (list && !list->property("currentIndex").isValid())
+                list = list->parentItem();
+            QVERIFY(list);
+            QCOMPARE(list->property("currentIndex"), 0);
+            QTest::keyClick(win.frame, Qt::Key_Down);
+            QCOMPARE(list->property("currentIndex"), 1);
+            QTest::keyClick(win.frame, Qt::Key_Up);
+            QCOMPARE(list->property("currentIndex"), 0);
+            win.frame->setProperty("mode", "drafts");
+            auto *drafts = seek(win.frame->contentItem(), "drafts");
+            QVERIFY(drafts && drafts->isVisible());
+            QVERIFY(drafts->isAncestorOf(win.frame->activeFocusItem()));
+        }
+        win.frame->setProperty("mode", "notes");
+    }
+
+    void moveOffersTheLastFolderEvenBeforeTheFirstFrame()
+    {
+        Folder f;
+        f.write("A.md", "one");
+        for (int i = 0; i < 150; ++i)
+            f.write(QString("Şəki %1/B.md").arg(i, 3, 10, QChar('0')));
+        Window win;
+        auto *w = win.workspace;
+        auto *style = win.engine.singletonInstance<QObject *>("Zehin", "Style");
+        style->setProperty("animation", "none");
+        QVERIFY(w->openFolder(f.url()));
+        QVERIFY(w->tabs()->open("A.md"));
+        QTest::qWait(30);
+        QVERIFY(QMetaObject::invokeMethod(win.item("noteActions"), "click"));
+        QVERIFY(QMetaObject::invokeMethod(win.item("fileActions"), "pick", 2));
+        auto *menu = win.item("destinations");
+        hangsTogether(win, menu);
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(list);
+        QCOMPARE(list->property("count"), 151);
+        auto *rows = list->property("contentItem").value<QQuickItem *>();
+        QVERIFY(rows);
+        QVERIFY(rows->childItems().size() < list->property("count").toInt());
+        QTest::keyClick(win.frame, Qt::Key_Up);
+        QCOMPARE(menu->property("highlightedIndex"), 150);
+        QTest::keyClick(win.frame, Qt::Key_Return);
+        QCOMPARE(f.read("Şəki 149/A.md"), "one");
+    }
+
     void menusOpenOnThePress()
     {
         Folder f;
@@ -271,8 +348,15 @@ class WindowFlow : public QObject
         openSample(win, f);
         auto *tree = qobject_cast<QQuickItem *>(win.item("folderTree"));
         auto *menu = win.item("fileActions");
+        for (auto name : {"fileActions", "recentMenu", "blockMenu", "destinations"})
+        {
+            auto *body = win.item(name)->property("contentItem").value<QQuickItem *>();
+            QVERIFY(body);
+            QVERIFY2(body->property("contentHeight").toDouble() <= 0, name);
+        }
         QTest::mousePress(win.frame, Qt::RightButton, {}, tree->mapToScene({60, 102}).toPoint());
         QVERIFY(menu->property("visible").toBool());
+        QVERIFY(menu->property("height").toDouble() > 100);
         QTest::mouseRelease(win.frame, Qt::RightButton, {}, tree->mapToScene({60, 102}).toPoint());
         QTest::qWait(30);
         QVERIFY(menu->property("visible").toBool());
@@ -321,11 +405,13 @@ class WindowFlow : public QObject
                 {item("folderButton"), win.item("recentMenu")},
                 {item("blockButton"), win.item("blockMenu")},
                 {item("noteActions"), menu},
-                {tab, tab->findChild<QObject *>("tabMenu")}};
-            for (const auto &[place, open] : places)
+                {tab, nullptr}};
+            for (const auto &[place, popup] : places)
             {
                 QTest::mouseClick(win.frame, place == tab ? Qt::RightButton : Qt::LeftButton, {},
                                   place->mapToScene({place->width() / 2, 10}).toPoint());
+                auto *open = popup ? popup : tab->findChild<QObject *>("tabMenu");
+                QVERIFY(open);
                 QCOMPARE(open->property("held").value<QQuickItem *>(), place);
                 hangsTogether(win, open);
                 win.frame->resize(size.width() + 40, size.height());

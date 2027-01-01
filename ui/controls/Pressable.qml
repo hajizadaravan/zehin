@@ -22,6 +22,26 @@ T.Button {
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
 
+    // Only buttons the pointer reaches need their own tooltip.
+    component Hint: Loader {
+        required property bool wanted
+        property string text
+        property string shortcutText
+        active: false
+        sourceComponent: Tooltip { objectName: "buttonTip" }
+        onLoaded: {
+            const tip = item as Tooltip
+            tip.parent = parent
+            tip.text = Qt.binding(() => text)
+            tip.shortcutText = Qt.binding(() => shortcutText)
+        }
+        onWantedChanged: {
+            // Start the delay after construction, even on the first hover.
+            if (wanted) active = true
+            if (item) (item as Tooltip).visible = wanted
+        }
+    }
+
     background: Rectangle {
         color: button.fill
         radius: button.corner

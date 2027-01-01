@@ -39,12 +39,19 @@ QString TreeModel::fold(const QString &s) const
     return vault ? copyText(z_vault_fold(vault, view(s.toUtf8()))) : QString();
 }
 
-void TreeModel::load(ZVault *v)
+const QString &TreeModel::searchKey(const Entry &e) const
+{
+    if (e.key.isNull())
+        e.key = fold(e.name);
+    return e.key;
+}
+
+void TreeModel::load(ZVault *v, const QStringList &folders)
 {
     beginResetModel();
     if (vault != v)
     {
-        open.clear();
+        open = QSet<QString>(folders.cbegin(), folders.cend());
         collapsed.clear();
         query.clear();
     }
@@ -62,7 +69,7 @@ void TreeModel::load(ZVault *v)
         const QString path = relativePath(e.path), name = copyText(e.name);
         ancestors.resize(e.depth);
         int parent = ancestors.isEmpty() ? -1 : ancestors.last();
-        all.append({path, name, fold(name), int(e.depth), parent, 0, e.is_dir});
+        all.append({path, name, {}, int(e.depth), parent, 0, e.is_dir});
         lookup.insert(path, i);
         if (parent >= 0)
             ++all[parent].children;
@@ -88,7 +95,7 @@ QVector<int> TreeModel::listed() const
         for (int i = int(all.size()) - 1; i >= 0; --i)
         {
             const auto &e = all[i];
-            if (matches[i] || e.key.contains(key))
+            if (matches[i] || searchKey(e).contains(key))
             {
                 matches[i] = true;
                 if (e.parent >= 0)
@@ -237,7 +244,7 @@ QString TreeModel::find(const QString &name, const QString &from, bool rootFirst
     int best = -1;
     for (const auto &e : all)
     {
-        if (e.folder || e.key != last)
+        if (e.folder || searchKey(e) != last)
             continue;
         if (const int r = rank(e); r >= 0 && (best < 0 || r < best))
         {

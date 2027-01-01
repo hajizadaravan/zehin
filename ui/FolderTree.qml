@@ -233,6 +233,6 @@ ListView {
             acceptedButtons: Qt.RightButton
             onPressedChanged: if (pressed) tree.fileActions(row.path,row,point.position.x)
         }
-        Tooltip { text: row.path; visible: row.hovered && row.contentItem.implicitWidth > row.availableWidth }
+        Pressable.Hint { text: row.path; wanted: row.hovered && row.contentItem.implicitWidth > row.availableWidth }
     }
 }

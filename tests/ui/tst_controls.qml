@@ -38,6 +38,7 @@ Item {
         anchors.bottom: parent.bottom
         model: ["Notes", "A project with a very long name · Şəki, Azərbaycan"]
     }
+    Component { id: withTip; IconButton { x: 280; y: 300; name: "plus"; text: "New note" } }
     Toast { id: toast }
     SignalSpy { id: clicks; target: icon; signalName: "clicked" }
     SignalSpy { id: saves; target: button; signalName: "clicked" }
@@ -119,6 +120,25 @@ Item {
             keyClick(Qt.Key_Space)
             compare(recent.currentIndex, 1)
             tryCompare(recent.popup, "visible", false)
+        }
+
+        function test_tooltipWaitsOnFirstHoverAndFadesOnExit() {
+            Style.animation = "full"
+            mouseMove(scene, 580, 440)
+            const control = createTemporaryObject(withTip, scene)
+            verify(!findChild(control, "buttonTip"))
+            mouseMove(control)
+            const tip = findChild(control, "buttonTip")
+            verify(tip)
+            compare(tip.parent, control)
+            compare(tip.text, control.text)
+            verify(!tip.visible)
+            tryCompare(tip, "opened", true)
+            control.shortcutText = "Ctrl+N"
+            compare(tip.shortcutText, "Ctrl+N")
+            mouseMove(scene, 580, 440)
+            verify(tip.visible)
+            tryCompare(tip, "visible", false)
         }
 
         function test_toastDoesNotTakeFocus() {

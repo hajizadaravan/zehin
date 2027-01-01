@@ -16,6 +16,7 @@ use std::{
 };
 use zehin_core::{
     self as core, Change, NameError, Note, Outside, Pos, Property, Trashed, Vault, Watch,
+    markdown::WordBatch,
 };
 
 #[repr(C)]
@@ -139,6 +140,10 @@ pub extern "C" fn z_note_open(path: ZText, state: ZText) -> Option<Box<ZNote>> {
 #[unsafe(no_mangle)]
 pub extern "C" fn z_note_close(_: Option<Box<ZNote>>) {}
 #[unsafe(no_mangle)]
+pub extern "C" fn z_note_prepare_for_editing(n: &mut ZNote) {
+    n.inner.prepare_for_editing();
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn z_note_line_count(n: &ZNote) -> usize {
     n.inner.document().line_count()
 }
@@ -238,6 +243,20 @@ pub extern "C" fn z_note_property(n: &mut ZNote, i: usize) -> ZProperty {
 pub extern "C" fn z_note_words(n: &ZNote) -> usize {
     n.inner.document().words()
 }
+#[unsafe(no_mangle)]
+pub extern "C" fn z_note_word_batch(n: &ZNote) -> Option<Box<WordBatch>> {
+    n.inner.document().word_batch().map(Box::new)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn z_word_batch_count(batch: &mut WordBatch) {
+    batch.count();
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn z_note_accept_words(n: &ZNote, batch: &WordBatch) {
+    n.inner.document().accept_words(batch);
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn z_word_batch_close(_: Option<Box<WordBatch>>) {}
 #[unsafe(no_mangle)]
 pub extern "C" fn z_note_dirty(n: &ZNote) -> bool {
     n.inner.is_dirty()
@@ -576,9 +595,12 @@ pub extern "C" fn z_vault_entry(v: &mut ZVault, i: usize) -> ZEntry {
     let Some(e) = v.inner.entries().get(i) else {
         return ZEntry::default();
     };
-    v.buffer = e.path.to_string_lossy().into_owned();
+    let path = e.path.to_str().unwrap_or_else(|| {
+        v.buffer = e.path.to_string_lossy().into_owned();
+        &v.buffer
+    });
     ZEntry {
-        path: ZText::new(&v.buffer),
+        path: ZText::new(path),
         name: ZText::new(&e.name),
         depth: e.depth,
         is_dir: e.is_dir,

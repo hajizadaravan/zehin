@@ -51,6 +51,8 @@ void Editor::setNote(Note *n)
         doc->autosave();
     }
     doc = n;
+    if (doc)
+        doc->prepareForEditing();
     horizontal.clear();
     folds.clear();
     properties.reset();

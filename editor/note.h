@@ -31,6 +31,7 @@ class Note : public QObject
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
     Q_PROPERTY(bool readOnly READ readOnly CONSTANT)
     Q_PROPERTY(int words READ words NOTIFY wordsChanged)
+    Q_PROPERTY(int displayWords READ displayWords NOTIFY displayWordsChanged)
     Q_PROPERTY(bool recoveryDamaged READ recoveryDamaged NOTIFY recoveryChanged)
     Q_PROPERTY(QString journalError READ journalError NOTIFY recoveryChanged)
 public:
@@ -57,6 +58,8 @@ public:
     bool dirty() const { return z_note_dirty(handle); }
     bool readOnly() const { return z_note_read_only(handle); }
     int words() const { return int(z_note_words(handle)); }
+    // -1 while counting. Only views still reading this property request more work.
+    int displayWords();
     bool recoveryDamaged() const { return z_note_recovery_damaged(handle); }
     // A draft of this name belongs to an earlier file. It is in recoveries().
     bool draftLeft() const { return z_note_draft_left(handle); }
@@ -64,6 +67,7 @@ public:
     // and is among the recoveries once the note is closed.
     bool absent() const { return gone; }
     QString journalError() const;
+    void prepareForEditing() { z_note_prepare_for_editing(handle); }
     int lineCount() const { return int(z_note_line_count(handle)); }
     QString line(int i) const;
     QString slice(ZPos from, ZPos to) const;
@@ -119,6 +123,7 @@ signals:
     void pathChanged();
     void dirtyChanged();
     void wordsChanged();
+    void displayWordsChanged();
     // The text as it was when the save began is in the file. dirty() stays
     // true if more has been typed since.
     void saved();
@@ -143,6 +148,7 @@ private:
     ZNote *handle;
     QTimer idle, deadline;
     bool wasDirty = false;
+    bool countingWords = false;
     bool applyingDisk = false;
     bool gone = false;
     bool missingFile = false; // and its folder is there

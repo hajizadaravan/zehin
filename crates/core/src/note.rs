@@ -10,6 +10,7 @@ use crate::{
     save::{self, Known, Outcome, Task},
 };
 use std::{
+    cell::LazyCell,
     fs, io,
     io::Write as _,
     path::{Path, PathBuf},
@@ -31,10 +32,14 @@ const TURNS: u32 = 12;
 
 type Results = (mpsc::Sender<Outcome>, mpsc::Receiver<Outcome>);
 
+// Unseen tabs keep the bytes the user opened, even if the file is later
+// moved or deleted. Only build the line and Markdown tables on first use.
+type Contents = LazyCell<Document, Box<dyn FnOnce() -> Document + Send>>;
+
 pub struct Note {
     path: PathBuf,
     state: PathBuf,
-    doc: Document,
+    doc: Contents,
     known: Known,
     journal: Journal,
     journal_error: Option<io::Error>,
@@ -104,7 +109,7 @@ impl Note {
         let mut journal = Journal::new(&path, &state, wake.clone());
         let recovery = journal.collect(&state, || disk::snapshot(&path).ok().flatten());
         let recovery_damaged = journal.damaged();
-        let disk = if let Some(r) = &recovery {
+        let mut disk = if let Some(r) = &recovery {
             match disk::snapshot(&path) {
                 Ok(Some(bytes)) => Some(bytes),
                 // Keep the draft intact until the writer closes its handle.
@@ -118,24 +123,29 @@ impl Note {
         let from_draft = recovery.is_some();
         let versions = save::versions(&save::history(&state, &path)).unwrap_or_default();
         let mut marks = Vec::new();
-        let (base, doc, read_only) = if let Some(r) = recovery {
+        let missing = disk.is_none();
+        let (base, doc, read_only, recovered): (_, Contents, _, _) = if let Some(r) = recovery {
             marks = r.marks;
-            (r.base, r.doc, false)
+            let recovered = missing || r.doc.to_bytes() != r.base;
+            (
+                Arc::new(r.base),
+                LazyCell::new(Box::new(move || r.doc)),
+                false,
+                recovered,
+            )
         } else {
-            let bytes = disk.as_deref().unwrap();
-            match Document::from_bytes(bytes) {
-                Ok(doc) => (bytes.to_vec(), doc, false),
-                Err(_) => {
-                    let text = decode(bytes);
-                    (
-                        bytes.to_vec(),
-                        Document::from_bytes(text.as_bytes()).unwrap(),
-                        true,
-                    )
+            let base = Arc::new(disk.take().unwrap());
+            let bytes = base.clone();
+            let read_only = std::str::from_utf8(&bytes).is_err();
+            let doc: Contents = LazyCell::new(Box::new(move || {
+                if read_only {
+                    Document::from_bytes(decode(&bytes).as_bytes()).unwrap()
+                } else {
+                    Document::from_bytes(&bytes).expect("validated on open")
                 }
-            }
+            }));
+            (base, doc, read_only, false)
         };
-        let recovered = !read_only && (doc.to_bytes() != base || disk.is_none());
         // Not every text that was to be saved has made it into the file. Those
         // that did are in the history too.
         let saved = |text: &Vec<u8>| {
@@ -146,7 +156,7 @@ impl Note {
         };
         let mut note = Self {
             known: Known {
-                base: Arc::new(base),
+                base,
                 older: marks
                     .iter()
                     .filter(|m| saved(m))
@@ -164,7 +174,7 @@ impl Note {
                 unkept: None,
                 absorbed: Vec::new(),
                 scan: true,
-                missing: disk.is_none(),
+                missing,
             },
             path,
             state,
@@ -209,10 +219,7 @@ impl Note {
             }
             let _ = note.journal.settle(false);
         }
-        if !note.read_only && !note.dirty {
-            note.journal.prepare(&note.known.base)?;
-        }
-        if !note.read_only && !note.known.missing {
+        if !note.read_only && !note.known.missing && !versions.is_empty() {
             note.look_back(versions);
         }
         Ok(note)
@@ -221,13 +228,14 @@ impl Note {
     // Somebody took text out while the note was closed, or did so before and
     // the person has not answered yet.
     fn look_back(&mut self, versions: Vec<PathBuf>) {
-        let text = self.doc.to_bytes();
+        let draft = self.dirty.then(|| self.doc.to_bytes());
+        let text = draft.as_deref().unwrap_or(&self.known.base);
         let gone = |version: &PathBuf| {
             let mut gone = merge::Lost::default();
             if let Ok(bytes) = fs::read(version)
                 && !merge::keeps(&bytes, &self.known.base)
             {
-                gone = merge::lost(&bytes, &text);
+                gone = merge::lost(&bytes, text);
             }
             gone
         };
@@ -310,6 +318,17 @@ impl Note {
     /// Inactive drafts, including versions detached from deleted files.
     pub fn recoveries(state: &Path) -> io::Result<Vec<crate::Draft>> {
         Journal::drafts(state)
+    }
+
+    /// Prepare the first keystroke when a tab becomes visible. A direct
+    /// edit without a view also prepares the header in Journal::append.
+    pub fn prepare_for_editing(&mut self) {
+        if !self.read_only
+            && !self.dirty
+            && let Err(error) = self.journal.prepare(&self.known.base)
+        {
+            self.journal_error = Some(error);
+        }
     }
 
     pub fn document(&self) -> &Document {
@@ -732,6 +751,22 @@ impl Note {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn checking_an_unseen_note_keeps_its_snapshot_until_needed() {
+        let dir = crate::test_dir();
+        let path = dir.path().join("unseen.md");
+        let original = "\u{feff}Şəki 🍎\r\nb\r\nc";
+        fs::write(&path, original).unwrap();
+        let mut note = Note::open(&path, dir.path()).unwrap();
+        assert_eq!(note.check_disk().unwrap(), Outside::Same);
+        assert!(LazyCell::get(&note.doc).is_none());
+        fs::remove_file(&path).unwrap();
+        assert_eq!(note.check_disk().unwrap(), Outside::Missing);
+        assert_eq!(note.document().to_bytes(), original.as_bytes());
+        note.save().unwrap();
+        assert_eq!(fs::read(path).unwrap(), original.as_bytes());
+    }
+
     #[test]
     fn full_disk_keeps_the_note_dirty() {
         let dir = crate::test_dir();

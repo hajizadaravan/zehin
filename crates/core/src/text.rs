@@ -19,6 +19,9 @@ pub fn byte_at(s: &str, mut col: usize) -> usize {
 
 pub fn fold(s: &str) -> String {
     use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+    if s.is_ascii() {
+        return s.to_ascii_lowercase();
+    }
     s.nfd()
         .filter(|&c| !is_combining_mark(c))
         .flat_map(char::to_lowercase)

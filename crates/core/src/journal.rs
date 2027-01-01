@@ -855,14 +855,14 @@ impl Journal {
     }
 
     pub fn prepare(&mut self, base: &[u8]) -> io::Result<()> {
-        self.header = self.seed().start(self.identity, base, base)?.bytes;
+        if !self.active && self.header.is_empty() {
+            self.header = self.seed().start(self.identity, base, base)?.bytes;
+        }
         Ok(())
     }
 
     pub fn append(&mut self, base: &[u8], doc: &Document, c: Change) -> io::Result<()> {
-        if !self.active && self.header.is_empty() {
-            self.prepare(base)?;
-        }
+        self.prepare(base)?;
         let mut bytes = std::mem::take(&mut self.header);
         let start = bytes.len();
         edit(&mut bytes, doc, c)?;

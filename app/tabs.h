@@ -7,6 +7,7 @@
 #include <QAbstractListModel>
 #include <QJsonObject>
 #include <QPointer>
+#include <optional>
 
 class Tabs : public QAbstractListModel
 {
@@ -89,6 +90,8 @@ class Tabs : public QAbstractListModel
     QPointer<Editor> editor;
     QString root;
     bool navigating = false;
+    // Relative names and their absolute canonical paths during one restore.
+    std::optional<QHash<QString, int>> restoring;
     bool settle(Note *doc);
     void discard(int index);
     void remember();

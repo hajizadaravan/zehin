@@ -6,8 +6,10 @@
 #include "text.h"
 #include <QDir>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QScopedValueRollback>
 #include <QStandardPaths>
+#include <QtConcurrentRun>
 
 namespace
 {
@@ -141,6 +143,27 @@ Note::~Note()
     z_note_close(handle);
 }
 
+int Note::displayWords()
+{
+    if (countingWords)
+        return -1;
+    auto *next = z_note_word_batch(handle);
+    if (!next)
+        return words();
+    countingWords = true;
+    // The worker owns a small snapshot. Closing a note never waits for it.
+    const std::shared_ptr<ZWordBatch> batch(next, z_word_batch_close);
+    auto *watcher = new QFutureWatcher<void>(this);
+    connect(watcher, &QFutureWatcher<void>::finished, this, [this, watcher, batch] {
+        watcher->deleteLater();
+        z_note_accept_words(handle, batch.get());
+        countingWords = false;
+        emit displayWordsChanged();
+    });
+    watcher->setFuture(QtConcurrent::run([batch] { z_word_batch_count(batch.get()); }));
+    return -1;
+}
+
 QString Note::line(int i) const
 {
     return copyText(z_note_line(handle, i));
@@ -230,6 +253,7 @@ void Note::edited(ZChange c)
     schedule();
     emit changed(c);
     emit wordsChanged();
+    emit displayWordsChanged();
     notifyDirty();
     checkJournal();
 }
@@ -298,7 +322,6 @@ void Note::start(bool write)
 // Applies what a save or check has found, one operation at a time.
 void Note::collect(bool wait)
 {
-    const int before = lineCount();
     const auto event = z_note_collect(handle, wait);
     if (event.kind == ZPending) {
         checkJournal();
@@ -318,12 +341,20 @@ void Note::collect(bool wait)
         auto last = z_note_disk_change(handle, 0);
         auto change = z_note_disk_change(handle, count - 1);
         change.removed = last.first + last.removed - change.first;
-        change.added = size_t(qsizetype(change.removed) + lineCount() - before);
+        // Asking for lineCount before a disk check would parse every unseen
+        // tab, even when nothing changed. The hunks give the same delta.
+        qsizetype lines = qsizetype(change.removed);
+        for (size_t i = 0; i < count; ++i) {
+            const auto hunk = z_note_disk_change(handle, i);
+            lines += qsizetype(hunk.added) - qsizetype(hunk.removed);
+        }
+        change.added = size_t(lines);
         {
             QScopedValueRollback guard(applyingDisk, true);
             emit changed(change);
         }
         emit wordsChanged();
+        emit displayWordsChanged();
         emit merged();
     }
     notifyDirty();
