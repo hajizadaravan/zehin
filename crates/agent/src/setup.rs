@@ -94,26 +94,47 @@ fn handler(agent: &str, event: &str) -> io::Result<Value> {
 }
 
 // Ours by what it runs. Somebody may have changed its time limit, moved it
-// to another group or lost our record of it.
+// to another group or lost our record of it. A command that also runs
+// something else is theirs.
 fn ours(hook: &Value, agent: &str) -> bool {
-    let mut line = hook["command"].as_str().unwrap_or_default().to_owned();
-    for arg in hook["args"].as_array().into_iter().flatten() {
-        line.push(' ');
-        line.push_str(arg.as_str().unwrap_or_default())
-    }
-    let Some((program, rest)) = line.split_once(" hook ") else {
-        return false;
+    let command = hook["command"].as_str().unwrap_or_default();
+    let chained = |s: &str| s.contains([';', '&', '|', '<', '>', '$', '`', '\n']);
+    let wanted = |rest: &str| format!("{rest} ").contains(&format!("--agent {agent} "));
+    let program = if let Some(args) = hook["args"].as_array() {
+        let args = args.iter().filter_map(Value::as_str).collect::<Vec<_>>();
+        if args.first() != Some(&"hook") || !wanted(&args.join(" ")) {
+            return false;
+        }
+        command.to_owned()
+    } else {
+        let Some((program, rest)) = command.trim().split_once(" hook ") else {
+            return false;
+        };
+        if chained(rest) || !wanted(rest) {
+            return false;
+        }
+        let program = program.trim_end();
+        let program = program.strip_prefix("cmd /c ").unwrap_or(program);
+        let quoted = |q: char| program.strip_prefix(q)?.strip_suffix(q);
+        match quoted('\'')
+            .map(|p| p.replace("'\\''", "’"))
+            .or(quoted('"').map(str::to_owned))
+        {
+            Some(p) if !p.contains(['\'', '"']) => p,
+            None if !chained(program) && !program.contains([' ', '\t', '\'', '"']) => {
+                program.into()
+            }
+            _ => return false,
+        }
     };
-    let name = program.trim_end_matches(['"', '\'']);
-    let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name = program.rsplit(['/', '\\']).next().unwrap_or_default();
     let name = name.to_lowercase();
-    let known = ["zehin", "zehin-agent"].contains(&name.trim_end_matches(".exe"));
     let this = || {
         let exe = env::current_exe().unwrap_or_default();
         exe.file_name()
             .is_some_and(|n| n.to_string_lossy().to_lowercase() == name)
     };
-    (known || this()) && rest.contains(&format!("--agent {agent}"))
+    ["zehin", "zehin-agent"].contains(&name.trim_end_matches(".exe")) || this()
 }
 
 // The groups of every event, as they are written in the text.
@@ -302,6 +323,7 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
     let mut out = String::new();
     let base = state.join("memory");
     let mut changes = vec![];
+    let mut faults = vec![];
     for agent in agents.split(',') {
         let path = settings(agent)?;
         let file = base.join(format!("setup-{}.json", key(&path.to_string_lossy())));
@@ -309,13 +331,25 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
             report(&base, &e);
             Before::default()
         });
-        let old = optional(fs::read_to_string(&path))?;
+        let edited = optional(fs::read_to_string(&path)).and_then(|old| {
+            let src = old.as_deref().unwrap_or("{}\n");
+            let mut origin = (0..src.len()).map(Some).collect::<Vec<_>>();
+            let new = edit(&mut origin, src.into(), agent, &mut before, delete)?;
+            Ok((old, new, origin))
+        });
+        let (old, new, origin) = match edited {
+            Ok(edited) => edited,
+            // The other agent's settings can still be cleaned.
+            Err(e) if delete => {
+                faults.push(format!("{}: {e}", path.display()));
+                continue;
+            }
+            Err(e) => return Err(invalid(&format!("{}: {e}", path.display()))),
+        };
         if delete && old.is_none() {
             continue;
         }
         let src = old.as_deref().unwrap_or("{}\n");
-        let mut origin = (0..src.len()).map(Some).collect::<Vec<_>>();
-        let new = edit(&mut origin, src.into(), agent, &mut before, delete)?;
         if src == new {
             continue;
         }
@@ -379,6 +413,9 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
         }
     } else {
         out += "Preview only. Add --apply to write these changes.\n"
+    }
+    if !faults.is_empty() {
+        return Err(invalid(&faults.join("\n")));
     }
     if !delete && agents.split(',').any(|a| a == "codex") {
         out += "In Codex, review the commands with /hooks.\n"
