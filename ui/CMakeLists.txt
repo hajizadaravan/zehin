@@ -33,6 +33,7 @@ qt_add_qml_module(zehin_ui
         settings/SettingRow.qml
         settings/SettingsView.qml
         settings/Preview.qml
+        settings/KeyboardPicture.qml
         settings/Swatches.qml
         controls/Label.qml
         controls/Logo.qml

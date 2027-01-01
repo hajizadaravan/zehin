@@ -83,6 +83,7 @@ Rectangle {
             spacing: 8
             ValueSlider {
                 id: slider
+                onHighlight: row.selected
                 Accessible.name: row.spec.label
                 from: row.spec.min
                 to: row.spec.max
@@ -133,26 +134,26 @@ Rectangle {
     Component {
         id: keyControl
         Pressable {
-            width: Math.max(92,implicitContentWidth + 16)
+            id: keyButton
             text: row.spec.sequence
             Accessible.name: row.spec.label + " · " + text
-            fill: row.selected ? Style.page : hovered ? Style.page3 : Style.page2
+            leftPadding: 0
+            rightPadding: 0
+            fill: Style.clear
             onClicked: row.requested()
-            contentItem: Item {
-                implicitWidth: keys.implicitWidth
-                Row {
-                    id: keys
-                    anchors.centerIn: parent
-                    spacing: 3
-                    Repeater {
-                        model: row.spec.sequence.replace("Return","Enter").split("+")
-                        Rectangle {
-                            required property string modelData
-                            width: key.implicitWidth + 12
-                            height: 19
-                            color: row.selected ? Style.page2 : Style.page
-                            Label { id: key; anchors.centerIn: parent; text: parent.modelData; font: Style.smallFont }
-                        }
+            contentItem: Row {
+                spacing: 4
+                Repeater {
+                    model: row.spec.sequence.replace("Return","Enter").split("+")
+                    Rectangle {
+                        required property string modelData
+                        anchors.verticalCenter: parent?.verticalCenter
+                        width: Math.max(height, key.implicitWidth + 14)
+                        height: 24
+                        radius: Style.smallRadius
+                        color: row.selected ? keyButton.hovered ? Style.ground : Style.page : Style.page2
+                        Behavior on color { ColorAnimation { duration: Style.fast } }
+                        Label { id: key; anchors.centerIn: parent; text: parent.modelData; font: Style.smallFont }
                     }
                 }
             }

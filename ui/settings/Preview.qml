@@ -48,8 +48,10 @@ Column {
     Rectangle {
         id: card
         width: sample.width
-        implicitHeight: content.implicitHeight + 32
-        color: Style.page
+        // The keyboard lies on the ground itself.
+        readonly property bool bare: sample.section === "shortcuts"
+        implicitHeight: content.implicitHeight + (bare ? 0 : 32)
+        color: bare ? Style.clear : Style.page
         Rectangle {
             x: sample.mark.x
             y: sample.mark.y - card.y
@@ -60,8 +62,9 @@ Column {
         }
         Column {
             id: content
-            x: 18; y: 16
-            width: parent.width - 36
+            x: card.bare ? 0 : 18
+            y: card.bare ? 0 : 16
+            width: parent.width - 2 * x
             spacing: 8
             Column {
                 visible: sample.section === "general"
@@ -143,26 +146,11 @@ Column {
             Column {
                 visible: sample.section === "shortcuts"
                 width: parent.width
-                spacing: 4
-                Repeater {
-                    model: ["1 2 3 4 5 6 7 8 9 0","Q W E R T Y U I O P","A S D F G H J K L .","Z X C V B N M , ← →","Ctrl Alt Shift Tab Enter"]
-                    Row {
-                        id: keyboard
-                        required property string modelData
-                        spacing: 3
-                        Repeater {
-                            model: keyboard.modelData.split(" ")
-                            Rectangle {
-                                id: cap
-                                required property string modelData
-                                width: (content.width+3) / (keyboard.modelData.startsWith("Ctrl") ? 5 : 10) - 3
-                                height: 25
-                                readonly property bool hit: (sample.spec.sequence ?? "").replace("Return","Enter").replace("Left","←").replace("Right","→").split("+").includes(modelData)
-                                color: hit ? Style.ink : Style.page2
-                                Label { anchors.centerIn: parent; text: cap.modelData; color: cap.hit ? Style.page : Style.ink; font: Style.smallFont }
-                            }
-                        }
-                    }
+                spacing: 12
+                Loader {
+                    width: parent.width
+                    active: sample.section === "shortcuts"
+                    sourceComponent: KeyboardPicture { shortcut: sample.spec.sequence ?? "" }
                 }
                 Line { value: sample.spec.label + "  ·  " + (sample.spec.sequence ?? ""); emphasis: true }
             }

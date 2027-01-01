@@ -478,27 +478,32 @@ WindowFrame {
         onTriggered: (index, choice) => Workspace.move(path, choice.dir)
     }
 
-    Shortcut { sequence: Settings.shortcuts.newNote; enabled: window.hasFolder; onActivated: Workspace.newNote() }
-    Shortcut { sequence: Settings.shortcuts.settings; onActivated: window.mode === "settings" ? window.showNotes() : window.showSettings("general") }
-    Shortcut { sequence: Settings.shortcuts.bold; enabled: view.editor.activeFocus; onActivated: view.editor.format("bold") }
-    Shortcut { sequence: Settings.shortcuts.italic; enabled: view.editor.activeFocus; onActivated: view.editor.format("italic") }
-    Shortcut { sequence: Settings.shortcuts.task; enabled: view.editor.activeFocus; onActivated: view.editor.toggleTask() }
-    Shortcut { sequence: Settings.shortcuts.undo; enabled: view.editor.activeFocus; onActivated: view.editor.undo() }
-    Shortcut { sequence: Settings.shortcuts.redo; enabled: view.editor.activeFocus; onActivated: view.editor.redo() }
+    // A key that writes another letter here still answers to its own.
+    component Command: Shortcut {
+        property string keys
+        sequences: Keyboard.letters ? Keyboard.sequences(keys) : []
+    }
+    Command { keys: Settings.shortcuts.newNote; enabled: window.hasFolder; onActivated: Workspace.newNote() }
+    Command { keys: Settings.shortcuts.settings; onActivated: window.mode === "settings" ? window.showNotes() : window.showSettings("general") }
+    Command { keys: Settings.shortcuts.bold; enabled: view.editor.activeFocus; onActivated: view.editor.format("bold") }
+    Command { keys: Settings.shortcuts.italic; enabled: view.editor.activeFocus; onActivated: view.editor.format("italic") }
+    Command { keys: Settings.shortcuts.task; enabled: view.editor.activeFocus; onActivated: view.editor.toggleTask() }
+    Command { keys: Settings.shortcuts.undo; enabled: view.editor.activeFocus; onActivated: view.editor.undo() }
+    Command { keys: Settings.shortcuts.redo; enabled: view.editor.activeFocus; onActivated: view.editor.redo() }
     Shortcut { sequence: "Escape"; enabled: window.mode !== "notes"; onActivated: window.showNotes() }
-    Shortcut { sequence: Settings.shortcuts.closeTab; onActivated: window.mode === "notes" ? Workspace.tabs.close(Workspace.tabs.current) : window.showNotes() }
-    Shortcut { sequence: Settings.shortcuts.reopen; onActivated: { Workspace.tabs.reopen(); window.showNotes() } }
-    Shortcut { sequence: Settings.shortcuts.nextTab; enabled: Workspace.tabs.count > 0; onActivated: {
+    Command { keys: Settings.shortcuts.closeTab; onActivated: window.mode === "notes" ? Workspace.tabs.close(Workspace.tabs.current) : window.showNotes() }
+    Command { keys: Settings.shortcuts.reopen; onActivated: { Workspace.tabs.reopen(); window.showNotes() } }
+    Command { keys: Settings.shortcuts.nextTab; enabled: Workspace.tabs.count > 0; onActivated: {
         Workspace.tabs.current = (Workspace.tabs.current + 1) % Workspace.tabs.count
         window.showNotes()
     } }
-    Shortcut { sequence: Settings.shortcuts.sidebar; onActivated: window.side = !window.side }
-    Shortcut { sequence: Settings.shortcuts.theme; onActivated: window.toggleTheme() }
-    Shortcut { sequence: Settings.shortcuts.reading; enabled: window.writing; onActivated: window.reading = !window.reading }
-    Shortcut { sequence: Settings.shortcuts.back; onActivated: { Workspace.tabs.back(); window.showNotes() } }
-    Shortcut { sequence: Settings.shortcuts.forward; onActivated: { Workspace.tabs.forward(); window.showNotes() } }
-    Shortcut { sequence: Settings.shortcuts.openFolder; onActivated: window.chooseFolder() }
-    Shortcut { sequence: Settings.shortcuts.filter; enabled: window.hasFolder; onActivated: {
+    Command { keys: Settings.shortcuts.sidebar; onActivated: window.side = !window.side }
+    Command { keys: Settings.shortcuts.theme; onActivated: window.toggleTheme() }
+    Command { keys: Settings.shortcuts.reading; enabled: window.writing; onActivated: window.reading = !window.reading }
+    Command { keys: Settings.shortcuts.back; onActivated: { Workspace.tabs.back(); window.showNotes() } }
+    Command { keys: Settings.shortcuts.forward; onActivated: { Workspace.tabs.forward(); window.showNotes() } }
+    Command { keys: Settings.shortcuts.openFolder; onActivated: window.chooseFolder() }
+    Command { keys: Settings.shortcuts.filter; enabled: window.hasFolder; onActivated: {
         window.showNotes()
         window.side = true
         sidebar.focusFilter()

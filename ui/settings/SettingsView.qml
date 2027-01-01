@@ -355,7 +355,7 @@ Item {
                 event.accepted = true
                 if (event.key === Qt.Key_Escape) { capture.close(); return }
                 if ([Qt.Key_Shift,Qt.Key_Control,Qt.Key_Meta,Qt.Key_Alt].includes(event.key)) return
-                capture.error = Settings.assign(capture.command,event.key,event.modifiers)
+                capture.error = Settings.assign(capture.command,Keyboard.named(event.key),event.modifiers)
                 if (!capture.error) capture.close()
             }
             Label { text: qsTr("Press the new keys"); font: Style.headingFont }

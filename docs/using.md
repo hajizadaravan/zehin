@@ -59,7 +59,7 @@ The eye above the note, or Ctrl+E, switches to the reading mode. There the signs
 | Day or night | Ctrl+Shift+L |
 | Settings | Ctrl+, |
 
-All of them can be changed in Settings, under Shortcuts.
+All of them can be changed in Settings, under Shortcuts. The picture beside them shows the keyboard you use.
 
 ## Animations
 
