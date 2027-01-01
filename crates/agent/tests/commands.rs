@@ -561,3 +561,23 @@ fn long_rules_leave_room_and_stay_together() {
     }
     assert!(!page.contains("Empty") && !page.contains("hidden") && !page.contains("---"));
 }
+
+#[test]
+fn a_note_with_sections_gets_one_for_the_day() {
+    let h = Home::new();
+    h.put("Shop.md", "# Shop\r\n\r\n## Legal\r\nOnly one owner.\r\n");
+    h.output(&["project", "Shop.md"]);
+    h.output(&["note", "Saat 8-də açılır", "--said"]);
+    h.output(&["note", "Çörək səhər bişir"]);
+    let text = fs::read_to_string(h.root.join("Shop.md")).unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "# Shop\r\n\r\n## Legal\r\nOnly one owner.\r\n\r\n## {}\r\n- Saat 8-də açılır\r\n- Çörək səhər bişir\r\n",
+            today()
+        )
+    );
+    let found = h.output(&["find", "saat açılır"]);
+    assert!(found.contains(&format!("{} · you", today())), "{found}");
+    assert!(h.output(&["note", "--help"]).starts_with("Usage"));
+}

@@ -399,7 +399,7 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> io::Result<String> {
     let program = format!("zehin{}", env::consts::EXE_SUFFIX);
     let found = env::split_paths(&path).any(|dir| dir.join(&program).is_file());
     let mut how = format!(
-        "My notes are in `{}`: my decisions, rules, projects. This page is only part of them. If the answer or a choice in the work could be there, search first: `zehin find \"words\" \"other words\"`.\nUse zehin note for decisions and zehin done when you finish.\n",
+        "My notes are in `{}`: my decisions, rules, projects. This page is only part of them. If the answer or a choice in the work could be there, search first: `zehin find \"words\" \"other words\"`.\nWrite down a decision with `zehin note \"…\"`, adding `--said` if it is mine. When you finish, `zehin done \"…\"`.\n",
         m.root.display()
     );
     if !found && let Ok(exe) = env::current_exe() {

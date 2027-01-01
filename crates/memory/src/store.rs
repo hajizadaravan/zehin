@@ -297,7 +297,7 @@ impl Memory {
             }
         };
         let Change { authors, hunks } = follow(&before, &authors, text, writer, by.overlap);
-        if by.author.agent != "old" {
+        if by.author.agent != "old" && !(hunks.is_empty() && authors.is_empty()) {
             let id = if by.author.id.is_empty() {
                 unique()
             } else {

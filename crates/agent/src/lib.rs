@@ -45,6 +45,24 @@ pub fn known(cmd: &str) -> bool {
     )
 }
 
+// The end of a note may belong to a section about something else. A note
+// that has sections gets one for the day.
+fn entry(old: &str, day: &str, text: &str) -> String {
+    let last = rows(old).filter(|l| l.starts_with("## ")).last();
+    match last {
+        None => format!("- {day} · {text}"),
+        Some(heading) if heading[3..].trim() == day => format!("- {text}"),
+        Some(_) => {
+            let gap = if rows(old).last().is_some_and(|l| l.trim().is_empty()) {
+                ""
+            } else {
+                "\n"
+            };
+            format!("{gap}## {day}\n- {text}")
+        }
+    }
+}
+
 fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<String> {
     let mut text = None;
     let mut project = None;
@@ -145,7 +163,9 @@ fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<S
             } else {
                 String::new()
             };
-            (note, format!("- {day} · {text}{source}"), vec![])
+            let old = optional(std::fs::read_to_string(m.path(&note)?))?;
+            let old = old.unwrap_or_default();
+            (note, entry(&old, &day, &format!("{text}{source}")), vec![])
         };
         if m.roles.rules.contains(&note)
             || m.roles
@@ -214,7 +234,10 @@ fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> i
     let Some((cmd, rest)) = args.split_first() else {
         return Ok(HELP.into());
     };
-    if cmd == "--help" || cmd == "-h" {
+    if [cmd, rest.first().unwrap_or(cmd)]
+        .into_iter()
+        .any(|a| a == "--help" || a == "-h")
+    {
         return Ok(HELP.into());
     }
     let state = state()?;
