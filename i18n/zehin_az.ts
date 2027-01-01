@@ -283,6 +283,10 @@
         <translation>Söz sayı, oxu müddəti və faylın yolu</translation>
     </message>
     <message>
+        <source>System puts them where your other windows have them</source>
+        <translation>«Sistem» seçiləndə digər pəncərələrinizdəki kimi olur</translation>
+    </message>
+    <message>
         <source>Window buttons</source>
         <translation>Pəncərənin düymələri</translation>
     </message>

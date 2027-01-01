@@ -30,7 +30,7 @@ QtObject {
         {key:"sidebarWidth",label:qsTr("Sidebar width"),kind:"slider",min:200,max:300},
         {key:"toolbar",label:qsTr("Toolbar"),hint:qsTr("Formatting and note actions")},
         {key:"statusBar",label:qsTr("Status bar"),hint:qsTr("Word count, reading time and file path")},
-        {key:"windowButtons",label:qsTr("Window buttons"),kind:"segments",
-         choices:[qsTr("Right"),qsTr("Left"),qsTr("Hidden")],values:["right","left","hidden"]}
+        {key:"titleButtons",label:qsTr("Window buttons"),hint:qsTr("System puts them where your other windows have them"),kind:"segments",
+         choices:[qsTr("System"),qsTr("Right"),qsTr("Left"),qsTr("Hidden")],values:["system","right","left","hidden"]}
     ]
 }

@@ -159,14 +159,26 @@ Column {
                 width: parent.width
                 Rectangle {
                     width: parent.width; height: 28
-                    readonly property bool emphasis: ["theme","palette","windowButtons","animation","animationSpeed"].includes(sample.key)
+                    readonly property bool emphasis: ["theme","palette","titleButtons","animation","animationSpeed"].includes(sample.key)
                     color: emphasis ? Style.clear : Style.ground2
+                    readonly property var sides: Style.buttonSides(Settings.titleButtons === "system" ? Desktop.windowButtons : Settings.titleButtons)
+                    component Signs: Row {
+                        id: signs
+                        property var names
+                        height: parent.height
+                        spacing: 9
+                        Repeater {
+                            model: signs.names
+                            Icon { required property string modelData; anchors.verticalCenter: parent?.verticalCenter; name: modelData; size: 12 }
+                        }
+                    }
+                    Signs { id: before; x: 8; names: parent.sides[0] }
                     Label {
-                        x: 7; height: parent.height
+                        x: before.width ? before.width + 18 : 7; height: parent.height
                         text: qsTr("Ticket sales")
                         font: Style.smallFont
                     }
-                    Label { anchors.right: parent.right; anchors.rightMargin: 8; height: parent.height; text: Settings.windowButtons === "hidden" ? "" : "−   □   ×" }
+                    Signs { anchors.right: parent.right; anchors.rightMargin: 8; names: parent.sides[1] }
                 }
                 Row {
                     width: parent.width

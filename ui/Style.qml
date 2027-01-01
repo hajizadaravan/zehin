@@ -80,6 +80,7 @@ QtObject {
     readonly property color violet: shade("#6b4fc4", "#b6a5f3")
     readonly property color selection: shade("#a4dcf3", "#14647f")
     readonly property color closeFill: "#c4004f"
+    readonly property color closeDown: "#9c003f"
     readonly property color closeInk: "#ffffff"
     readonly property color shadow: shade("#3311161a", "#99000000")
     readonly property color edgeShadow: shade("#2411161a", "#80000000")
@@ -115,6 +116,7 @@ QtObject {
     readonly property int toggleWidth: 36
     readonly property int toggleHeight: 20
     readonly property int toggleKnob: 14
+    readonly property int toggleReach: 16
     readonly property int sliderWidth: 168
     readonly property int sliderHeight: 24
     readonly property int thumbWidth: 12
@@ -149,12 +151,21 @@ QtObject {
     readonly property int tipHeight: 26
     readonly property int windowWidth: 1440
     readonly property int windowHeight: 900
+    readonly property int scrollThin: 4
     readonly property int minimumWidth: 640
     readonly property int minimumHeight: 400
 
     // Everything that moves asks this first, so turning animations off also
     // ends the ones that are under way.
     readonly property bool moves: animation !== "none"
+
+    // The icons on both sides of a title bar that is written as "close:minimize,maximize".
+    function buttonSides(layout: string): var {
+        const written = {right: ":minimize,maximize,close", left: "close,minimize,maximize:", hidden: ":"}[layout] ?? layout
+        const icons = {minimize: "wmin", maximize: "wmax", close: "wx"}
+        const [left, right] = written.split(":").map(side => side.split(",").map(name => icons[name]).filter(name => name))
+        return [left, right ?? []]
+    }
 
     function blend(from: color, to: color, part: real): color {
         return Qt.rgba(from.r + (to.r - from.r) * part, from.g + (to.g - from.g) * part,

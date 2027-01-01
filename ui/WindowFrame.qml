@@ -8,7 +8,9 @@ import QtQuick
 Window {
     id: frame
 
+    // "right", "left", "hidden", or which ones on both sides: "close:minimize,maximize".
     property string windowButtons: "right"
+    readonly property var sides: Style.buttonSides(windowButtons)
     property string folderName: title
     property bool showBrand: true
     property bool sidebarVisible: true
@@ -96,47 +98,41 @@ Window {
         height: Style.top
         anchors.left: brand.right
         anchors.right: parent.right
-        anchors.leftMargin: frame.headerLag + (frame.windowButtons === "left" ? buttons.width + Style.inset : 0)
-        anchors.rightMargin: frame.windowButtons === "right" ? buttons.width + Style.windowButtonGap : 0
+        anchors.leftMargin: frame.headerLag + (frame.sides[0].length ? frame.sides[0].length * Style.windowButton + Style.inset : 0)
+        anchors.rightMargin: frame.sides[1].length ? frame.sides[1].length * Style.windowButton + Style.windowButtonGap : 0
     }
 
+    component WindowButton: Pressable {
+        id: button
+        required property string modelData
+        implicitWidth: Style.windowButton
+        implicitHeight: Style.top
+        corner: 0
+        text: modelData === "wmin" ? qsTr("Minimize") : modelData === "wx" ? qsTr("Close")
+            : frame.visibility === Window.Maximized ? qsTr("Restore") : qsTr("Maximize")
+        onClicked: modelData === "wmin" ? frame.showMinimized() : modelData === "wx" ? frame.close() : frame.toggleMaximized()
+        fill: !over ? Style.clear : modelData === "wx" ? (down ? Style.closeDown : Style.closeFill)
+            : down ? Style.ground3 : Style.ground2
+        foreground: over ? (modelData === "wx" ? Style.closeInk : Style.ink) : Style.ink2
+        contentItem: Item {
+            Icon {
+                anchors.centerIn: parent
+                name: button.modelData
+                color: button.foreground
+            }
+        }
+    }
+    Row {
+        id: before
+        objectName: "windowButtonsLeft"
+        x: brand.width + frame.headerLag
+        Repeater { model: frame.sides[0]; WindowButton {} }
+    }
     Row {
         id: buttons
         objectName: "windowButtons"
-        visible: frame.windowButtons !== "hidden"
-        x: frame.windowButtons === "left" ? brand.width + frame.headerLag : frame.width - width
-
-        component WindowButton: Pressable {
-            id: button
-            required property string symbol
-            implicitWidth: Style.windowButton
-            implicitHeight: Style.top
-            corner: 0
-            fill: over ? (symbol === "wx" ? Style.closeFill : Style.ground2) : Style.clear
-            foreground: over ? (symbol === "wx" ? Style.closeInk : Style.ink) : Style.ink2
-            contentItem: Item {
-                Icon {
-                    anchors.centerIn: parent
-                    name: button.symbol
-                    color: button.foreground
-                }
-            }
-        }
-        WindowButton {
-            symbol: "wmin"
-            text: qsTr("Minimize")
-            onClicked: frame.showMinimized()
-        }
-        WindowButton {
-            symbol: "wmax"
-            text: frame.visibility === Window.Maximized ? qsTr("Restore") : qsTr("Maximize")
-            onClicked: frame.toggleMaximized()
-        }
-        WindowButton {
-            symbol: "wx"
-            text: qsTr("Close")
-            onClicked: frame.close()
-        }
+        x: frame.width - frame.sides[1].length * Style.windowButton
+        Repeater { model: frame.sides[1]; WindowButton {} }
     }
 
     Item {

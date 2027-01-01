@@ -4,6 +4,7 @@
 
 #include "../blocked.h"
 #include "window.h"
+#include "desktop.h"
 #include "settings.h"
 #include "updates.h"
 #include <QDesktopServices>
@@ -115,6 +116,19 @@ class SettingsTest : public QObject
         QVERIFY(row && row == find());
     }
 
+    void aChosenSideOfTheButtonsStays()
+    {
+        QCOMPARE(Settings(nullptr).property("titleButtons"), "system");
+        write(R"({"windowButtons":"right"})");
+        QCOMPARE(Settings(nullptr).property("titleButtons"), "system");
+        write(R"({"windowButtons":"left"})");
+        QCOMPARE(Settings(nullptr).property("titleButtons"), "left");
+        write(R"({"windowButtons":"left","titleButtons":"right"})");
+        QCOMPARE(Settings(nullptr).property("titleButtons"), "right");
+        QCOMPARE(Desktop::fromLetters("XA", "MI"), "close,maximize:minimize");
+        QCOMPARE(Desktop::fromLetters("MS", "HIAX"), ":minimize,maximize,close");
+    }
+
     void aBrokenFileIsKeptAside()
     {
         write("{broken");
@@ -215,7 +229,7 @@ class SettingsTest : public QObject
         row("sidebarWidth", 245, "style", "sidebar");
         row("toolbar", false, "toolbar", "visible");
         row("statusBar", false, "frame", "statusVisible");
-        row("windowButtons", "hidden", "frame", "windowButtons");
+        row("titleButtons", "hidden", "frame", "windowButtons");
         row("animation", "none", "style", "fast", 0);
         row("fontFamily", "mono", "look", "textFamily", "Martian Mono");
         row("bodySize", 20, "look", "bodySize");

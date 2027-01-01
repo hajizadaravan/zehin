@@ -8,7 +8,7 @@ qt_add_qml_module(zehin_app
     DEPENDENCIES Zehin.Editor
     SOURCES settings.h settings.cpp workspace.h workspace.cpp links.cpp treemodel.h treemodel.cpp tabs.h tabs.cpp vault.h
         reason.h reason.cpp updates.h updates.cpp updatepackage.h updatepackage.cpp
-        crash.h crash.cpp reports.h reports.cpp keyboard.h keyboard.cpp
+        crash.h crash.cpp reports.h reports.cpp keyboard.h keyboard.cpp desktop.h desktop.cpp
 )
 target_compile_definitions(zehin_app PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}" ZEHIN_SOURCE="${PROJECT_HOMEPAGE_URL}"
     ZEHIN_REPORTS="${ZEHIN_REPORTS}")
@@ -35,6 +35,8 @@ if(WIN32)
     target_link_libraries(zehin_app PRIVATE hid)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Qt uses these itself, so they are always there.
+    find_package(Qt6 6.12 REQUIRED COMPONENTS DBus)
+    target_link_libraries(zehin_app PUBLIC Qt6::DBus)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(KEYBOARD REQUIRED IMPORTED_TARGET xkbcommon xkbcommon-x11 wayland-client)
     target_link_libraries(zehin_app PUBLIC PkgConfig::KEYBOARD)

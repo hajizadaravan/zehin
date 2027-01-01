@@ -67,6 +67,11 @@ TestCase {
         compare(window.headerItem.width, window.width - Style.sidebar - 3 * Style.windowButton - Style.windowButtonGap)
         window.windowButtons = "left"
         compare(window.headerItem.x, Style.sidebar + 3 * Style.windowButton + Style.inset)
+        window.windowButtons = "close:minimize,maximize"
+        compare(window.headerItem.x, Style.sidebar + Style.windowButton + Style.inset)
+        compare(window.headerItem.x + window.headerItem.width, window.width - 2 * Style.windowButton - Style.windowButtonGap)
+        window.windowButtons = "appmenu:close"
+        compare(window.headerItem.width, window.width - Style.sidebar - Style.windowButton - Style.windowButtonGap)
         window.windowButtons = "hidden"
         compare(window.headerItem.width, window.width - Style.sidebar)
         window.sidebarVisible = false

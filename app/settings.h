@@ -26,7 +26,7 @@ class Settings : public QObject
     Q_PROPERTY(int sidebarWidth MEMBER sidebarWidth NOTIFY changed)
     Q_PROPERTY(bool toolbar MEMBER toolbar NOTIFY changed)
     Q_PROPERTY(bool statusBar MEMBER statusBar NOTIFY changed)
-    Q_PROPERTY(QString windowButtons MEMBER windowButtons NOTIFY changed)
+    Q_PROPERTY(QString titleButtons MEMBER titleButtons NOTIFY changed)
     Q_PROPERTY(QString animation MEMBER animation NOTIFY changed)
     Q_PROPERTY(QString fontFamily MEMBER fontFamily NOTIFY changed)
     Q_PROPERTY(int bodySize MEMBER bodySize NOTIFY changed)
@@ -93,7 +93,7 @@ class Settings : public QObject
     int sidebarWidth = 236;
     bool toolbar = true;
     bool statusBar = true;
-    QString windowButtons = "right";
+    QString titleButtons = "system";
     QString animation = "full";
     QString fontFamily = "archivo";
     int bodySize = 16;

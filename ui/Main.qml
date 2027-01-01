@@ -36,7 +36,7 @@ WindowFrame {
     readonly property bool writing: mode === "notes" && Workspace.tabs.note !== null
     sidebarVisible: mode === "settings" || (hasFolder && side)
     statusVisible: hasFolder && Settings.statusBar
-    windowButtons: Settings.windowButtons
+    windowButtons: Settings.titleButtons === "system" ? Desktop.windowButtons : Settings.titleButtons
     Binding { target: Updates; property: "automatic"; value: Settings.automaticUpdates }
     Connections {
         target: Updates

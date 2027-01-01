@@ -90,7 +90,7 @@ bool valid(const QString &name, const QJsonValue &value, const QJsonValue &fallb
         {"language", {"system", "en", "az"}},
         {"theme", {"system", "day", "night"}},
         {"palette", {"ink", "bloom", "grey", "contrast", "system"}},
-        {"windowButtons", {"right", "left", "hidden"}},
+        {"titleButtons", {"system", "right", "left", "hidden"}},
         {"animation", {"full", "short", "none"}},
         {"fontFamily", {"archivo", "system", "mono"}},
         {"headings", {"wide", "normal", "narrow"}},
@@ -189,6 +189,10 @@ Settings::Settings(QObject *parent) : QObject(parent)
         else
         {
             document = json.object();
+            // Up to version 75 everybody had them on the right without a choice.
+            const auto old = document.value("windowButtons");
+            if (!document.contains("titleButtons") && (old == "left" || old == "hidden"))
+                document["titleButtons"] = old;
             load(document);
             apply(written, {}, document);
         }
