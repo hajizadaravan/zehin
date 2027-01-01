@@ -526,6 +526,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
+name = "zehin-agent"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zehin-core",
+ "zehin-memory",
+]
+
+[[package]]
 name = "zehin-core"
 version = "0.1.0"
 dependencies = [
@@ -550,6 +561,7 @@ dependencies = [
 name = "zehin-ffi"
 version = "0.1.0"
 dependencies = [
+ "zehin-agent",
  "zehin-core",
  "zehin-memory",
 ]

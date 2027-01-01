@@ -99,6 +99,8 @@ Name: "foldermenu"; Description: "{code:FolderMenuText}"; Check: HasFolderMenu
 Name: "foldermenu"; Description: "{code:FolderMenuText}"; Check: not HasFolderMenu; Flags: unchecked
 
 [Files]
+Source: "..\..\build\cargo\release\zehin-agent.exe"; DestDir: "{app}\bin"; DestName: "zehin.exe"; Flags: ignoreversion
+Source: "..\..\build\package\vcruntime*.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\..\build\package\*"; DestDir: "{app}\{#AppVersion}"; Flags: ignoreversion recursesubdirs
 Source: "..\..\build\zehin-launcher.exe"; DestDir: "{app}"; DestName: "zehin.exe"; Flags: ignoreversion
 

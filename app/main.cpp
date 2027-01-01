@@ -7,6 +7,7 @@
 #include "reports.h"
 #include "updates.h"
 #include "workspace.h"
+#include "zehin.h"
 #include <QGuiApplication>
 #include <QIcon>
 #include <QProcess>
@@ -27,15 +28,12 @@ int main(int argc, char *argv[])
         std::puts("zehin " ZEHIN_VERSION);
         return 0;
     }
+    else if (const int code = z_command(); code >= 0)
+        return code;
     else if (first.startsWith("-"))
     {
-        const bool asked = first == "--help" || first == "-h";
-        std::fputs("Usage: zehin [folder]\n\n"
-                   "Opens the folder, or the one used last.\n\n"
-                   "  --version  show the version\n"
-                   "  --help     show this text\n",
-                   asked ? stdout : stderr);
-        return asked ? 0 : 2;
+        std::fputs("Usage: zehin [folder] or zehin --help\n", stderr);
+        return 2;
     }
     returnLargeBlocks();
     QGuiApplication app(argc, argv);

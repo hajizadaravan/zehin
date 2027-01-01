@@ -122,6 +122,7 @@ struct Candidate {
     hits: Hits,
     len: usize,
     bonus: f64,
+    direct: usize,
 }
 
 struct Query {
@@ -249,6 +250,7 @@ impl Query {
                 || (n >= 3 && !self.dates.is_empty() && c.bonus >= 2.)
                 || (n >= 3
                     && content >= 2
+                    && c.direct >= 3
                     && c.hits.iter().filter(|(_, s)| *s >= 0.9).count() >= 3);
         }
         if self.phrases.len() < 2 || total < 5 {
@@ -411,6 +413,7 @@ impl Index {
                     }
                     candidates.push(Candidate {
                         bonus,
+                        direct,
                         group: g,
                         page: i,
                         line: j,

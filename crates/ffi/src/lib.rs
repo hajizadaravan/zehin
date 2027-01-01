@@ -721,3 +721,17 @@ pub extern "C" fn z_watch_open(
 pub extern "C" fn z_watch_close(_: Option<Box<ZWatch>>) {}
 
 mod search;
+
+/// Rust reads the native command line, including UTF-16 on Windows.
+/// A negative result leaves folder opening to the graphical application.
+#[unsafe(no_mangle)]
+pub extern "C" fn z_command() -> i32 {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|s| zehin_agent::known(&s.to_string_lossy()))
+    {
+        zehin_agent::main_entry()
+    } else {
+        -1
+    }
+}

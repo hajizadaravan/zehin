@@ -12,6 +12,7 @@ add_custom_command(OUTPUT "${archive}"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     DEPENDS ${core_sources} "${PROJECT_SOURCE_DIR}/Cargo.lock" "${PROJECT_SOURCE_DIR}/Cargo.toml"
             "${ffi}/Cargo.toml" "${PROJECT_SOURCE_DIR}/crates/core/Cargo.toml"
+            "${PROJECT_SOURCE_DIR}/crates/memory/Cargo.toml" "${PROJECT_SOURCE_DIR}/crates/agent/Cargo.toml"
     VERBATIM)
 add_custom_target(zehin_rust DEPENDS "${archive}")
 

@@ -31,7 +31,7 @@ if ($Test) {
         ctest --test-dir build -R "^$name`$" --timeout 120 --output-on-failure
         if ($LASTEXITCODE) { $failed += $name }
     }
-    cargo test --locked --release --no-fail-fast --target-dir build\cargo -p zehin-core -p zehin-ffi
+    cargo test --locked --release --no-fail-fast --target-dir build\cargo --workspace
     if ($LASTEXITCODE) { $failed += 'cargo' }
     if ($failed) { throw "Failed: $failed" }
     return
@@ -39,6 +39,8 @@ if ($Test) {
 cmake -B build "-DZEHIN_REPORTS=$((Get-Content packaging\reports.txt -Raw).Trim())"
 cmake --build build --target zehin launcher --parallel 4
 
+# A console subsystem executable for hook stdin, stdout and exit status.
+cargo build --locked --release --target-dir build\cargo -p zehin-agent --bin zehin-agent
 $package = "$PWD\build\package"
 New-Item -ItemType Directory -Force "$package\licenses" | Out-Null
 Copy-Item build\zehin.exe $package
@@ -113,6 +115,11 @@ try {
     # Other versions are there, and one of them is open.
     $root = Split-Path (Split-Path $app)
     $launcher = "$root\zehin.exe"
+    $env:ZEHIN_FOLDER = $notes
+    $env:ZEHIN_STATE = "$root\command-test"
+    $reply = & "$root\bin\zehin.exe" find 'Typed on Windows'
+    if ($LASTEXITCODE -or !($reply -match 'Typed on Windows')) { throw 'Console search failed' }
+    Remove-Item Env:ZEHIN_FOLDER, Env:ZEHIN_STATE
     foreach ($other in '0.1.2701.1-alpha', '0.1.2701.2-alpha', '0.1.2701.3-alpha') { Copy-Item -Recurse (Split-Path $app) "$root\$other" }
     # Notes that someone keeps next to a version are not Setup's to remove.
     New-Item -ItemType Directory "$root\0.1.2701.3-alpha\My notes" | Out-Null

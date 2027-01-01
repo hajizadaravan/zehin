@@ -1,0 +1,21 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+[package]
+name = "zehin-agent"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+
+[dependencies]
+zehin-core = {path="../core"}
+zehin-memory = {path="../memory"}
+serde = {version="1",features=["derive"]}
+serde_json = {version="1",features=["raw_value"]}
+tempfile = "3"
+
+[[bin]]
+name = "zehin-agent"
+path = "src/main.rs"
+

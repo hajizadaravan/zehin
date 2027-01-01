@@ -242,7 +242,7 @@ impl Memory {
             };
             append(
                 &self.dir.join("journal.jsonl"),
-                &json!({"type":"change","id":id,"time":now(),"session":by.author.session,"agent":by.author.agent,"model":by.author.model,"cwd":by.cwd,"note":note,"hunks":hunks,"certainty":certainty}),
+                &json!({"type":"change","id":id,"time":now(),"session":by.author.session,"agent":by.author.agent,"model":by.author.model,"origin":by.author.origin,"cwd":by.cwd,"note":note,"hunks":hunks,"certainty":certainty}),
             )?;
             save(&self.dir.join("snapshot.json"), &(note, text, &authors))?;
             self.publish(note, text, &authors)?;

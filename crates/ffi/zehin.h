@@ -41,6 +41,7 @@ enum ZResult { ZError, ZSame, ZMerged, ZConflict, ZMissing, ZPending };
 enum ZName { ZValid, ZEmpty, ZReserved, ZTaken };
 
 // Last failure on this thread. Failed opens and failed path operations return null.
+int z_command(void);
 ZText z_error(void);
 // Called once, on the thread that failed, right before the program ends.
 typedef void (*ZPanicCallback)(ZText file, uint32_t line);

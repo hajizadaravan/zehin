@@ -16,6 +16,8 @@ pub struct Author {
     pub id: String,
     #[serde(default)]
     pub approved: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub origin: String,
 }
 
 impl Author {
@@ -29,9 +31,13 @@ impl Author {
         matches!(self.agent.as_str(), "old" | "you")
     }
     pub fn withheld(&self) -> bool {
-        matches!(self.agent.as_str(), "outside" | "unknown" | "")
+        self.origin == "outside"
+            || (self.origin.is_empty() && matches!(self.agent.as_str(), "outside" | "unknown" | ""))
     }
     pub fn label(&self) -> String {
+        if !self.origin.is_empty() {
+            return self.origin.clone();
+        }
         if self.owner() {
             return "you".into();
         }

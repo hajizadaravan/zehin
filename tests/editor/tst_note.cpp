@@ -4,11 +4,58 @@
 
 #include "fixture.h"
 #include "../blocked.h"
+#include <QDirIterator>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
 
 class NoteTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void editorReportsTheOwner()
+    {
+        Fixture f("Yesterday\n");
+        const auto state = f.dir.filePath("memory");
+        QVERIFY(QDir().mkpath(state));
+        const auto json = QJsonDocument(QJsonArray{f.dir.path()}).toJson(QJsonDocument::Compact);
+        write(state + "/active.json", json.mid(1, json.size() - 2));
+        f.note->replace({1, 0}, {1, 0}, "Səhər çayı");
+        f.note->save();
+        QTRY_VERIFY(!f.note->dirty());
+        QDirIterator files(state, {"journal.jsonl"}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(files.hasNext());
+        QFile journal(files.next());
+        QVERIFY(journal.open(QIODevice::ReadOnly));
+        const auto event = QJsonDocument::fromJson(journal.readLine()).object();
+        QCOMPARE(event["agent"].toString(), "you");
+        QCOMPARE(event["note"].toString(), "Qeyd ə.md");
+    }
+#ifdef ZEHIN_PROGRAM
+    void openingPageWithoutAScreen()
+    {
+        Fixture f;
+        QProcess p;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("ZEHIN_FOLDER", f.dir.path());
+        env.insert("ZEHIN_STATE", f.dir.filePath(".state"));
+        env.insert("QT_QPA_PLATFORM", "none");
+        p.setProcessEnvironment(env);
+        p.start(ZEHIN_PROGRAM, {"hook", "--agent", "codex"});
+        QVERIFY(p.waitForStarted());
+        const QJsonObject start{{"hook_event_name", "SessionStart"}, {"session_id", "trial"},
+                                {"cwd", f.dir.path()}, {"source", "compact"}};
+        p.write(QJsonDocument(start).toJson());
+        p.closeWriteChannel();
+        QVERIFY(p.waitForFinished());
+        QCOMPARE(p.exitCode(), 0);
+        const auto reply = QJsonDocument::fromJson(p.readAllStandardOutput()).object();
+        const auto context = reply["hookSpecificOutput"].toObject()["additionalContext"].toString();
+        QVERIFY(context.contains("zehin find"));
+        QVERIFY(context.contains("compaction"));
+    }
+#endif
     void opensAndEdits()
     {
         Fixture f;

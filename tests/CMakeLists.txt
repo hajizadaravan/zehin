@@ -51,3 +51,8 @@ add_test(NAME commandLineMistake COMMAND zehin --no-such-option)
 set_tests_properties(commandLineVersion PROPERTIES PASS_REGULAR_EXPRESSION "^zehin ${ZEHIN_VERSION}\n$" ENVIRONMENT "QT_QPA_PLATFORM=none")
 set_tests_properties(commandLineHelp PROPERTIES PASS_REGULAR_EXPRESSION "Usage: zehin" ENVIRONMENT "QT_QPA_PLATFORM=none")
 set_tests_properties(commandLineMistake PROPERTIES WILL_FAIL TRUE ENVIRONMENT "QT_QPA_PLATFORM=none")
+
+if(NOT WIN32)
+    target_compile_definitions(tst_note PRIVATE ZEHIN_PROGRAM="$<TARGET_FILE:zehin>")
+    add_dependencies(tst_note zehin)
+endif()
