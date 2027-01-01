@@ -365,7 +365,7 @@ private slots:
     }
     void manyPropertiesWrap()
     {
-        View v("---\none: " + QByteArray("söz ").repeated(12) + "\ntwo: " + QByteArray("söz ").repeated(12)
+        View v("---\none: " + QByteArray("söz ").repeated(16) + "\ntwo: " + QByteArray("söz ").repeated(16)
             + "\nthree: " + QByteArray("uzun söz ").repeated(40) + "\n---\nx");
         const auto &strip = v.editor.layout(0);
         QVERIFY(strip.parts.at(2).origin.y() > strip.parts.at(1).origin.y());

@@ -134,6 +134,7 @@ class SettingsTest : public QObject
         QFile file(path());
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), "{}");
+        file.close(); // Windows does not replace a file that is open.
         auto width = [&] {
             QFile now(path());
             return now.open(QIODevice::ReadOnly)

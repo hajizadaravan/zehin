@@ -275,7 +275,13 @@ class Outside : public QObject
         QVERIFY(QDir().mkdir(name));
         win.type("New. ");
         win.editor->note()->save();
-        QTRY_VERIFY2(message(win).startsWith("Not saved. Something with the same name"), qPrintable(message(win)));
+#ifdef Q_OS_WIN
+        // Windows gives the same error for a folder and for a missing permission.
+        const QString reason = "Not saved. You are not allowed to change this file or folder.";
+#else
+        const QString reason = "Not saved. Something with the same name";
+#endif
+        QTRY_VERIFY2(message(win).startsWith(reason), qPrintable(message(win)));
         QVERIFY(win.editor->note()->dirty());
         win.pictures("save-failed");
         QVERIFY(QDir().rmdir(name));
