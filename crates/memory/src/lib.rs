@@ -169,6 +169,7 @@ pub fn report(dir: &Path, error: &dyn std::fmt::Display) {
         store::append(
             &dir.join("errors.jsonl"),
             &serde_json::json!({"time":now(),"error":error.to_string()}),
+            false,
         )
     });
 }
@@ -223,8 +224,9 @@ pub fn editor_save(app_state: &Path, path: &Path, current: Option<&[u8]>) -> Opt
     }))
 }
 
-/// Publish disposable state in one rename. A lost step must never hold up
-/// an agent waiting for a platter. Notes and the journal use durable writes.
+/// Publish our own state in one rename, whole even if the process is killed.
+/// No agent should wait for a platter to spin for it. Only the notes and
+/// their changes in the journal are forced to the drive.
 pub fn cache(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use std::io::Write;
     let mut tmp = tempfile::NamedTempFile::new_in(

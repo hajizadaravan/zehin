@@ -154,14 +154,15 @@ fn rules_are_whole_pins_survive_compaction_and_agent_edits_wait() {
     for source in ["startup", "compact"] {
         let page = h.page("a", source);
         assert!(page.chars().count() <= 850);
+        assert!(page.contains("## Keep\nLast required"));
         for i in [0, 150, 299] {
             assert!(page.contains(&lines[i]))
         }
         let visible = lines
             .iter()
-            .filter(|line| page.lines().any(|s| s == *line))
+            .filter(|line| !line.starts_with('#') && page.lines().any(|s| s == *line))
             .count();
-        assert!(page.contains(&format!("{} more rules", 300 - visible)));
+        assert!(page.contains(&format!("{} more rules", 299 - visible)));
     }
     h.event("a", "PreToolUse", json!({}));
     h.put("Rules.md", "Agent added this");
@@ -529,4 +530,34 @@ fn only_the_owner_accepts_outside_lines_and_rules() {
         assert!(page.lines().any(|l| l == rule), "{page}")
     }
     assert!(approve(false).contains("Nothing waits"));
+}
+
+#[test]
+fn long_rules_leave_room_and_stay_together() {
+    let h = Home::new();
+    h.put(".zehin/memory.json", r#"{"page":1500}"#);
+    let mut rules = String::from(
+        "---\ntags: hidden\n---\n# Rules\n\n---\n## Empty\n## Work\n- Steps:\n  1. bir\n  2. iki\n",
+    );
+    for i in 0..80 {
+        rules += &format!("- Long rule number {i} about something else\n");
+    }
+    h.put("Rules.md", &rules);
+    h.put("About me.md", "Ada, baker");
+    h.put("Projects/Üç/Üç.md", "Opens in March.\n- [ ] Which oven?\n");
+    h.put("Projects/Üç/Rules.md", "Only rye flour.");
+    h.output(&["project", "Projects/Üç"]);
+    let page = h.page("a", "startup");
+    assert!(page.chars().count() <= 1500);
+    for s in [
+        "Ada, baker",
+        "Opens in March.",
+        "Which oven?",
+        "Only rye flour.",
+        "## Work\n- Steps:\n  1. bir\n  2. iki\n",
+        "more rules are not shown",
+    ] {
+        assert!(page.contains(s), "{s}\n{page}");
+    }
+    assert!(!page.contains("Empty") && !page.contains("hidden") && !page.contains("---"));
 }

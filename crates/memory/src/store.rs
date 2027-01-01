@@ -45,7 +45,8 @@ struct Runs {
 }
 
 // A torn tail has no newline. Do not discard any complete record.
-pub(super) fn append(path: &Path, event: &impl Serialize) -> io::Result<()> {
+// Syncing the last event of an operation covers those before it.
+pub(super) fn append(path: &Path, event: &impl Serialize, last: bool) -> io::Result<()> {
     let mut f = File::options()
         .read(true)
         .append(true)
@@ -69,7 +70,7 @@ pub(super) fn append(path: &Path, event: &impl Serialize) -> io::Result<()> {
     let mut line = serde_json::to_vec(event)?;
     line.push(b'\n');
     f.write_all(&line)?;
-    f.sync_data()
+    if last { f.sync_data() } else { Ok(()) }
 }
 
 // Wait for other sessions, but never longer than a hook may take.
@@ -186,7 +187,10 @@ impl Memory {
     }
 
     fn flush(&self) -> io::Result<()> {
-        save(&self.dir.join("notes.json"), &self.known)
+        cache(
+            &self.dir.join("notes.json"),
+            &serde_json::to_vec(&self.known)?,
+        )
     }
 
     fn remember(&mut self, note: &str, text: &str, authors: &[Author]) -> io::Result<()> {
@@ -203,15 +207,10 @@ impl Memory {
         };
         let seen = self.dir.join("seen").join(&id);
         let who = self.dir.join("who").join(id);
-        if !self.dir.join("ready").exists() {
-            // Before the inventory is published the baseline can simply
-            // be rebuilt. Do not wait on the drive twice per note.
-            cache(&seen, text.as_bytes())?;
-            cache(&who, &serde_json::to_vec(&runs)?)?;
-        } else {
-            write_atomic(&seen, text.as_bytes())?;
-            save(&who, &runs)?;
-        }
+        // Whole after a kill. After a power cut the author of the last
+        // lines may be lost, which is not worth a wait on every step.
+        cache(&seen, text.as_bytes())?;
+        cache(&who, &serde_json::to_vec(&runs)?)?;
         self.known.insert(note.into(), checksum);
         Ok(())
     }
@@ -276,7 +275,13 @@ impl Memory {
         fs::remove_file(self.dir.join("snapshot.json"))
     }
 
-    pub(super) fn observe(&mut self, note: &str, text: &str, by: &Observation) -> io::Result<bool> {
+    pub(super) fn observe(
+        &mut self,
+        note: &str,
+        text: &str,
+        by: &Observation,
+        last: bool,
+    ) -> io::Result<bool> {
         if self.known.get(note) == Some(&disk::key(text.as_bytes()))
             && self.dir.join("who").join(key(note)).exists()
         {
@@ -308,8 +313,10 @@ impl Memory {
             append(
                 &self.dir.join("journal.jsonl"),
                 &json!({"type":"change","id":id,"time":now(),"session":by.author.session,"agent":by.author.agent,"model":by.author.model,"origin":by.author.origin,"cwd":by.cwd,"note":note,"hunks":hunks,"certainty":certainty}),
+                last,
             )?;
-            save(&self.dir.join("snapshot.json"), &(note, text, &authors))?;
+            let next = serde_json::to_vec(&(note, text, &authors))?;
+            cache(&self.dir.join("snapshot.json"), &next)?;
             self.publish(note, text, &authors)?;
         } else {
             self.remember(note, text, &authors)?;
@@ -318,12 +325,12 @@ impl Memory {
     }
 
     pub fn record(&mut self, note: &str, text: &str, by: &Observation) -> io::Result<()> {
-        self.observe(note, text, by)?;
+        self.observe(note, text, by, true)?;
         Ok(())
     }
 
     pub fn event(&self, event: serde_json::Value) -> io::Result<()> {
-        append(&self.dir.join("journal.jsonl"), &event)
+        append(&self.dir.join("journal.jsonl"), &event, false)
     }
 
     // A note under another name keeps its authors.
@@ -397,7 +404,7 @@ impl Memory {
                     missing.remove(&from);
                     stamps.remove(&from);
                 }
-                changed |= self.observe(&name, text, by)?;
+                changed |= self.observe(&name, text, by, false)?;
                 refresh = true;
                 let checksum = self.known[&name];
                 stamps.insert(name, (stamp, checksum));
@@ -405,7 +412,7 @@ impl Memory {
         }
         for name in missing {
             if !self.root.join(&name).try_exists()? {
-                self.observe(&name, "", by)?;
+                self.observe(&name, "", by, false)?;
                 self.known.remove(&name);
                 stamps.remove(&name);
                 refresh = true;
@@ -413,7 +420,15 @@ impl Memory {
             }
         }
         if changed {
-            self.flush()?
+            self.flush()?;
+            // Once for the whole folder: a checkout can change hundreds.
+            if let Some(journal) = optional(
+                File::options()
+                    .append(true)
+                    .open(self.dir.join("journal.jsonl")),
+            )? {
+                journal.sync_data()?
+            }
         }
         if refresh {
             cache(&file, &serde_json::to_vec(&stamps)?)?;

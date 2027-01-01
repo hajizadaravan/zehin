@@ -100,7 +100,7 @@ impl Memory {
             base,
             after,
         };
-        save(&self.dir.join("pending.json"), &p)?;
+        cache(&self.dir.join("pending.json"), &serde_json::to_vec(&p)?)?;
         self.finish(p)
     }
 
@@ -140,6 +140,7 @@ impl Memory {
         append(
             &log,
             &json!({"type":"begin","time":now(),"id":id,"note":r.note}),
+            false,
         )?;
         let by = Observation {
             author: r.author.clone(),
@@ -188,10 +189,11 @@ impl Memory {
             append(
                 &log,
                 &json!({"type":"done","id":id,"time":now(),"note":r.note}),
+                false,
             )?;
             let receipts = self.dir.join("receipts");
             private(&receipts)?;
-            write_atomic(&receipts.join(key(id)), id.as_bytes())?;
+            cache(&receipts.join(key(id)), id.as_bytes())?;
             return fs::remove_file(pending);
         }
         Err(io::ErrorKind::WouldBlock.into())
