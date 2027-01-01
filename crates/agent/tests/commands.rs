@@ -638,6 +638,49 @@ fn only_the_owner_accepts_outside_lines_and_rules() {
 }
 
 #[test]
+fn the_page_grows_for_rules_alone() {
+    let h = Home::new();
+    let rules = |n: usize| {
+        (0..n)
+            .map(|i| format!("- Rule {i} {}\n", "ə".repeat(90)))
+            .collect::<String>()
+    };
+    h.put("About me.md", &"Ada bakes bread.\n".repeat(900));
+    h.put("Rules.md", "- Be brief.\n");
+    assert!(h.page("a", "startup").chars().count() <= 5000);
+    let h = Home::new();
+    h.put("About me.md", "Ada, baker");
+    h.put("Rules.md", &rules(70));
+    let page = h.page("a", "startup");
+    assert!(page.contains("Rule 69 ") && !page.contains("not shown"));
+    assert!(page.contains("Ada, baker"));
+    let h = Home::new();
+    h.put("Rules.md", &rules(200));
+    let page = h.page("a", "startup");
+    assert!(page.contains("more rules are not shown"));
+    assert!((9000..=9500).contains(&page.chars().count()));
+}
+
+#[test]
+fn a_project_can_be_named_by_its_path() {
+    let h = Home::new();
+    h.put("Projects/Çörək/Çörək.md", "Oven.\n");
+    let root = h.root.canonicalize().unwrap();
+    for name in [
+        "çörək".to_owned(),
+        "Projects/Çörək".into(),
+        "./Projects/Çörək/".into(),
+        "Projects/Çörək/Çörək.md".into(),
+        format!("{}/Projects/Çörək/Çörək.md", root.display()),
+    ] {
+        h.output(&["note", &format!("From {name}"), "--project", &name]);
+    }
+    let text = fs::read_to_string(h.root.join("Projects/Çörək/Çörək.md")).unwrap();
+    assert_eq!(text.matches("From ").count(), 5);
+    assert!(!h.root.join("Projects/Projects").exists());
+}
+
+#[test]
 fn long_rules_leave_room_and_stay_together() {
     let h = Home::new();
     h.put(".zehin/memory.json", r#"{"page":1500}"#);

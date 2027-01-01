@@ -34,6 +34,14 @@ pub fn project(m: &Memory, cwd: &Path, set: Option<&str>) -> io::Result<Option<S
 
 pub fn target(m: &Memory, cwd: &Path, explicit: Option<&str>) -> io::Result<Option<String>> {
     let p = if let Some(name) = explicit {
+        // A path to the project is as good as its name.
+        let name = name.replace('\\', "/");
+        let root = shown(&m.root).replace('\\', "/");
+        let name = name.strip_prefix(&root).unwrap_or(&name);
+        let name = name.trim_start_matches("./").trim_matches('/');
+        let name = (name.strip_prefix(&m.roles.projects))
+            .and_then(|n| n.strip_prefix('/'))
+            .unwrap_or(name);
         let name = name.strip_suffix(".md").unwrap_or(name);
         // Agents do not always repeat the capitals of a name.
         let same = optional(fs::read_dir(resolve(&m.root, &m.roles.projects)?))?
@@ -576,7 +584,7 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         ))
     }
     // Claude limits a hook's additional context to 10,000 characters.
-    let limit = m.roles.page.min(10_000);
+    let mut limit = m.roles.page.unwrap_or(5000).min(10_000);
     let path = env::var_os("PATH").unwrap_or_default();
     let program = format!("zehin{}", env::consts::EXE_SUFFIX);
     let found = env::split_paths(&path).any(|dir| dir.join(&program).is_file());
@@ -614,7 +622,16 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         };
         size(&r.text) + 1 + title
     };
-    if p.rules.iter().map(|r| cost(r, "")).sum::<usize>() > budget {
+    // A rule that is left out gets broken, so the page grows by what the
+    // rules need. Some signs count twice in Claude, hence the margin.
+    let all = p.rules.iter().map(|r| cost(r, "")).sum::<usize>();
+    if m.roles.page.is_none() {
+        let extra = all.saturating_sub(budget).min(9500 - limit);
+        limit += extra;
+        free += extra;
+        budget += extra;
+    }
+    if all > budget {
         budget = budget.saturating_sub(size(&warn(p.rules.len())))
     }
     // Take turns, so that neither the project nor the general rules are

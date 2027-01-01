@@ -89,7 +89,8 @@ pub struct Roles {
     pub inbox: String,
     pub open: Vec<String>,
     pub open_label: String,
-    pub page: usize,
+    /// The most the opening page may take. Unset, it grows for rules.
+    pub page: Option<usize>,
     pub first: Vec<String>,
 }
 impl Default for Roles {
@@ -104,7 +105,7 @@ impl Default for Roles {
             inbox: "Inbox".into(),
             open: vec![],
             open_label: "Open".into(),
-            page: 5000,
+            page: None,
             first: vec![],
         }
     }
