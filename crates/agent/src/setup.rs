@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::io::Write;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env, fs, io,
     path::{Path, PathBuf},
 };
@@ -16,10 +16,11 @@ use zehin_core::disk;
 use zehin_memory::*;
 type Object<'a> = BTreeMap<String, &'a RawValue>;
 
+/// What was in the settings before us, even if it was empty.
 #[derive(Serialize, Deserialize, Default)]
-struct Owned {
-    wrapper: bool,
-    groups: BTreeMap<String, (bool, Value)>,
+struct Before {
+    hooks: bool,
+    events: BTreeSet<String>,
 }
 
 fn offset(all: &str, part: &str) -> usize {
@@ -57,21 +58,31 @@ fn remove(origin: &mut Vec<Option<usize>>, all: &str, part: &str, name: Option<&
     format!("{}{}", &all[..start], &all[end..])
 }
 
-fn handler(agent: &str, event: &str) -> io::Result<Value> {
+// Our own program among the files that Setup on Windows puts side by side:
+// the one for a console.
+fn program() -> io::Result<String> {
     let exe = env::current_exe()?;
+    let console = exe
+        .ancestors()
+        .skip(1)
+        .take(2)
+        .map(|dir| dir.join("bin/zehin.exe"))
+        .find(|p| cfg!(windows) && p.is_file());
+    Ok(shown(&console.unwrap_or(exe)))
+}
+
+fn handler(agent: &str, event: &str) -> io::Result<Value> {
+    let exe = program()?;
     let mut hook = if agent == "claude" {
         json!({"type":"command","command":exe,"args":["hook","--agent",agent]})
     } else {
-        let command = if cfg!(windows) {
+        let command = if !cfg!(windows) {
+            format!("'{}' hook --agent codex", exe.replace('\'', "'\\''"))
+        } else if exe.contains(' ') {
             // PowerShell takes a quoted path for a text, cmd does not.
-            let exe = exe.display().to_string();
-            let mark = if exe.contains(' ') { "\"" } else { "" };
-            format!("{mark}{exe}{mark} hook --agent codex")
+            format!("cmd /c \"{exe}\" hook --agent codex")
         } else {
-            format!(
-                "'{}' hook --agent codex",
-                exe.display().to_string().replace('\'', "'\\''")
-            )
+            format!("{exe} hook --agent codex")
         };
         json!({"type":"command","command":command})
     };
@@ -79,88 +90,157 @@ fn handler(agent: &str, event: &str) -> io::Result<Value> {
         hook["additionalContextLimit"] = json!(5000)
     }
     hook["timeout"] = json!(if event == "SessionEnd" { 3 } else { 15 });
-    Ok(json!({"hooks":[hook]}))
+    Ok(hook)
+}
+
+// Ours by what it runs. Somebody may have changed its time limit, moved it
+// to another group or lost our record of it.
+fn ours(hook: &Value, agent: &str) -> bool {
+    let mut line = hook["command"].as_str().unwrap_or_default().to_owned();
+    for arg in hook["args"].as_array().into_iter().flatten() {
+        line.push(' ');
+        line.push_str(arg.as_str().unwrap_or_default())
+    }
+    let Some((program, rest)) = line.split_once(" hook ") else {
+        return false;
+    };
+    let name = program.trim_end_matches(['"', '\'']);
+    let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    name.to_lowercase().starts_with("zehin") && rest.contains(&format!("--agent {agent}"))
+}
+
+// The groups of every event, as they are written in the text.
+fn groups(src: &str) -> io::Result<Vec<(String, &RawValue, Vec<&RawValue>)>> {
+    let settings: Object = serde_json::from_str(src)?;
+    let Some(hooks) = settings.get("hooks") else {
+        return Ok(vec![]);
+    };
+    serde_json::from_str::<Object>(hooks.get())?
+        .into_iter()
+        .map(|(event, array)| Ok((event, array, serde_json::from_str(array.get())?)))
+        .collect()
+}
+
+// Take out the first line of ours that `old` picks.
+fn take_out(
+    origin: &mut Vec<Option<usize>>,
+    src: &str,
+    agent: &str,
+    before: &Before,
+    mut old: impl FnMut(&str, &Value) -> bool,
+) -> io::Result<Option<String>> {
+    for (event, array, list) in groups(src)? {
+        for group in &list {
+            let Ok(object) = serde_json::from_str::<Object>(group.get()) else {
+                continue;
+            };
+            let Some(hooks) = object.get("hooks") else {
+                continue;
+            };
+            let hooks: Vec<&RawValue> = serde_json::from_str(hooks.get())?;
+            for hook in &hooks {
+                let value: Value = serde_json::from_str(hook.get())?;
+                if !ours(&value, agent) || !old(&event, &value) {
+                    continue;
+                }
+                return Ok(Some(if hooks.len() > 1 {
+                    remove(origin, src, hook.get(), None)
+                } else if list.len() > 1 || before.events.contains(&event) {
+                    remove(origin, src, group.get(), None)
+                } else {
+                    remove(origin, src, array.get(), Some(&event))
+                }));
+            }
+        }
+    }
+    Ok(None)
 }
 
 fn edit(
     origin: &mut Vec<Option<usize>>,
     mut src: String,
     agent: &str,
-    owned: &mut Owned,
+    before: &mut Before,
     delete: bool,
 ) -> io::Result<String> {
-    let obj: Object = serde_json::from_str(&src)?;
-    if !obj.contains_key("hooks") {
-        if delete {
-            return Ok(src);
+    if delete {
+        let mut found = false;
+        while let Some(next) = take_out(origin, &src, agent, before, |_, _| true)? {
+            src = next;
+            found = true
         }
-        owned.wrapper = true;
-        src = add(origin, &src, src.trim(), "\"hooks\":{}");
+        let settings: Object = serde_json::from_str(&src)?;
+        if found
+            && !before.hooks
+            && let Some(hooks) = settings.get("hooks")
+            && serde_json::from_str::<Object>(hooks.get())?.is_empty()
+        {
+            src = remove(origin, &src, hooks.get(), Some("hooks"))
+        }
+        serde_json::from_str::<Object>(&src)?;
+        return Ok(src);
     }
-    for event in [
-        "SessionStart",
-        "PreToolUse",
-        "PostToolUse",
-        "PostToolUseFailure",
-        "Stop",
-        "SessionEnd",
-    ] {
-        if event == "PostToolUseFailure" && agent != "claude" {
-            continue;
-        }
-        let obj: Object = serde_json::from_str(&src)?;
-        let raw = obj["hooks"].get();
-        let groups: Object = serde_json::from_str(raw)?;
-        let array = groups.get(event).map(|r| r.get());
-        let list: Vec<&RawValue> = serde_json::from_str(array.unwrap_or("[]"))?;
-        let has = |value: &Value| {
-            list.iter()
-                .find(|r| serde_json::from_str::<Value>(r.get()).is_ok_and(|v| &v == value))
-        };
-        if delete {
-            if let Some((created, value)) = owned.groups.remove(event)
-                && let Some(part) = has(&value)
-            {
-                src = if created && list.len() == 1 {
-                    remove(origin, &src, array.unwrap(), Some(event))
-                } else {
-                    remove(origin, &src, part.get(), None)
-                };
-            }
-        } else {
-            let value = handler(agent, event)?;
-            if has(&value).is_some() {
-                continue;
-            }
-            // Zehin moved: take the old line out first. A line somebody has
-            // edited is theirs, and a second one would run beside it.
-            if let Some((_, old)) = owned.groups.get(event) {
-                let edited = list
-                    .iter()
-                    .any(|r| r.get().contains("--agent") && r.get().contains("zehin"));
-                if has(old).is_some() {
-                    src = edit(origin, src, agent, owned, true)?;
-                    return edit(origin, src, agent, owned, false);
-                } else if edited {
-                    return Err(invalid(
-                        "A Zehin hook was edited by hand. Remove it, then run setup again",
-                    ));
+    let mut events = vec!["SessionStart", "PreToolUse", "PostToolUse"];
+    if agent == "claude" {
+        events.push("PostToolUseFailure")
+    }
+    events.extend(["Stop", "SessionEnd"]);
+    let mut wanted = BTreeMap::new();
+    for event in &events {
+        wanted.insert(*event, handler(agent, event)?);
+    }
+    let current = |event: &str, hook: &Value| {
+        wanted
+            .get(event)
+            .is_some_and(|w| w["command"] == hook["command"] && w["args"] == hook["args"])
+    };
+    let installed = |src: &str| -> io::Result<Vec<(String, Value)>> {
+        let mut found = vec![];
+        for (event, _, list) in groups(src)? {
+            for group in list {
+                let group: Value = serde_json::from_str(group.get())?;
+                for hook in group["hooks"].as_array().into_iter().flatten() {
+                    if ours(hook, agent) {
+                        found.push((event.clone(), hook.clone()))
+                    }
                 }
             }
-            owned
-                .groups
-                .insert(event.into(), (array.is_none(), value.clone()));
-            src = if let Some(array) = array {
-                add(origin, &src, array, &value.to_string())
-            } else {
-                add(origin, &src, raw, &format!("\"{event}\":[{value}]"))
-            };
+        }
+        Ok(found)
+    };
+    if installed(&src)?.is_empty() {
+        let settings: Object = serde_json::from_str(&src)?;
+        before.hooks = settings.contains_key("hooks");
+        before.events.clear();
+    }
+    // The program has moved, or the line does not work as it is now.
+    loop {
+        let mut seen = BTreeSet::new();
+        let next = take_out(origin, &src, agent, before, |event, hook| {
+            !current(event, hook) || !seen.insert(event.to_owned())
+        })?;
+        match next {
+            Some(next) => src = next,
+            None => break,
         }
     }
-    let obj: Object = serde_json::from_str(&src)?;
-    if delete && owned.wrapper && serde_json::from_str::<Object>(obj["hooks"].get())?.is_empty() {
-        src = remove(origin, &src, obj["hooks"].get(), Some("hooks"));
-        owned.wrapper = false;
+    let settings: Object = serde_json::from_str(&src)?;
+    if !settings.contains_key("hooks") {
+        src = add(origin, &src, src.trim(), "\"hooks\":{}");
+    }
+    for event in events {
+        if installed(&src)?.iter().any(|(e, _)| e == event) {
+            continue;
+        }
+        let group = json!({"hooks":[&wanted[event]]}).to_string();
+        let settings: Object = serde_json::from_str(&src)?;
+        let hooks = settings["hooks"].get();
+        src = if let Some(array) = serde_json::from_str::<Object>(hooks)?.get(event) {
+            before.events.insert(event.into());
+            add(origin, &src, array.get(), &group)
+        } else {
+            add(origin, &src, hooks, &format!("\"{event}\":[{group}]"))
+        };
     }
     serde_json::from_str::<Object>(&src)?;
     Ok(src)
@@ -218,14 +298,17 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
     for agent in agents.split(',') {
         let path = settings(agent)?;
         let file = base.join(format!("setup-{}.json", key(&path.to_string_lossy())));
-        let mut owned: Owned = load(&file)?;
+        let mut before: Before = load(&file).unwrap_or_else(|e| {
+            report(&base, &e);
+            Before::default()
+        });
         let old = optional(fs::read_to_string(&path))?;
         if delete && old.is_none() {
             continue;
         }
         let src = old.as_deref().unwrap_or("{}\n");
         let mut origin = (0..src.len()).map(Some).collect::<Vec<_>>();
-        let new = edit(&mut origin, src.into(), agent, &mut owned, delete)?;
+        let new = edit(&mut origin, src.into(), agent, &mut before, delete)?;
         if src == new {
             continue;
         }
@@ -249,7 +332,7 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
             }
         }
         out.push('\n');
-        changes.push((path, old, new, file, owned));
+        changes.push((path, old, new, file, before));
     }
     if !delete {
         let folder = match folder {
@@ -260,14 +343,14 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
         if !folder.is_dir() {
             return Err(invalid("Missing notes folder"));
         }
-        out += &format!("Agents can read all notes in {}.\n", folder.display());
+        out += &format!("Agents can read all notes in {}.\n", shown(&folder));
         if apply {
             Memory::open(state, &folder)?;
             save(&base.join("active.json"), &folder)?;
         }
     }
     if apply {
-        for (path, old, new, file, owned) in changes {
+        for (path, old, new, file, before) in changes {
             if optional(fs::read_to_string(&path))? != old {
                 return Err(invalid("Settings changed during setup"));
             }
@@ -284,7 +367,7 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
                         "A simultaneous settings edit was kept beside the file",
                     ));
                 }
-                disk::Swap::Done => save(&file, &owned)?,
+                disk::Swap::Done => save(&file, &before)?,
             }
         }
     } else {

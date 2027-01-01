@@ -122,6 +122,10 @@ Root: HKCU; Subkey: "Software\Zehin\Installer"; ValueType: string; ValueName: "E
 [Run]
 Filename: "{app}\zehin.exe"; Description: "{cm:OpenZehin}"; Flags: postinstall nowait skipifsilent
 
+; Agents would otherwise go on calling a program that is gone.
+[UninstallRun]
+Filename: "{app}\bin\zehin.exe"; Parameters: "setup --remove --apply --agents claude,codex"; RunOnceId: "Agents"; Flags: runhidden
+
 [UninstallDelete]
 Type: dirifempty; Name: "{app}"
 
