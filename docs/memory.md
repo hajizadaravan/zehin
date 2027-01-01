@@ -51,7 +51,7 @@ These are roles, not fixed names. If your notes are called something else, say s
 }
 ```
 
-`open` lists notes with questions for you, `open_label` is the heading over them, and `page` is the length of the opening page in characters, 10,000 at most.
+`open` lists notes with questions for you and `open_label` is the heading over them. `page` is the most the opening page may take, in characters, 10,000 at most. Without it the page stays within 5,000 and grows up to 9,500 only when your rules need the room.
 
 A project is recognised by the folder an agent works in. Run `zehin project "Projects/Ticket site.md"` there once. In a folder Zehin does not know, what an agent writes goes to the inbox under the name of that folder.
 
@@ -74,7 +74,7 @@ You can use all of them yourself, in any terminal.
 | | |
 |---|---|
 | `zehin find "words" "other words"` | finds the sentence that answers, with its note, line, date and author |
-| `zehin note "The server moved to OVH"` | adds a dated line to the note of the project. `--project "Name"` picks another one, `--said` marks it as your words, `--from <address>` as somebody else's |
+| `zehin note "The server moved to OVH"` | adds a dated line to the note of the project. `--project "Name"` picks another one, by its name or its path, `--said` marks it as your words, `--from <address>` as somebody else's |
 | `zehin done "What was done" --open "What waits for you"` | writes the session into the note of the day. A second call in the same session replaces the first |
 | `zehin rules` | all rules, yours and those of the project |
 | `zehin note --rule "Text"` | proposes a rule |
@@ -82,7 +82,7 @@ You can use all of them yourself, in any terminal.
 | `zehin project` | which project this folder belongs to |
 | `zehin status` | the last sessions, entries that are not saved yet, and what went wrong |
 
-`zehin find` does not need every word to match. Give it two or three ways to say the same thing. When nothing fits well, it says so, shows the closest lines and names the words that are in no note.
+`zehin find` does not need every word to match, knows the endings of Azerbaijani, Turkish and English words and forgives a wrong letter. A long question in your own words works. Two or three short ways to say the same thing work better. When the best lines have only part of what was asked, it says so and names what they lack. When nothing fits, it says that, shows the closest lines and names the words that are in no note.
 
 To open a folder that is called `find`, write `zehin ./find`.
 
