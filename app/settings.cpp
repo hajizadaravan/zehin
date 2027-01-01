@@ -23,7 +23,10 @@ struct Command
 };
 
 constexpr Command commandsList[] = {
-    {"filter", QT_TRANSLATE_NOOP("Settings", "Filter notes"), "Ctrl+K"},
+    {"filter", QT_TRANSLATE_NOOP("Settings", "Search in all notes"), "Ctrl+K"},
+    {"quickOpen", QT_TRANSLATE_NOOP("Settings", "Go to a note"), "Ctrl+P"},
+    {"daily", QT_TRANSLATE_NOOP("Settings", "Today's note"), "Ctrl+D"},
+    {"links", QT_TRANSLATE_NOOP("Settings", "Links to this note"), "Ctrl+Shift+K"},
     {"openFolder", QT_TRANSLATE_NOOP("Settings", "Open a folder"), "Ctrl+O"},
     {"back", QT_TRANSLATE_NOOP("Settings", "Back"), "Alt+Left"},
     {"forward", QT_TRANSLATE_NOOP("Settings", "Forward"), "Alt+Right"},

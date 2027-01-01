@@ -353,7 +353,7 @@ class SettingsTest : public QObject
         QVERIFY(name(3).contains("yanvar"));
         QCOMPARE(win.editor->layout(5).label.text->text(), "Diqqət");
         settings->setProperty("language", "en");
-        QTRY_COMPARE(settings->commands().first().toMap()["name"], "Filter notes");
+        QTRY_COMPARE(settings->commands().first().toMap()["name"], "Search in all notes");
         QCOMPARE(name(0), "Tags");
         QVERIFY(name(3).contains("January"));
         QCOMPARE(win.editor->layout(5).label.text->text(), "Warning");

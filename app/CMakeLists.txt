@@ -6,7 +6,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Network Concurrent)
 qt_add_qml_module(zehin_app
     STATIC NO_PLUGIN URI Zehin.App
     DEPENDENCIES Zehin.Editor
-    SOURCES settings.h settings.cpp workspace.h workspace.cpp links.cpp treemodel.h treemodel.cpp tabs.h tabs.cpp vault.h
+    SOURCES settings.h settings.cpp workspace.h workspace.cpp links.cpp daily.cpp search.h search.cpp quickopen.h quickopen.cpp treemodel.h treemodel.cpp tabs.h tabs.cpp vault.h
         reason.h reason.cpp updates.h updates.cpp updatepackage.h updatepackage.cpp
         crash.h crash.cpp reports.h reports.cpp keyboard.h keyboard.cpp desktop.h desktop.cpp folderlock.h folderlock.cpp
 )

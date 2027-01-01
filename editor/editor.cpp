@@ -513,6 +513,15 @@ void Editor::goTo(int line)
     setCursor(line, 0);
     setContentY(header + heights.top(int(caret.line)) - 12);
 }
+void Editor::showMatch(int line, int from, int to)
+{
+    if (!doc)
+        return;
+    line = qBound(0, line, doc->lineCount() - 1);
+    select({ size_t(line), size_t(qMax(0, from)) }, { size_t(line), size_t(qMax(0, to)) });
+    if (const auto box = cursorRect(caret); box.top() < 0 || box.bottom() > height() * 0.8)
+        setContentY(scroll + box.top() - height() * 0.3);
+}
 void Editor::reveal()
 {
     const auto box = cursorRect(caret);

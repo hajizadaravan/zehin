@@ -61,6 +61,7 @@ class Tabs : public QAbstractListModel
     Q_INVOKABLE void forward();
     Q_INVOKABLE int indexOf(const QString &path) const;
     void goTo(int line);
+    void goTo(int line, int from, int to);
     void reset(const QString &root, const QJsonObject &session);
     QJsonObject session();
     void relocate(const QString &path, const QString &to);

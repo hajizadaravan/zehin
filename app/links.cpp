@@ -130,6 +130,14 @@ void Workspace::follow(QString target, bool wiki)
         emit toast(tr("There is no heading called “%1” in this note.").arg(place.section('#', -1)), {});
 }
 
+bool Workspace::openAt(QString path, int line, int from, int to, bool inNewTab)
+{
+    if (!pages.open(path, inNewTab))
+        return false;
+    pages.goTo(line, from, to);
+    return true;
+}
+
 // Makes the note that a link asked for, and the folders on the way to it.
 void Workspace::createWanted()
 {

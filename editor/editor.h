@@ -57,6 +57,8 @@ public:
     Q_INVOKABLE void setCursor(int line, int column);
     // Brings the line to the top, with the cursor in it.
     Q_INVOKABLE void goTo(int line);
+    // Selects a part of a line and brings it into view with some text above it.
+    Q_INVOKABLE void showMatch(int line, int from, int to);
     // For a menu at this point: takes the cursor there, unless it is in the
     // selection, and says which word or cell the menu is about.
     Q_INVOKABLE QRectF grab(QPointF point);

@@ -104,6 +104,12 @@ void Tabs::goTo(int line)
         editor->goTo(line);
 }
 
+void Tabs::goTo(int line, int from, int to)
+{
+    if (editor && editor->note() == note())
+        editor->showMatch(line, from, to);
+}
+
 void Tabs::setCurrent(int i)
 {
     if (i < 0 || i >= rowCount() || i == active)

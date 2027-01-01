@@ -4,6 +4,8 @@
 
 #pragma once
 #include "folderlock.h"
+#include "quickopen.h"
+#include "search.h"
 #include "tabs.h"
 #include "settings.h"
 #include "treemodel.h"
@@ -22,6 +24,9 @@ class Workspace : public QObject
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(TreeModel *tree READ tree CONSTANT)
     Q_PROPERTY(Tabs *tabs READ tabs CONSTANT)
+    Q_PROPERTY(SearchModel *search READ search CONSTANT)
+    Q_PROPERTY(LinksModel *links READ links CONSTANT)
+    Q_PROPERTY(QuickOpen *quickOpen READ quickOpen CONSTANT)
     Q_PROPERTY(QVariantMap banner READ banner NOTIFY bannerChanged)
     Q_PROPERTY(QVariantList deleted READ deleted NOTIFY deletedChanged)
     Q_PROPERTY(QVariantList drafts READ drafts NOTIFY draftsChanged)
@@ -50,6 +55,12 @@ class Workspace : public QObject
 
     Tabs *tabs() { return &pages; }
 
+    SearchModel *search() { return &found; }
+
+    LinksModel *links() { return &incoming; }
+
+    QuickOpen *quickOpen() { return &chooser; }
+
     QString folder() const { return root; }
 
     QString folderName() const { return QDir(root).dirName(); }
@@ -77,6 +88,9 @@ class Workspace : public QObject
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void copyPath(QString path);
     Q_INVOKABLE void follow(QString target, bool wiki);
+    // Opens a note at a line, with the text between two columns selected.
+    Q_INVOKABLE bool openAt(QString path, int line, int from, int to, bool inNewTab);
+    Q_INVOKABLE bool openDaily();
   signals:
     void bannerChanged();
     void deletedChanged();
@@ -133,6 +147,9 @@ class Workspace : public QObject
     void checkOpenNotes();
     TreeModel files;
     Tabs pages;
+    SearchModel found;
+    LinksModel incoming;
+    QuickOpen chooser{this};
     QString root, problem, lastTrash, storage, sessionFile;
     QStringList history;
     QTimer checkpoint;

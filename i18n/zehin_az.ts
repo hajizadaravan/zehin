@@ -1028,8 +1028,20 @@
 <context>
     <name>Settings</name>
     <message>
-        <source>Filter notes</source>
-        <translation>Ada görə axtar</translation>
+        <source>Search in all notes</source>
+        <translation>Bütün qeydlərdə axtar</translation>
+    </message>
+    <message>
+        <source>Go to a note</source>
+        <translation>Qeydə keç</translation>
+    </message>
+    <message>
+        <source>Today&apos;s note</source>
+        <translation>Bugünkü qeyd</translation>
+    </message>
+    <message>
+        <source>Links to this note</source>
+        <translation>Bu qeydə keçidlər</translation>
     </message>
     <message>
         <source>Open a folder</source>
