@@ -22,7 +22,7 @@ use tempfile::NamedTempFile;
 const VERSION: &[u8] = b"Zehin search 1\n";
 
 #[derive(Serialize, Deserialize, PartialEq)]
-pub(super) struct Stamp {
+pub struct Stamp {
     pub path: String,
     pub modified: SystemTime,
     size: u64,

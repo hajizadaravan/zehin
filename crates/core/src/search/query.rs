@@ -48,7 +48,7 @@ pub(super) fn parse(query: &str) -> Vec<Term> {
     terms
 }
 
-fn number(input: &mut &[u8]) -> io::Result<usize> {
+pub(super) fn number(input: &mut &[u8]) -> io::Result<usize> {
     let (n, rest) = input
         .split_first_chunk()
         .ok_or(io::ErrorKind::InvalidData)?;

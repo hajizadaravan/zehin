@@ -4,6 +4,7 @@
 
 //! A folder's disposable word and link index. Refresh from disk before a
 //! command, or on folder events in a long-running application.
+pub mod ask;
 mod cache;
 mod links;
 mod query;
@@ -12,7 +13,8 @@ pub(crate) use links::Names;
 pub use results::{Results, Row};
 
 use crate::{Vault, disk};
-use cache::{Group, Stamp};
+use cache::Group;
+pub use cache::Stamp;
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
