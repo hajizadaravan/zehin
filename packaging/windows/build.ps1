@@ -169,6 +169,14 @@ try {
     $window = $open[0]
     if (!$window.CloseMainWindow() -or !$window.WaitForExit(10000)) { throw 'Zehin did not close' }
     Write-Host 'Setup replaced an open version.'
+    # Without Setup's record the launcher finds the version next to it.
+    Remove-ItemProperty 'HKCU:\Software\Zehin\Installer' Executable
+    Start-Process $launcher -ArgumentList "`"$notes`""
+    Start-Sleep 4
+    $window = Get-Process zehin | Where-Object Path -eq $app
+    if (!$window) { throw 'The launcher needs the record of Setup' }
+    if ((Get-ItemPropertyValue 'HKCU:\Software\Zehin\Installer' Executable) -ne $app) { throw 'The record was not repaired' }
+    if (!$window.CloseMainWindow() -or !$window.WaitForExit(10000)) { throw 'Zehin did not close' }
 
     Remove-Item $icon
     Install '/NOCLOSEAPPLICATIONS'

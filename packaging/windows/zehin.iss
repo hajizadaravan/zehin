@@ -56,6 +56,8 @@ en.DesktopIcon=Create a Zehin icon on the desktop
 az.DesktopIcon=İş masasına Zehin nişanı əlavə et
 en.FolderMenu=Add “Open in Zehin” to the right-click menu for folders
 az.FolderMenu=Qovluqların sağ klik menyusuna “Zehin-də aç” əlavə et
+en.FolderMenuMore=Add “Open in Zehin” to the right-click menu for folders (under “Show more options”)
+az.FolderMenuMore=Qovluqların sağ klik menyusuna “Zehin-də aç” əlavə et (əlavə seçimlərin içində)
 en.OpenFolder=Open in Zehin
 az.OpenFolder=Zehin-də aç
 en.OpenZehin=Open Zehin
@@ -91,8 +93,8 @@ az.CloseForUninstall=Zehin hələ açıqdır. Pəncərəni bağlayıb yenidən c
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Check: SelectDesktopIcon
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Check: not SelectDesktopIcon; Flags: unchecked
-Name: "foldermenu"; Description: "{cm:FolderMenu}"; Check: HasFolderMenu
-Name: "foldermenu"; Description: "{cm:FolderMenu}"; Check: not HasFolderMenu; Flags: unchecked
+Name: "foldermenu"; Description: "{code:FolderMenuText}"; Check: HasFolderMenu
+Name: "foldermenu"; Description: "{code:FolderMenuText}"; Check: not HasFolderMenu; Flags: unchecked
 
 [Files]
 Source: "..\..\build\package\*"; DestDir: "{app}\{#AppVersion}"; Flags: ignoreversion recursesubdirs
@@ -158,6 +160,18 @@ begin
     Result := HasDesktopIcon
   else
     Result := (Before = '') and not WizardSilent;
+end;
+
+// Windows 11 keeps entries like this one in the second part of the menu.
+function FolderMenuText(Param: String): String;
+var
+  Windows: TWindowsVersion;
+begin
+  GetWindowsVersionEx(Windows);
+  if Windows.Build >= 22000 then
+    Result := CustomMessage('FolderMenuMore')
+  else
+    Result := CustomMessage('FolderMenu');
 end;
 
 function HasFolderMenu: Boolean;

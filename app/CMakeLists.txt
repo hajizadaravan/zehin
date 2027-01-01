@@ -40,6 +40,7 @@ if(WIN32)
     target_sources(zehin PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/zehin.rc")
     add_executable(launcher WIN32 "${PROJECT_SOURCE_DIR}/packaging/windows/launcher.cpp"
         "${CMAKE_CURRENT_BINARY_DIR}/zehin.rc")
+    target_link_libraries(launcher PRIVATE shell32 shlwapi)
     # It has to run without the libraries in the folder of a version.
     set_target_properties(launcher PROPERTIES OUTPUT_NAME zehin-launcher AUTOMOC OFF
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}" MSVC_RUNTIME_LIBRARY MultiThreaded)
