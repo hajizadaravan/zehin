@@ -393,6 +393,8 @@ WindowFrame {
         id: links
         objectName: "linksPanel"
         parent: window.pageItem
+        // The page may be made after it. Alone, the panel covers the note.
+        z: 1
         // In a narrow window there is room for one of them.
         readonly property bool alone: parent.width < 2 * width
         anchors.right: parent.right
