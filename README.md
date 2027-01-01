@@ -121,31 +121,44 @@ A strip leads from the setting under the pointer to the thing it changes. There 
   <source media="(max-width: 600px) and (prefers-color-scheme:dark)" srcset="docs/pictures/light-phone-night.svg">
   <source media="(max-width: 600px)" srcset="docs/pictures/light-phone-day.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/light-night.svg">
-  <img alt="Memory, all processes, six seconds after launch: Zehin 112 MB, Obsidian 530 MB. Launch, until a note of 10,000 lines is on the screen: Zehin 0.5 seconds, Obsidian 1.05 seconds." src="docs/pictures/light-day.svg" width="100%">
+  <img alt="Zehin used 139 MiB of RAM and showed the note in 321 ms. Obsidian used 490 MiB and showed it in 528 ms." src="docs/pictures/light-day.svg" width="100%">
 </picture>
 </p>
 
-The same folder of 900 notes, opened in both on one computer. The launch bars fill in real time. Obsidian is a complete app and Zehin is only an editor so far, so part of this gap will close as Zehin grows.
+Both apps opened the same 10,000-line note in a folder with 900 other notes. The launch bars fill in real time. Obsidian has more features today, so the gap may narrow as Zehin grows.
 
 <details>
-<summary>How it was measured, and a few more numbers</summary>
+<summary>How we measured launch time and memory</summary>
 
-Zehin 0.1.2701.66-alpha and Obsidian 1.15.1 on 1 January 2027, on Linux with a GeForce RTX 3070 Ti, at 1920×1080 and 60 Hz. Both showed the same note in live preview, and the same script outside the apps timed them in mixed order. Obsidian had its default core plugins and no community plugins.
+On 1 January 2027 we tested Zehin 0.1.2701.69-alpha and Obsidian 1.15.1 on one Linux computer with a GeForce RTX 3070 Ti and a 1920×1080 virtual display at 60 Hz. Both apps used live preview. Obsidian had its default core plugins and no community plugins.
+
+After one warm-up each, we opened the apps five times in mixed order. A script timed each launch until the first words appeared on screen. Six seconds after launch, it added up the proportional set size (PSS) of all the app’s processes. If two processes share a page of memory, PSS counts half for each.
 
 | Five runs each | Zehin | Obsidian |
 | --- | ---: | ---: |
-| Memory, middle run | 112 MB | 530 MB |
-| Memory, lowest and highest | 110–112 MB | 528–534 MB |
-| Launch, middle run | 0.5 s | 1.05 s |
-| Launch, fastest and slowest | 0.45–0.82 s | 0.80–1.40 s |
-
-Zehin shares Qt with other programs. When no other Qt program is open, it takes about 145 MB.
-
-At 200 Hz there are numbers for Zehin only. Scrolling through the same note it dropped none of 571 frames, a typed letter was on the screen in under 3 ms, and a new frame came 2.9 ms after the window changed its size.
-
-This is one computer. Yours will give other numbers.
+| Launch, median | 321 ms | 528 ms |
+| Launch, fastest to slowest | 316–332 ms | 479–575 ms |
+| RAM, median | 139 MiB | 490 MiB |
+| RAM, lowest to highest | 138–139 MiB | 484–513 MiB |
 
 </details>
+
+### Reopening tabs
+
+When you reopen a folder, Zehin keeps a copy of the text in each tab and parses the Markdown as you visit the tabs. With eight 10,000-line notes open, the selected note appeared in **327 ms**, down from 686 ms in 0.1.2701.68-alpha. Memory use fell from 175.4 to **139.5 MiB**.
+
+| Folder | Open tabs | First text | RAM |
+| --- | --- | ---: | ---: |
+| 908 notes | 1 × 100 lines | 283 ms | 110.5 MiB |
+| 908 notes | 1 × 10,000 lines | 309 ms | 120.2 MiB |
+| 908 notes | 8 × 10,000 lines | 327 ms | 139.5 MiB |
+| 10,000 notes | 1 × 10,000 lines | 320 ms | 125.0 MiB |
+
+These are medians from a separate test of Zehin on a 200 Hz virtual display. We ran each case five times and measured RAM 1.85 seconds after launch.
+
+On a 200 Hz monitor, Zehin dropped no frames in three [scrolling tests](tests/bench/bench.cpp) with a 10,000-line note. The median time to the next frame was 1.7 ms after typing a letter and 4.4 ms after resizing the window.
+
+The Linux executable alone took **10.5 MB** on disk with debug symbols stripped. Qt and your notes take additional space.
 
 ## What works, and what does not yet
 
