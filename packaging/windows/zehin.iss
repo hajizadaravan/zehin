@@ -78,10 +78,10 @@ en.UpdateButton=Update
 az.UpdateButton=Yenilə
 en.KeepNotes=Your notes and settings stay as they are. If Zehin is open, Setup saves your writing and closes it.
 az.KeepNotes=Qeydləriniz və ayarlarınız olduğu kimi qalacaq. Zehin açıqdırsa, yazdıqlarınız saxlanacaq və proqram bağlanacaq.
-#define HasNews (AppVersion == "0.1.2701.76-alpha")
+#define HasNews (AppVersion == "0.1.2701.77-alpha")
 #if HasNews
-en.WhatsNew=What’s new%n• The shortcut settings show the keyboard you use.%n• Sliders, buttons and colours in the settings are easier to see.
-az.WhatsNew=Yeniliklər%n• Qısayollar bölməsində öz klaviaturanız görünür.%n• Ayarlardakı sürgülər, düymələr və rənglər daha aydın görünür.
+en.WhatsNew=What’s new%n• Search in all notes, with results while you type.%n• See which notes link to the open one, and open the note of today with one key.
+az.WhatsNew=Yeniliklər%n• Bütün qeydlərdə axtarış: nəticələr yazdıqca görünür.%n• Açıq qeydə hansı qeydlərin keçid verdiyini görün, günün qeydini bir düymə ilə açın.
 #endif
 en.UpToDate=Zehin is up to date
 az.UpToDate=Zehin-in son versiyası quraşdırılıb

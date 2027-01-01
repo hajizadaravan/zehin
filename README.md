@@ -42,7 +42,7 @@ Doors open at **18:30**. Bring the keys.
 It opens an Obsidian folder as it is, works offline and has no account. It is written in Rust and Qt Quick, with no browser inside. The name is Azerbaijani for “mind”.
 
 > [!IMPORTANT]
-> **[Download Zehin Alpha for Windows or Linux](https://github.com/hajizadaravan/zehin/releases).** This is a test release. Keep a backup of your notes while you try it. Search, backlinks, memory and sync are [still to come](docs/roadmap.md).
+> **[Download Zehin Alpha for Windows or Linux](https://github.com/hajizadaravan/zehin/releases).** This is a test release. Keep a backup of your notes while you try it. Memory and sync are [still to come](docs/roadmap.md).
 
 ## Install the alpha
 
@@ -196,11 +196,12 @@ If you do not use AI, you can leave all of this off. [How the memory will work](
 
 | Works today | Comes next, in this order |
 |---|---|
-| Headings, lists, tasks, quotes, code, images, and boxes that fold | Search, backlinks, tags, daily notes, a graph |
-| Tables you edit in their cells, links to notes and websites, a reading mode | One list of the tasks from all notes |
-| Folders, tabs, a trash, properties at the top of a note | A memory that points at an old note when a new one contradicts it |
-| Right-to-left text, English and Azerbaijani interface | Free encrypted sync between your own computers |
-| Signed updates for Windows x64 and Linux x86-64 | Testing with real input methods and screen readers |
+| Headings, lists, tasks, quotes, code, images, and boxes that fold | A memory your coding agents share, in your own notes |
+| Tables you edit in their cells, links to notes and websites, a reading mode | A sign at an old note when a new one contradicts it |
+| Search in all notes, links to a note, daily notes | Tags, templates, a graph, one list of the tasks from all notes |
+| Folders, tabs, a trash, properties at the top of a note | Free encrypted sync between your own computers |
+| Right-to-left text, English and Azerbaijani interface | Testing with real input methods and screen readers |
+| Signed updates for Windows x64 and Linux x86-64 | |
 
 ## Build it
 
