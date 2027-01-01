@@ -158,6 +158,14 @@ try {
     if (!(Select-String -Path "$notes\Before setup.md" -Pattern 'Kept by Setup' -Quiet)) { throw 'Setup lost writing' }
     if (Test-Path "$root\0.1.2701.2-alpha") { throw 'The closed version was left behind' }
     if (!(Test-Path "$root\0.1.2701.3-alpha\My notes\Mine.md")) { throw 'Setup removed notes' }
+    # A second Setup at the same time gives way.
+    $silent = '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+    $first = Start-Process build\zehin-windows-x86_64.exe -ArgumentList $silent -PassThru
+    $null = $first.Handle
+    Start-Sleep 2
+    $second = Start-Process build\zehin-windows-x86_64.exe -ArgumentList $silent -Wait -PassThru
+    $first.WaitForExit()
+    if ($first.ExitCode -ne 0 -or $second.ExitCode -eq 0) { throw "Two Setups at once: $($first.ExitCode) $($second.ExitCode)" }
     Install '/TASKS=desktopicon,foldermenu'
     Check-Options $true
     Install '/NOCLOSEAPPLICATIONS'

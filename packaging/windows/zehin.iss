@@ -25,6 +25,8 @@ ShowLanguageDialog=no
 UsePreviousLanguage=no
 LanguageDetectionMethod=uilanguage
 ChangesAssociations=yes
+; Two at once would remove files of each other.
+SetupMutex=ZehinSetup
 CloseApplications=no
 RestartApplications=no
 OutputDir=..\..\build
