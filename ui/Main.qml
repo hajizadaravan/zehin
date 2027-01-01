@@ -482,6 +482,8 @@ WindowFrame {
     component Command: Shortcut {
         property string keys
         sequences: Keyboard.letters ? Keyboard.sequences(keys) : []
+        // Windows reports such a key under both names, so it finds two of them.
+        onActivatedAmbiguously: activated()
     }
     Command { keys: Settings.shortcuts.newNote; enabled: window.hasFolder; onActivated: Workspace.newNote() }
     Command { keys: Settings.shortcuts.settings; onActivated: window.mode === "settings" ? window.showNotes() : window.showSettings("general") }
