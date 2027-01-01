@@ -17,15 +17,23 @@ if (!(Test-Path "$ssl\include\openssl\evp.h") -or !(Test-Path "$ssl\bin\libcrypt
 $env:Path = "$ssl\bin;$env:Path"
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt" "-DOPENSSL_ROOT_DIR=$ssl"
 if ($Test) {
+    if ($env:GITHUB_ACTIONS -ne 'true') { throw 'The tests delete the Zehin settings of this account. They run on GitHub.' }
     cmake --build build --parallel 4
     # Without a console Qt sends test results to the debugger.
     $env:QT_FORCE_STDERR_LOGGING = '1'
+    $env:QT_QPA_FONTDIR = "$env:SystemRoot\Fonts"
     # Show every failure, not only the first one.
     $PSNativeCommandUseErrorActionPreference = $false
-    ctest --test-dir build -j4 --timeout 120 --output-on-failure
-    $failed = $LASTEXITCODE
+    $failed = @()
+    # An account has one settings folder, so each test starts with it empty.
+    foreach ($name in (ctest --test-dir build --show-only=json-v1 | ConvertFrom-Json).tests.name) {
+        Remove-Item -Recurse -Force -ErrorAction Ignore "$env:LOCALAPPDATA\zehin", "$env:LOCALAPPDATA\State\zehin"
+        ctest --test-dir build -R "^$name`$" --timeout 120 --output-on-failure
+        if ($LASTEXITCODE) { $failed += $name }
+    }
     cargo test --locked --release --no-fail-fast --target-dir build\cargo -p zehin-core -p zehin-ffi
-    if ($failed -or $LASTEXITCODE) { throw 'Tests failed' }
+    if ($LASTEXITCODE) { $failed += 'cargo' }
+    if ($failed) { throw "Failed: $failed" }
     return
 }
 cmake --build build --target zehin --parallel 4
