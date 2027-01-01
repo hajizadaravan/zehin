@@ -7,6 +7,7 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScreen>
 #include <cstdio>
 
 int main(int argc, char *argv[])
@@ -44,6 +45,15 @@ int main(int argc, char *argv[])
         workspace->resume();
     if (workspace->forwarded())
         return 0;
-    qobject_cast<QQuickWindow *>(engine.rootObjects().first())->show();
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    // On a small or enlarged screen the window buttons would end up outside it.
+    const auto room = window->screen()->availableGeometry();
+    if (window->width() > room.width() || window->height() > room.height())
+    {
+        QRect place({}, window->size().boundedTo(room.size()));
+        place.moveCenter(room.center());
+        window->setGeometry(place);
+    }
+    window->show();
     return app.exec();
 }
