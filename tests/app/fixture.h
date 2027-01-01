@@ -5,6 +5,19 @@
 #pragma once
 #include "workspace.h"
 #include <QtTest>
+#include <filesystem>
+
+// QFile::link writes a shortcut file on Windows.
+inline bool makeLink(const QString &target, const QString &link)
+{
+    const std::filesystem::path to(target.toStdU16String()), from(link.toStdU16String());
+    std::error_code error;
+    if (QFileInfo(target).isDir())
+        std::filesystem::create_directory_symlink(to, from, error);
+    else
+        std::filesystem::create_symlink(to, from, error);
+    return !error;
+}
 
 struct Folder
 {

@@ -62,8 +62,7 @@ class SessionTest : public QObject
         Folder f;
         f.write("Qeyd.md", "ə");
         f.write("Other.md", "other");
-        if (!QFile::link(f.file("Qeyd.md"), f.file("Alias.md")) ||
-            !QFileInfo::exists(f.file("Alias.md")))
+        if (!makeLink(f.file("Qeyd.md"), f.file("Alias.md")))
             QSKIP("This filesystem does not support links");
         Tabs tabs;
         QJsonArray entries;

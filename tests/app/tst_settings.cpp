@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "../blocked.h"
 #include "window.h"
 #include "settings.h"
 #include "updates.h"
@@ -145,7 +146,8 @@ class SettingsTest : public QObject
     void anUnreadableFileIsLeftAlone()
     {
         write(R"({"density":35})");
-        QVERIFY(QFile::setPermissions(path(), {}));
+        Blocked settingsFile(path(), Blocked::Reading);
+        QVERIFY(settingsFile);
         QString reason;
         {
             Settings settings(nullptr);
@@ -153,7 +155,7 @@ class SettingsTest : public QObject
             settings.setProperty("density", 26);
             QTRY_VERIFY(!reason.isEmpty());
         }
-        QVERIFY(QFile::setPermissions(path(), QFile::ReadOwner | QFile::WriteOwner));
+        QVERIFY(settingsFile.release());
         QFile file(path());
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), R"({"density":35})");

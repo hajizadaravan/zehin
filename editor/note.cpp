@@ -17,6 +17,12 @@ QString statePath(const QString &state)
 {
     return state.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::StateLocation) : state;
 }
+
+// The core gives Windows paths with backslashes, Qt compares them with slashes.
+QString pathText(ZText path)
+{
+    return QDir::fromNativeSeparators(copyText(path));
+}
 }
 
 std::unique_ptr<Note> Note::open(const QString &path, QString *error, const QString &state)
@@ -35,7 +41,7 @@ QList<Note::Draft> Note::recoveries(const QString &state, QString *error)
     const auto append = [](void *context, ZDraft *source, ZText path, ZText text) {
         Draft draft;
         draft.source.reset(source, z_draft_close);
-        draft.path = copyText(path);
+        draft.path = pathText(path);
         draft.text = copyText(text);
         draft.detached = z_draft_detached(source);
         if (draft.text.startsWith(QChar(QChar::ByteOrderMark)))
@@ -74,7 +80,7 @@ QStringList Note::savedVersions() const
     QStringList versions;
     z_note_saved_versions(
         handle,
-        [](void *context, ZText path) { static_cast<QStringList *>(context)->append(copyText(path)); },
+        [](void *context, ZText path) { static_cast<QStringList *>(context)->append(pathText(path)); },
         &versions);
     return versions;
 }
@@ -329,10 +335,10 @@ void Note::collect(bool wait)
     }
     QStringList conflicts;
     if (event.kind == ZConflict)
-        conflicts.append(copyText(event.copy));
+        conflicts.append(pathText(event.copy));
     const auto reason = event.kind == ZError ? copyText(z_error()) : QString();
     for (auto path = z_note_take_conflict(handle); path.len; path = z_note_take_conflict(handle))
-        conflicts.append(copyText(path));
+        conflicts.append(pathText(path));
     const auto removed = copyText(z_note_take_removed_version(handle));
 
     // Reconciling the document can succeed even if the subsequent write

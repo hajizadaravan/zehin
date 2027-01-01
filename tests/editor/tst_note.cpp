@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "fixture.h"
+#include "../blocked.h"
 
 class NoteTest : public QObject
 {
@@ -80,11 +81,11 @@ private slots:
         Fixture f("one");
         QSignalSpy spy(f.note.get(), &Note::saveFailed);
         f.note->replace({ }, { }, "two ");
-        const auto mode = QFile::permissions(f.dir.path());
-        QVERIFY(QFile::setPermissions(f.dir.path(), QFile::ReadOwner | QFile::ExeOwner));
+        Blocked folder(f.path, Blocked::Saving);
+        QVERIFY(folder);
         f.note->save();
         QTRY_COMPARE(spy.size(), 1);
-        QVERIFY(QFile::setPermissions(f.dir.path(), mode));
+        QVERIFY(folder.release());
         QTRY_COMPARE(f.bytes(), QByteArray("two one"));
     }
     void typingGoesOnDuringASave()
@@ -129,13 +130,13 @@ private slots:
     {
         Fixture f("one");
         f.note->replace({ }, { }, "my ");
-        const auto mode = QFile::permissions(f.dir.path());
-        QVERIFY(QFile::setPermissions(f.dir.path(), QFile::ReadOwner | QFile::ExeOwner));
+        Blocked folder(f.path, Blocked::Saving);
+        QVERIFY(folder);
         QSignalSpy failed(f.note.get(), &Note::saveFailed);
         f.note->flush();
         QCOMPARE(failed.size(), 1);
         QVERIFY(f.note->dirty());
-        QVERIFY(QFile::setPermissions(f.dir.path(), mode));
+        QVERIFY(folder.release());
 #ifdef Q_OS_LINUX
         QFile writer(f.path);
         QVERIFY(writer.open(QIODevice::Append));

@@ -73,7 +73,7 @@ class Follow : public QObject
         Folder f;
         fill(f);
         QTemporaryDir outside;
-        QVERIFY(QFile::link(outside.path(), f.file("Away")));
+        QVERIFY(makeLink(outside.path(), f.file("Away")));
         QFile secret(outside.filePath("x.pdf"));
         QVERIFY(secret.open(QIODevice::WriteOnly));
         Window win;
