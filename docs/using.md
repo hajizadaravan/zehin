@@ -137,6 +137,7 @@ Reports are stored in a database in Frankfurt that only the developer can read, 
 |---|---|
 | Notes | the folder you chose |
 | Deleted notes | `.trash` in the same folder |
+| That a folder is [hidden from agents](memory.md#what-agents-should-not-see) | `.zehin-hidden`, an empty file in it |
 | Settings and shortcuts | `~/.config/zehin/settings.json` |
 | Unsaved text, open tabs, earlier versions, the search index and the memory's history | `~/.local/state/zehin`, which only you can read |
 

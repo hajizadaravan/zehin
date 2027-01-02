@@ -7,7 +7,8 @@
 QHash<int, QByteArray> TreeModel::roleNames() const
 {
     return {{Path, "path"},         {Name, "name"},         {Depth, "depth"},
-            {IsFolder, "isFolder"}, {Expanded, "expanded"}, {Children, "childCount"}};
+            {IsFolder, "isFolder"}, {Expanded, "expanded"}, {Children, "childCount"},
+            {Hidden, "apart"}};
 }
 
 QVariant TreeModel::data(const QModelIndex &index, int role) const
@@ -29,6 +30,8 @@ QVariant TreeModel::data(const QModelIndex &index, int role) const
         return e.folder && expanded(e.path);
     case Children:
         return e.children;
+    case Hidden:
+        return e.folder && e.hidden;
     default:
         return {};
     }
@@ -59,6 +62,7 @@ void TreeModel::load(ZVault *v, const QStringList &folders)
     all.clear();
     lookup.clear();
     dirs.clear();
+    apart.clear();
     QList<int> ancestors;
     const int count = v ? int(z_vault_count(v)) : 0;
     all.reserve(count);
@@ -69,7 +73,7 @@ void TreeModel::load(ZVault *v, const QStringList &folders)
         const QString path = relativePath(e.path), name = copyText(e.name);
         ancestors.resize(e.depth);
         int parent = ancestors.isEmpty() ? -1 : ancestors.last();
-        all.append({path, name, {}, int(e.depth), parent, 0, e.is_dir});
+        all.append({path, name, {}, int(e.depth), parent, 0, e.is_dir, e.hidden});
         lookup.insert(path, i);
         if (parent >= 0)
             ++all[parent].children;
@@ -77,6 +81,8 @@ void TreeModel::load(ZVault *v, const QStringList &folders)
         {
             ancestors.append(i);
             dirs.append(path);
+            if (e.hidden && (parent < 0 || !all[parent].hidden))
+                apart.append(path);
         }
     }
     visible = listed();
@@ -238,4 +244,10 @@ bool TreeModel::isFolder(const QString &path) const
 {
     int index = lookup.value(path, -1);
     return index >= 0 && all[index].folder;
+}
+
+bool TreeModel::isHidden(const QString &path) const
+{
+    const int index = lookup.value(path, -1);
+    return index >= 0 && all[index].hidden;
 }

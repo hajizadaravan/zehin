@@ -13,6 +13,9 @@ QtObject {
         {group:qsTr("Second brain"),key:"places",label:qsTr("Places and agents"),disabled:!Workspace.folder,
          hint:qsTr("Choose which agents may read this folder. They get a note about you and one with your rules."),
          kind:"action",action:qsTr("Set up…")},
+        {key:"hidden",label:qsTr("Hidden from agents"),disabled:!Workspace.folder,
+         hint:Workspace.tree.hidden.join(", ") || qsTr("Agents can find every folder."),
+         kind:"action",action:qsTr("Choose folders…")},
         {group:qsTr("Outside changes"),key:"takeOutsideChanges",label:qsTr("Take outside changes"),
          hint:qsTr("Update open notes when another app edits them. Zehin also checks before saving.")},
         {group:qsTr("Deleting"),key:"askBeforeDeleting",label:qsTr("Ask before deleting"),hint:qsTr("Confirm before moving a note or folder to the trash.")}

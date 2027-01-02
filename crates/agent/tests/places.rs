@@ -554,7 +554,10 @@ fn what_an_agent_writes_about_the_owner_has_its_name() {
 fn a_hidden_folder_is_neither_on_the_page_nor_found() {
     let h = Home::new();
     h.put("Projects/Şirkət/Şirkət.md", "The safe code is kumquat.\n");
-    h.put("Projects/Şirkət/Old/a.md", "The old safe code was rhubarb.\n");
+    h.put(
+        "Projects/Şirkət/Old/a.md",
+        "The old safe code was rhubarb.\n",
+    );
     h.put("Projects/Garden/Garden.md", "The gate code is quince.\n");
     let site = h.home.path().join("Şirkət");
     in_folder(&h, &site, &["project", "Şirkət"]);
@@ -566,7 +569,10 @@ fn a_hidden_folder_is_neither_on_the_page_nor_found() {
     assert!(!page().contains("kumquat"), "{}", page());
     for words in ["safe code", "kumquat", "rhubarb", "Şirkət"] {
         let out = h.output(&["find", words]);
-        assert!(!out.contains("kumquat") && !out.contains("rhubarb"), "{out}");
+        assert!(
+            !out.contains("kumquat") && !out.contains("rhubarb"),
+            "{out}"
+        );
         assert!(!out.contains("Şirkət.md"), "{out}");
     }
     // Not even that the word is there.

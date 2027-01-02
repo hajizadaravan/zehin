@@ -137,6 +137,25 @@ impl Roles {
     }
 }
 
+/// Whether notes that every agent should get are under this folder.
+pub fn matters(root: &Path, folder: &Path) -> bool {
+    let roles = load::<Roles>(&root.join(".zehin/memory.json")).unwrap_or_default();
+    let notes = zehin_core::Vault::open(root);
+    notes.is_ok_and(|v| {
+        let inside = v.entries().iter().filter(|e| e.path.starts_with(folder));
+        inside.filter(|e| !e.is_dir).any(|e| {
+            let note = e.path.to_string_lossy().replace('\\', "/");
+            roles.rule(&note) || roles.about.contains(&note)
+        })
+    })
+}
+
+/// Whether agents ask this folder.
+pub fn asked(root: &Path) -> bool {
+    let now = state().and_then(|s| active(&s)?.canonicalize());
+    matches!((now, root.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
 /// A file somebody was still writing when it was killed.
 pub fn hidden(path: &Path) -> bool {
     path.file_name()

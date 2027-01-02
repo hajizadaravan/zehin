@@ -23,7 +23,7 @@ zehin setup --folder ~/Notes
 
 This shows every folder, note and line it would add, and changes nothing. Add `--apply` to write them, and `--agents claude,opencode` to turn on only some.
 
-**From then on these agents can read every note in that folder**, and what they read goes to the company behind the agent, like everything else in a session. Choose the folder with that in mind.
+**From then on these agents can read every note in that folder**, and what they read goes to the company behind the agent, like everything else in a session. Choose the folder with that in mind. Single folders in it can be [kept out of what Zehin tells them](#what-agents-should-not-see).
 
 Turning an agent off in the app, or `zehin setup --remove --apply` for all of them, takes out the lines of Zehin and leaves the rest as it is, also a command of yours that calls Zehin among other things. On Windows, uninstalling Zehin does this too.
 
@@ -93,6 +93,14 @@ These are roles, not fixed names. In a folder that has notes already, Zehin reco
 
 **Rules hold for the folder they are in, and everything below it.** `Rules.md` at the top is for all work, `Projects/Rules.md` for all projects, and `Projects/Website/Rules.md` for one.
 
+### What agents should not see
+
+Right-click a folder in the app and choose **Hide from agents**, or use **Settings → Files → Hidden from agents**. From then on nothing in it is on the opening page, `zehin find` passes over it, and not even the words in it are mentioned. Your own search in the app still finds everything. An agent can add a line there if you ask it to, but cannot replace one, because the answer would show it.
+
+**This is not a lock.** Agents run programs under your account, and one that opens the file itself can read it. What was written about it elsewhere, such as in the note of a day, stays there. Keep what no agent may ever read outside this folder.
+
+Hiding puts an empty file called `.zehin-hidden` into the folder. It stays hidden when it is renamed, moved or put into the trash and back, by any program, and on another computer that gets the folder. You can also make or delete that file yourself. If your rules or the note about you are in a hidden folder, agents do not get them either. The app and the opening page both say so.
+
 A project is recognised by the folder an agent works in. Run `zehin project "Website"` there once. In a folder Zehin does not know, what an agent writes goes to the inbox under the name of that folder. When you link the folder later, those lines move into the project.
 
 ## A session
@@ -161,7 +169,7 @@ This also concerns your own edits in another editor: Zehin cannot tell them from
 
 ## What is remembered beside the notes
 
-On this computer only, in `~/.local/state/zehin/memory/`: the author of each line, the rules you accepted, every change with the text before and after, the page each session was given, and what it searched for and found. It is there so that you can later see why an agent believed something. It contains old text of your notes, so keep it as private as the notes. It does not know which files an agent opened by itself.
+On this computer only, in `~/.local/state/zehin/memory/`: the author of each line, the rules you accepted, every change with the text before and after, the page each session was given, and what it searched for and found. It is there so that you can later see why an agent believed something. It contains old text of your notes, also of hidden ones, so keep it as private as the notes. It does not know which files an agent opened by itself.
 
 ## When something breaks
 

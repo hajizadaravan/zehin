@@ -657,6 +657,18 @@
         <translation>Qur…</translation>
     </message>
     <message>
+        <source>Hidden from agents</source>
+        <translation>Agentlərdən gizli</translation>
+    </message>
+    <message>
+        <source>Agents can find every folder.</source>
+        <translation>Agentlər bütün qovluqları tapa bilir.</translation>
+    </message>
+    <message>
+        <source>Choose folders…</source>
+        <translation>Qovluqları seç…</translation>
+    </message>
+    <message>
         <source>Outside changes</source>
         <translation>Digər proqramlar</translation>
     </message>
@@ -906,6 +918,10 @@
         <source>No notes yet</source>
         <translation>Hələ qeyd yoxdur</translation>
     </message>
+    <message>
+        <source>Hidden from agents</source>
+        <translation>Agentlərdən gizli</translation>
+    </message>
 </context>
 <context>
     <name>General</name>
@@ -1002,6 +1018,33 @@
     </message>
 </context>
 <context>
+    <name>HiddenFolders</name>
+    <message>
+        <source>Hidden from agents</source>
+        <translation>Agentlərdən gizli</translation>
+    </message>
+    <message>
+        <source>Agents do not get these folders on their first page or in their search. This is not a lock: an agent that opens a file itself can still read it.</source>
+        <translation>Bu qovluqlar agentlərin açılış səhifəsində və axtarışında görünmür. Bu, kilid deyil: agent faylı özü açsa, yenə oxuya bilər.</translation>
+    </message>
+    <message>
+        <source>Agents no longer get the rules or the note about you in it.</source>
+        <translation>İçindəki qaydalar və ya sənin haqqındakı qeyd daha agentlərə çatmır.</translation>
+    </message>
+    <message>
+        <source>Show again</source>
+        <translation>Yenidən göstər</translation>
+    </message>
+    <message>
+        <source>Hide a folder…</source>
+        <translation>Qovluq gizlət…</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Hazırdır</translation>
+    </message>
+</context>
+<context>
     <name>Hits</name>
     <message>
         <source>1 more line</source>
@@ -1052,6 +1095,18 @@
     <message>
         <source>Zehin</source>
         <translation>Zehin</translation>
+    </message>
+    <message>
+        <source>Agents can find “%1” again.</source>
+        <translation>Agentlər “%1” qovluğunu yenə tapa bilir.</translation>
+    </message>
+    <message>
+        <source>“%1” is hidden. Agents no longer get the rules or the note about you in it.</source>
+        <translation>“%1” gizlədildi. İçindəki qaydalar və ya sənin haqqındakı qeyd daha agentlərə çatmır.</translation>
+    </message>
+    <message>
+        <source>“%1” is hidden. An agent that opens a file itself can still read it.</source>
+        <translation>“%1” gizlədildi. Agent faylı özü açsa, yenə oxuya bilər.</translation>
     </message>
     <message>
         <source>Move “%1” to trash?</source>
@@ -1128,6 +1183,14 @@
     <message>
         <source>Copy path</source>
         <translation>Yolu kopyala</translation>
+    </message>
+    <message>
+        <source>Show to agents</source>
+        <translation>Agentlərə göstər</translation>
+    </message>
+    <message>
+        <source>Hide from agents</source>
+        <translation>Agentlərdən gizlət</translation>
     </message>
 </context>
 <context>

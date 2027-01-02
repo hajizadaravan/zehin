@@ -90,6 +90,10 @@ class Workspace : public QObject
     Q_INVOKABLE bool restore(QString id);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void copyPath(QString path);
+    // Whether agents get a folder on their first page and in their search.
+    Q_INVOKABLE bool hide(QString folder, bool yes);
+    Q_INVOKABLE bool agentsAsk() const;
+    Q_INVOKABLE bool agentsNeed(QString folder) const;
     Q_INVOKABLE void follow(QString target, bool wiki);
     // Opens a note at a line, with the text between two columns selected.
     Q_INVOKABLE bool openAt(QString path, int line, int from, int to, bool inNewTab);

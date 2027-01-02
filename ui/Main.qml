@@ -148,6 +148,7 @@ WindowFrame {
         function onRebuilt() { Qt.callLater(window.catchMenu) }
     }
     function filesMenu(path: string, place: Item, at: real) {
+        actions.agents = Workspace.agentsAsk()
         actions.path = path
         actions.hang(place, at)
     }
@@ -156,6 +157,13 @@ WindowFrame {
         const value = Workspace.tree.isFolder(path) ? name : name.slice(0, -3)
         const dialog = edit.createObject(window.contentItem, {path, value}) as Prompt
         dialog.open()
+    }
+    function hide(path: string, yes: bool) {
+        const name = path.split("/").pop()
+        if (!Workspace.hide(path, yes)) notice.show(Workspace.error)
+        else if (!yes) notice.show(qsTr("Agents can find “%1” again.").arg(name))
+        else if (Workspace.agentsNeed(path)) notice.show(qsTr("“%1” is hidden. Agents no longer get the rules or the note about you in it.").arg(name))
+        else notice.show(qsTr("“%1” is hidden. An agent that opens a file itself can still read it.").arg(name))
     }
     function move(path: string) {
         destinations.path = path
@@ -502,16 +510,23 @@ WindowFrame {
         id: actions
         objectName: "fileActions"
         property string path
+        property bool agents
         readonly property bool folder: Workspace.tree.isFolder(path)
+        readonly property bool apart: Workspace.tree.hidden.includes(path)
+        // In a hidden folder everything is hidden already.
+        readonly property bool hides: folder && (apart || agents && !Workspace.tree.isHidden(path))
         model: [
             {text: folder ? qsTr("New note") : qsTr("Open in new tab"), icon: folder ? "plus" : "note"},
             {text: qsTr("Rename"), icon: "pen", shortcut: "F2"},
             {text: qsTr("Move to folder…"), icon: "folder"},
             {text: qsTr("Copy path"), icon: "copy"},
+            ...(hides ? [{text: apart ? qsTr("Show to agents") : qsTr("Hide from agents"), icon: apart ? "eye" : "hide", hides: true}] : []),
             {separator: true},
             {text: qsTr("Move to trash"), icon: "trash", danger: true}
         ]
-        onTriggered: index => {
+        onTriggered: (index, choice) => {
+            if (choice.hides) { window.hide(path, !apart); return }
+            if (choice.danger) { window.remove(path); return }
             switch(index) {
             case 0:
                 if (folder) Workspace.createNote(path)
@@ -520,7 +535,6 @@ WindowFrame {
             case 1: window.rename(path); break
             case 2: window.move(path); break
             case 3: Workspace.copyPath(path); break
-            case 5: window.remove(path); break
             }
         }
     }

@@ -55,6 +55,7 @@ Outside it, on Linux:
 | `~/.local/state/zehin/` | recovery journals, open tabs, recent folders |
 | the same folder | the last 8 saved versions of each note; one that holds text another program removed stays for a month, up to 40 of them |
 | `search-…/` in the same folder | the search index, made again from the notes when it is missing or damaged |
+| `search-….agents/` in the same folder | the same without the folders that are hidden from agents, if there are any |
 | `memory/` in the same folder | active folder, project locations, session records, line history and the rules you accepted |
 
 Nothing outside the notes folder is needed to read the notes. The local history contains copies of earlier text, including text you removed from a note. Keep it as private as the notes.

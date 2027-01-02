@@ -411,6 +411,26 @@ void Workspace::copyPath(QString path)
     emit toast(tr("Path copied."), {});
 }
 
+bool Workspace::hide(QString folder, bool yes)
+{
+    if (!vault)
+        return false;
+    if (!z_vault_hide(vault.get(), view(folder.toUtf8()), yes))
+        return fail(explain(copyText(z_error())));
+    files.load(vault.get());
+    return true;
+}
+
+bool Workspace::agentsAsk() const
+{
+    return z_agents_ask(view(root.toUtf8()));
+}
+
+bool Workspace::agentsNeed(QString folder) const
+{
+    return z_agents_need(view(root.toUtf8()), view(folder.toUtf8()));
+}
+
 void Workspace::filesChanged(const QStringList &paths)
 {
     // A write to a listed note cannot change the tree. For directory events,

@@ -151,7 +151,7 @@ Column {
                 Line { value: qsTr("    Site") }
                 Line { value: qsTr("        Ticket sales.md") }
                 Line { value: (Settings.beside ? "        " : "    ") + qsTr("Untitled.md"); emphasis: sample.key === "beside" }
-                Line { value: qsTr("    Programme") }
+                Line { value: qsTr("    Programme"); emphasis: sample.key === "hidden"; ink: emphasis ? Style.ink3 : Style.ink }
                 Line { value: qsTr("    Trash"); emphasis: sample.key === "askBeforeDeleting" }
             }
             Column {

@@ -30,7 +30,7 @@ typedef struct { uint32_t from, to; uint16_t style; } ZSpan;
 typedef struct { const ZSpan *ptr; size_t len; } ZSpans;
 typedef struct { ZText target; bool wiki; } ZLinked;
 typedef struct { uint8_t kind; bool saved; ZChange change; ZText copy; } ZOutside;
-typedef struct { ZText path, name; uint32_t depth; bool is_dir; } ZEntry;
+typedef struct { ZText path, name; uint32_t depth; bool is_dir, hidden; } ZEntry;
 typedef struct { ZText id, name, from; uint64_t deleted_ms; } ZTrashed;
 typedef struct { ZText text; bool ok; } ZAnswer;
 
@@ -47,6 +47,8 @@ ZText z_error(void);
 // Question and answer are JSON. `accept` does it, and answers with the note to
 // show first. Valid until the next call on this thread.
 ZAnswer z_first_day(ZText wish, bool accept);
+bool z_agents_ask(ZText root);
+bool z_agents_need(ZText root, ZText folder); // it holds the rules or the note about the owner
 // Called once, on the thread that failed, right before the program ends.
 typedef void (*ZPanicCallback)(ZText file, uint32_t line);
 void z_on_panic(ZPanicCallback);
@@ -135,6 +137,7 @@ ZText z_vault_find(ZVault *, ZText name, ZText from, bool wiki);
 ZText z_vault_fold(ZVault *, ZText);
 ZText z_vault_new_note(ZVault *, ZText dir, ZText name);
 ZText z_vault_new_folder(ZVault *, ZText dir, ZText name);
+bool z_vault_hide(ZVault *, ZText folder, bool yes); // from agents
 ZText z_vault_rename(ZVault *, ZText path, ZText name);
 ZText z_vault_move_to(ZVault *, ZText path, ZText dir);
 ZTrashed z_vault_trash(ZVault *, ZText path);

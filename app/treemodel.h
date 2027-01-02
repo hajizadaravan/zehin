@@ -15,6 +15,7 @@ class TreeModel : public QAbstractListModel
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY rebuilt)
     Q_PROPERTY(QStringList directories READ directories NOTIFY rebuilt)
+    Q_PROPERTY(QStringList hidden READ hidden NOTIFY rebuilt)
   public:
     enum Role
     {
@@ -23,7 +24,8 @@ class TreeModel : public QAbstractListModel
         Depth,
         IsFolder,
         Expanded,
-        Children
+        Children,
+        Hidden
     };
 
     int rowCount(const QModelIndex &parent = {}) const override
@@ -38,6 +40,9 @@ class TreeModel : public QAbstractListModel
 
     QStringList directories() const { return dirs; }
 
+    // Hidden from agents. What is inside one of them is not listed again.
+    QStringList hidden() const { return apart; }
+
     QStringList openFolders() const { return open.values(); }
 
     void restore(const QStringList &paths);
@@ -51,6 +56,7 @@ class TreeModel : public QAbstractListModel
     Q_INVOKABLE QString pathAt(int row) const;
     Q_INVOKABLE int indexOf(const QString &path) const;
     Q_INVOKABLE bool isFolder(const QString &path) const;
+    Q_INVOKABLE bool isHidden(const QString &path) const;
 
     QString find(const QString &name, const QString &from, bool rootFirst) const;
 
@@ -67,13 +73,13 @@ class TreeModel : public QAbstractListModel
         QString path, name;
         mutable QString key;
         int depth, parent, children;
-        bool folder;
+        bool folder, hidden;
     };
 
     QVector<Entry> all;
     QVector<int> visible;
     QHash<QString, int> lookup;
-    QStringList dirs;
+    QStringList dirs, apart;
     QSet<QString> open, collapsed;
     ZVault *vault = nullptr;
     QString query;

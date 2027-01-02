@@ -134,6 +134,7 @@ Item {
         if (spec.kind === "key") record(spec.key)
         else if (spec.key === "folder") chooseFolder()
         else if (spec.key === "places") setUp()
+        else if (spec.key === "hidden") hiding.open()
         else if (spec.key === "dailyReset") Workspace.resetDaily()
         else if (spec.key === "reset") reset.open()
         else if (spec.key === "version") Settings.showSource()
@@ -353,6 +354,7 @@ Item {
             Button { text: qsTr("Cancel"); onClicked: capture.close() }
         }
     }
+    HiddenFolders { id: hiding; objectName: "hiddenFolders" }
     Component {
         id: example
         ReportSheet { example: true; onClosed: destroy() }

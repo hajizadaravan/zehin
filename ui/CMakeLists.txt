@@ -33,6 +33,7 @@ qt_add_qml_module(zehin_ui
         settings/TextPage.qml
         settings/EditorPage.qml
         settings/Files.qml
+        settings/HiddenFolders.qml
         settings/DailyNotes.qml
         settings/About.qml
         settings/Shortcuts.qml

@@ -178,6 +178,7 @@ ListView {
         required property bool expanded
         required property int depth
         required property int childCount
+        required property bool apart
         readonly property bool selected: path === Workspace.tabs.path
         // Rows under the edge are uncovered or covered as it passes.
         readonly property bool moving: tree.ahead > 0 && tree.folder >= 0
@@ -194,6 +195,7 @@ ListView {
         rightPadding: 12
         Accessible.role: Accessible.TreeItem
         Accessible.expanded: expanded
+        Accessible.description: apart ? qsTr("Hidden from agents") : ""
         Accessible.selected: selected
         foreground: selected || hovered || tree.held === row ? Style.ink : Style.ink2
         fill: tree.held === row ? Style.link : selected ? sheet.going && sheet.target === row ? Style.clear : Style.page : down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
@@ -214,6 +216,7 @@ ListView {
                 color: row.foreground
                 font: row.isFolder ? Style.buttonFont : row.selected ? Style.type(13,600,100) : Style.bodyFont
             }
+            Icon { objectName: "apart"; visible: row.apart; name: "hide"; size: Style.smallIcon; color: Style.ink3 }
             Label {
                 visible: row.isFolder
                 text: String(row.childCount)

@@ -572,6 +572,7 @@ pub struct ZEntry {
     name: ZText,
     depth: u32,
     is_dir: bool,
+    hidden: bool,
 }
 #[repr(C)]
 #[derive(Default)]
@@ -619,6 +620,7 @@ pub extern "C" fn z_vault_entry(v: &mut ZVault, i: usize) -> ZEntry {
         name: ZText::new(&e.name),
         depth: e.depth,
         is_dir: e.is_dir,
+        hidden: e.hidden,
     }
 }
 #[unsafe(no_mangle)]
@@ -648,6 +650,10 @@ pub extern "C" fn z_vault_new_note(v: &mut ZVault, dir: ZText, name: ZText) -> Z
 pub extern "C" fn z_vault_new_folder(v: &mut ZVault, dir: ZText, name: ZText) -> ZText {
     let r = v.inner.new_folder(dir.path(), name.text());
     v.path(r)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn z_vault_hide(v: &mut ZVault, path: ZText, yes: bool) -> bool {
+    result(v.inner.hide(path.path(), yes).map(|()| true))
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn z_vault_rename(v: &mut ZVault, path: ZText, name: ZText) -> ZText {
@@ -753,6 +759,17 @@ pub extern "C" fn z_first_day(wish: ZText, accept: bool) -> ZAnswer {
         text: ZText::new(s),
         ok: true,
     })
+}
+
+/// Whether agents ask this folder for notes.
+#[unsafe(no_mangle)]
+pub extern "C" fn z_agents_ask(root: ZText) -> bool {
+    zehin_memory::asked(root.path())
+}
+/// Whether the owner's rules, or the note about them, are in a folder.
+#[unsafe(no_mangle)]
+pub extern "C" fn z_agents_need(root: ZText, folder: ZText) -> bool {
+    zehin_memory::matters(root.path(), folder.path())
 }
 
 /// Rust reads the native command line, including UTF-16 on Windows.
