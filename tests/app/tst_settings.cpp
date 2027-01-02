@@ -81,7 +81,12 @@ class SettingsTest : public QObject
         QVERIFY(win.workspace->openFolder(f.url()));
         win.frame->resize(800, 490);
         auto *settings = win.engine.singletonInstance<Settings *>("Zehin.App", "Settings");
+        // Smooth scrolling has a switch of its own.
+        auto *style = win.engine.singletonInstance<QObject *>("Zehin", "Style");
         settings->setProperty("animation", "none");
+        QCOMPARE(style->property("wheelDuration"), 200);
+        settings->setProperty("smoothScrolling", false);
+        QCOMPARE(style->property("wheelDuration"), 0);
         settings->setProperty("scrollSpeed", 2.);
         QTest::qWait(100);
         auto turn = [&](const char *name) {

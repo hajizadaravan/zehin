@@ -201,6 +201,7 @@ class Motion : public QObject
         Window win;
         open(win, f);
         settings(win)->setProperty("animation", "none");
+        settings(win)->setProperty("smoothScrolling", false);
         QStringList moved;
         // The new colours fade in too, but not where there is no graphics card.
         auto all = changes(win);
