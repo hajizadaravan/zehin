@@ -801,6 +801,39 @@ impl Memory {
         Ok(count)
     }
 
+    /// A daily folder moved before its setting changed. A matching date alone
+    /// is not enough: look for this session's entry, even between scans.
+    pub fn moved_day(&self, note: &str, entries: &[String]) -> io::Result<Option<String>> {
+        let file = Path::new(note).file_name();
+        let mut found = None;
+        for e in Vault::open(&self.root)?.entries() {
+            if e.is_dir || e.hidden || e.path.file_name() != file {
+                continue;
+            }
+            let Some(name) = e.path.to_str() else {
+                continue;
+            };
+            let name = name.replace(std::path::MAIN_SEPARATOR, "/");
+            let text = fs::read_to_string(self.path(&name)?)?;
+            let tracked = if self.known.contains_key(&name) {
+                &name
+            } else if self.known.get(note) == Some(&disk::key(text.as_bytes())) {
+                note
+            } else {
+                continue;
+            };
+            if self
+                .authors(tracked, &text)
+                .iter()
+                .any(|a| entries.contains(&a.id))
+                && found.replace(name).is_some()
+            {
+                return Err(invalid("More than one copy of the daily note"));
+            }
+        }
+        Ok(found)
+    }
+
     /// The name a note has now, if it was renamed and nobody has looked yet.
     pub(super) fn renamed(&self, note: &str) -> Option<String> {
         let sum = self.known.get(note)?;

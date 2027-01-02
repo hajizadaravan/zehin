@@ -322,6 +322,17 @@ fn done(
         };
         s.heading = format!("{gap}## {} · {place} · {}", clock(), author.label());
     }
+    // A session can span midnight. Keep its date, but use today's folder.
+    let file = s.daily.rsplit('/').next().unwrap();
+    let mut note = format!("{}/{file}", m.roles.daily);
+    if note != s.daily {
+        s.daily.clone_from(&note);
+    } else if !s.entry.is_empty()
+        && !m.path(&note)?.parent().is_some_and(Path::is_dir)
+        && let Some(moved) = m.moved_day(&note, &s.entry)?
+    {
+        note = moved;
+    }
     let list = m.roles.tasks.clone();
     let mut text = format!("{}\n{}", s.heading, o.text);
     if list.is_empty() {
@@ -338,7 +349,7 @@ fn done(
     let request = Request {
         author: author.clone(),
         cwd: cwd.into(),
-        note: s.daily.clone(),
+        note,
         text,
         replace,
         ..Request::default()

@@ -12,6 +12,39 @@ use std::{
 use zehin_memory::{key, today};
 
 #[test]
+fn done_follows_the_daily_folder_in_an_open_session() {
+    let h = Home::new();
+    h.page("a", "startup");
+    h.output(&["done", "first"]);
+    fs::create_dir(h.root.join("Notes")).unwrap();
+    fs::rename(h.root.join("Daily"), h.root.join("Notes/Günlər")).unwrap();
+    h.put(".zehin/memory.json", r#"{"daily":"Notes/Günlər"}"#);
+    h.output(&["done", "second"]);
+    assert!(!h.root.join("Daily").exists());
+    let day = fs::read_to_string(h.root.join(format!("Notes/Günlər/{}.md", today()))).unwrap();
+    assert!(day.contains("second") && !day.contains("first"), "{day}");
+}
+
+#[test]
+fn done_follows_a_move_even_before_settings_change() {
+    for scanned in [false, true] {
+        let h = Home::new();
+        h.page("a", "startup");
+        h.output(&["done", "first"]);
+        fs::rename(h.root.join("Daily"), h.root.join("Gündəlik")).unwrap();
+        if scanned {
+            h.output(&["page"]);
+        }
+        h.output(&["done", "second"]);
+        h.output(&["done", "third"]);
+        assert!(!h.root.join("Daily").exists());
+        let day = fs::read_to_string(h.root.join(format!("Gündəlik/{}.md", today()))).unwrap();
+        assert_eq!(day.lines().last(), Some("third"));
+        assert_eq!(day.lines().count(), 2);
+    }
+}
+
+#[test]
 fn dated_notes_projects_and_session_entry() {
     let h = Home::new();
     h.put("Projects/Üç/Rules.md", "Read it twice.");
