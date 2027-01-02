@@ -50,7 +50,7 @@ fn main() -> io::Result<()> {
             } else {
                 std::slice::from_ref(&c.question)
             };
-            let hits = index.ask(args)?;
+            let hits = index.ask(args, &m.roles.archive)?;
             let shown = zehin_agent::find::display(&m, &hits)?;
             let fit = hits.fit;
             let hits = hits.passages;

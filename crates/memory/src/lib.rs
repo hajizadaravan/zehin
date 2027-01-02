@@ -145,6 +145,9 @@ impl Default for Roles {
 }
 
 impl Roles {
+    pub fn of(root: &Path) -> Self {
+        load(&root.join(".zehin/memory.json")).unwrap_or_default()
+    }
     /// Whether agents may only propose changes to this note.
     pub fn rule(&self, note: &str) -> bool {
         self.rules.iter().any(|r| r == note)
@@ -157,7 +160,7 @@ impl Roles {
 
 /// Whether notes that every agent should get are under this folder.
 pub fn matters(root: &Path, folder: &Path) -> bool {
-    let roles = load::<Roles>(&root.join(".zehin/memory.json")).unwrap_or_default();
+    let roles = Roles::of(root);
     let notes = zehin_core::Vault::open(root);
     notes.is_ok_and(|v| {
         let inside = v.entries().iter().filter(|e| e.path.starts_with(folder));

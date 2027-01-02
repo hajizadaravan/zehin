@@ -243,6 +243,9 @@ fn verb(w: &str) -> bool {
         })
 }
 
+// An archived note keeps this part of its score. Its numbers were true once; it
+// is still the answer when no note in use has one.
+const ARCHIVED: f64 = 0.5;
 // How much of a long line is read as one statement.
 const SPOT: usize = 420;
 
@@ -508,7 +511,9 @@ impl Index {
         Ok(found)
     }
 
-    pub fn ask(&mut self, phrases: &[String]) -> io::Result<Answer> {
+    /// Notes in the `archive` folder come after the ones in use. Empty: there is
+    /// no such folder.
+    pub fn ask(&mut self, phrases: &[String], archive: &str) -> io::Result<Answer> {
         self.repair(&|| false)?;
         let mut q = Query::new(phrases);
         if q.terms.is_empty() {
@@ -633,6 +638,8 @@ impl Index {
                     counts,
                     size: size as f64 + 60.,
                 });
+                let archived = (p.stamp.path.strip_prefix(archive))
+                    .is_some_and(|rest| !archive.is_empty() && rest.starts_with('/'));
                 let around = 0.1 / (1. + 0.2 * (1. + size as f64 / 1000.).ln());
 
                 for j in 0..p.count {
@@ -705,7 +712,7 @@ impl Index {
                             }
                         }
                     }
-                    let mut bonus = 1.;
+                    let mut bonus = if archived { ARCHIVED } else { 1. };
                     if q.dates.iter().any(|d| line.contains(d)) {
                         bonus *= 2.2
                     }
@@ -858,32 +865,40 @@ mod tests {
         let mut index = Index::new(root.path(), state.path());
         index.refresh(|| false).unwrap();
         let a = index
-            .ask(&["çiçək rəng".into(), "dağlar".into()])
+            .ask(&["çiçək rəng".into(), "dağlar".into()], "")
             .unwrap()
             .passages;
         assert_eq!(a[0].sentence, "Çiçəklərin rəngləri soldu.");
         assert_eq!(a[0].heading, "Plan / Dağlar 2026-07-03");
         assert_eq!(a[0].date, "2026-07-03");
         assert_eq!(
-            index.ask(&["işçi haber".into()]).unwrap().passages[0].line,
+            index.ask(&["işçi haber".into()], "").unwrap().passages[0].line,
             4
         );
         assert_eq!(
-            index.ask(&["paint boat".into()]).unwrap().passages[0].line,
+            index.ask(&["paint boat".into()], "").unwrap().passages[0].line,
             5
         );
-        let a = index.ask(&["XQ 23".into()]).unwrap().passages;
+        let a = index.ask(&["XQ 23".into()], "").unwrap().passages;
         assert_eq!(a.len(), 2);
         assert_eq!(a[0].date, "2026-09-01");
         assert_eq!(a[1].date, "2026-08-01");
-        let a = index.ask(&["XQQ".into(), "hosting bill".into()]).unwrap();
+        let a = index
+            .ask(&["XQQ".into(), "hosting bill".into()], "")
+            .unwrap();
         assert_eq!(a.passages[0].sentence, "- XQQ 230");
         assert_eq!(a.absent, ["hosting", "bill"]);
         assert_eq!(a.fit, Fit::Partly);
-        let a = index.ask(&["hosting bill".into()]).unwrap();
+        let a = index.ask(&["hosting bill".into()], "").unwrap();
         assert!(a.passages.is_empty() && a.fit == Fit::Weak);
         fs::write(path, "Changed by hand").unwrap();
-        assert!(index.ask(&["XQ 23".into()]).unwrap().passages.is_empty());
+        assert!(
+            index
+                .ask(&["XQ 23".into()], "")
+                .unwrap()
+                .passages
+                .is_empty()
+        );
     }
 
     #[test]
@@ -916,7 +931,7 @@ mod tests {
         }
         let mut index = Index::new(root.path(), state.path());
         index.refresh(|| false).unwrap();
-        let mut ask = |s: &str| index.ask(&[s.into()]).unwrap();
+        let mut ask = |s: &str| index.ask(&[s.into()], "").unwrap();
         let a = ask(
             "indi mühasib soruşur, pişik otelə aylıq baxım qiyməti neçə idi, mən sonra ona yazım",
         );
@@ -926,6 +941,40 @@ mod tests {
         assert!(p.sentence[p.spot.clone()].contains("740"));
         // A letter is missing and the ending differs.
         assert_eq!(ask("sobann dərəcəsi").passages[0].path, "Səs.md");
+    }
+
+    #[test]
+    fn an_archived_note_comes_after_the_one_in_use_and_still_answers_alone() {
+        let root = crate::test_dir();
+        let state = crate::test_dir();
+        for (name, text) in [
+            ("Old/Receipt.md", "# Card balance\nCard balance: 41.20\n"),
+            (
+                "Shop/Guide.md",
+                "# Selling\nThe card balance is 105.15 today, the rest is on the way.\n",
+            ),
+            ("Old/Band.md", "# Band\nThe album has nine songs.\n"),
+            ("Old plans/Boat.md", "# Boat\nPaint the boat blue.\n"),
+            ("Old/Boat.md", "# Boat\nPaint the boat blue.\n"),
+        ] {
+            let path = root.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let mut index = Index::new(root.path(), state.path());
+        index.refresh(|| false).unwrap();
+        let mut first = |s: &str, archive: &str| {
+            let a = index.ask(&[s.into()], archive).unwrap();
+            (a.passages[0].path.clone(), a.fit)
+        };
+        assert_eq!(first("card balance", "").0, "Old/Receipt.md");
+        assert_eq!(first("card balance", "Old").0, "Shop/Guide.md");
+        assert_eq!(
+            first("album songs", "Old"),
+            ("Old/Band.md".into(), Fit::Clear)
+        );
+        // A folder that only begins with the same word is not the archive.
+        assert_eq!(first("paint boat", "Old").0, "Old plans/Boat.md");
     }
 
     #[test]

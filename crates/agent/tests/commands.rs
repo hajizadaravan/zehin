@@ -45,6 +45,27 @@ fn done_follows_a_move_even_before_settings_change() {
 }
 
 #[test]
+fn search_puts_the_archive_folder_last_under_its_own_name() {
+    let h = Home::new();
+    h.put(
+        "Archive/Receipt.md",
+        "# Card balance\nCard balance: 41.20\n",
+    );
+    let used = "# Selling\nThe card balance is 105.15 today, the rest is on the way.\n";
+    h.put("Shop/Guide.md", used);
+    let first = |h: &Home| {
+        let found = h.output(&["find", "card balance"]);
+        (found.find("105.15").unwrap(), found.find("41.20").unwrap())
+    };
+    let (used, old) = first(&h);
+    assert!(used < old);
+    fs::rename(h.root.join("Archive"), h.root.join("Köhnə")).unwrap();
+    h.put(".zehin/memory.json", r#"{"archive":"Köhnə"}"#);
+    let (used, old) = first(&h);
+    assert!(used < old);
+}
+
+#[test]
 fn dated_notes_projects_and_session_entry() {
     let h = Home::new();
     h.put("Projects/Üç/Rules.md", "Read it twice.");

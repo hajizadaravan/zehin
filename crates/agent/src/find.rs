@@ -11,7 +11,7 @@ use zehin_core::search::{
     Index,
     ask::{Answer, Fit, Passage},
 };
-use zehin_memory::{Memory, replaced, rows, shown, starter};
+use zehin_memory::{Memory, Roles, replaced, rows, shown, starter};
 
 pub const NOTHING: &str = "Nothing in the notes seems to answer this.";
 pub const PARTLY: &str = "These lines have part of what was asked:";
@@ -21,7 +21,7 @@ pub const UNCLEAR: &str = "Nothing in the notes clearly answers this. The closes
 pub fn ask(root: &Path, state: &Path, phrases: &[String]) -> io::Result<Answer> {
     let mut index = Index::for_agents(root, state);
     index.refresh(|| false)?;
-    index.ask(phrases)
+    index.ask(phrases, Roles::of(root).archive.trim_end_matches('/'))
 }
 
 pub struct Shown {
