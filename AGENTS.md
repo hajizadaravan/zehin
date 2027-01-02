@@ -74,6 +74,7 @@ tools/check-notice.sh
 | See every control | `build/tests/gallery` |
 | Save pictures of the windows | `ZEHIN_PICTURES=<folder> build/tests/app/tst_settings` |
 | Measure `zehin find` on questions with known answers | `cargo run --release -p zehin-agent --example measure -- <questions.json> [earlier result]` |
+| Compare Zehin with other note apps and memory tools | follow [tests/versus](tests/versus/README.md); results are in [docs/measurements.md](docs/measurements.md) |
 | Test the server for error reports | `node --test tests/server` |
 | See which functions an error report names | `tools/read-report.py <unstripped zehin or zehin.map> < report.txt` |
 | Refresh the translations after changing interface text | `cmake --build build --target update_translations` |

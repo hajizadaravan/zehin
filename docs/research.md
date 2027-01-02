@@ -136,7 +136,7 @@ Seventeen systems were compared on 31 December 2026. What shaped [memory.md](mem
 - **Adding without comparing is not enough.** Mem0 only adds, and users report [outdated facts coming back](https://github.com/mem0ai/mem0/issues/4956).
 - **Upkeep is why people quit.** The [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) pattern hands it to the agent, and [few folders with one place for everything](https://stephango.com/vault) lasts longer than deep trees.
 - **The model name** is part of what [Claude Code](https://code.claude.com/docs/en/hooks.md), [Codex](https://learn.chatgpt.com/docs/hooks.md) and [Antigravity](https://antigravity.google/docs/hooks) pass to a hook. A session in Claude Code has 1.5 seconds to end, too little for an agent to write anything. Codex runs a new hook only after the user trusts it.
-- **Not known:** nobody has published a fair comparison of search methods on a personal folder of 100 to 10,000 notes. The published scores come from the makers of each tool and from conversations, not notes.
+- **Measured since:** how often six ways to search find the right note among 861, all asked the same 470 questions. The notes are conversations, because we found no public set of personal notes with questions. See [Measurements](measurements.md#finding-the-right-note).
 
 ## Agents and plugins
 

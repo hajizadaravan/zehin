@@ -31,6 +31,7 @@ You do not need an account or an internet connection to use it.
 | Know how it works inside | [Architecture](architecture.md) |
 | Know what comes next | [Roadmap](roadmap.md) |
 | Share the notes with your agents | [Memory](memory.md) |
+| Compare it with other apps and memory tools | [Measurements](measurements.md) |
 | See the measurements behind Rust and Qt Quick | [Research](research.md) |
 | Change the code | [AGENTS.md](../AGENTS.md) |
 
