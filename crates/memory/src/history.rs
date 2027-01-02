@@ -35,13 +35,18 @@ impl Author {
             || (self.origin.is_empty() && matches!(self.agent.as_str(), "outside" | "unknown" | ""))
     }
     pub fn label(&self) -> String {
+        let agent = agent_name(&self.agent);
+        // An agent can only say that these are the owner's words.
+        if self.origin == "you" && !self.owner() && !matches!(agent, "" | "unknown") {
+            return format!("you, through {agent}");
+        }
         if !self.origin.is_empty() {
             return self.origin.clone();
         }
         if self.owner() {
             return "you".into();
         }
-        let mut s = agent_name(&self.agent).to_owned();
+        let mut s = agent.to_owned();
         if !self.model.is_empty() {
             s.push_str(" · ");
             s.push_str(&self.model);

@@ -814,8 +814,8 @@ impl Index {
             });
         }
         // Logarithmic buckets keep the date tie-break transitive.
+        let band = |p: &Passage| (p.score.ln() * 16.).round() as i64;
         result.sort_by(|a, b| {
-            let band = |p: &Passage| (p.score.ln() * 16.).round() as i64;
             let dated = |p: &Passage| p.date != "unknown";
             band(b)
                 .cmp(&band(a))
@@ -823,6 +823,18 @@ impl Index {
                 .then_with(|| b.date.cmp(&a.date))
                 .then_with(|| b.score.total_cmp(&a.score))
         });
+        // Of two lines from the same day in one note the lower one is newer.
+        for i in 0..result.len() {
+            for j in i + 1..result.len() {
+                let (a, b) = (&result[i], &result[j]);
+                if a.date != b.date || band(a) != band(b) {
+                    break;
+                }
+                if a.date != "unknown" && a.path == b.path && a.line < b.line {
+                    result.swap(i, j)
+                }
+            }
+        }
         Ok(Answer {
             passages: result,
             fit,

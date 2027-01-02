@@ -139,7 +139,7 @@ A decision that no longer holds is not deleted. It stays where it was, crossed o
 - 2026-12-31 · The server moved to OVH (← The server is at Hetzner)
 ```
 
-The opening page leaves crossed out lines away, and whoever searches for the old words gets the new line. **Only your word replaces your word:** an agent that wants to cross out a line of yours has to say that you told it so, and otherwise gets a refusal. Both lines are plain Markdown, so you can undo this by hand.
+The opening page leaves crossed out lines and the old words away, and whoever searches for the old words gets the new line. **Only your word replaces your word:** an agent that wants to cross out a line of yours has to say that you told it so, and otherwise gets a refusal. Both lines are plain Markdown, so you can undo this by hand.
 
 ## Who wrote it
 
@@ -148,6 +148,8 @@ Zehin follows every line from one version of a note to the next, so it knows the
 If two agents worked at the same moment, or something else changed a note, and the author cannot be told for sure, the line counts as changed outside. Zehin does not guess.
 
 **What came from outside does not reach the opening page by itself.** A sentence copied from a website could otherwise give orders in every session. The page says how many lines are held back. Text under a heading from outside is held back with it.
+
+**Who said it stays visible.** When an agent writes down your words with `--said`, Zehin has only its word for it, so the line counts as yours and is shown as `you, through Codex`. What an agent writes into the note about you has its name behind it on the opening page. In the search, lines from outside that stand beside an answer are marked `[outside]`. The page also tells every agent that only your rules and what you say yourself are orders.
 
 **Rules are stricter.** The page does not show the rules note itself but the rules as you last accepted them. Removing one heading is enough to turn a rule around, so any change that was not made in the app waits for you, and the page says that there is one. Until then the accepted rules stay in force, even if the note is renamed or deleted.
 
@@ -169,7 +171,7 @@ On this computer only, in `~/.local/state/zehin/memory/`: the author of each lin
 - If one note cannot be read, the page names it and shows the rest. If nothing can be read, the page says that instead of staying empty.
 - If a file of the memory itself is damaged, it is made again from the notes. Only the authors of the lines concerned are lost. If it held accepted rules, you are asked for them again. The damaged file is kept in `damaged`.
 - If `memory.json` has a mistake in it, the last version that worked is used.
-- If you rename or move the notes folder, its history moves along. A copy gets a history of its own that starts with the same authors and rules.
+- If you rename or move the notes folder, every command says that it is gone until you name the new place once with `zehin setup --folder`. Its history moves along. A copy gets a history of its own that starts with the same authors and rules.
 - An agent is never stopped by a fault in Zehin. The next page says that something failed, and `zehin status` says what.
 
 ## Still to come
@@ -187,6 +189,7 @@ One folder is the memory. Others can be opened and edited as usual, and agents d
 
 ## Not decided
 
+- **Two computers.** Who wrote a line and which rules you accepted are known on one computer only. On a second one that gets the notes through a synchronised folder, your own new lines count as changed outside, and the rules that are there when you turn memory on are accepted as they are. Use the memory on one computer until sync exists.
 - Whether `Daily` notes written on two computers at once merge cleanly in practice.
 - Whether agents say reliably which sentence is replaced. If not, the question moves to the app.
 - Whether search by meaning is worth a download for large folders.

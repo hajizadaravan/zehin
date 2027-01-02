@@ -65,9 +65,12 @@ pub fn instead_of(line: &str) -> String {
     format!(" (← {short}{gap})")
 }
 
-// The line without the words that it replaced itself.
-fn now(line: &str) -> &str {
-    line.rsplit_once(" (← ").map_or(line, |(s, _)| s)
+/// The line without the words that it replaced itself.
+pub fn now(line: &str) -> &str {
+    match line.trim_end().ends_with(')') {
+        true => line.rsplit_once(" (← ").map_or(line, |(s, _)| s),
+        false => line,
+    }
 }
 
 /// The line that holds now in place of one with these words.

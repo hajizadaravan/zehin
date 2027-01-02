@@ -716,7 +716,10 @@ fn a_note_with_sections_gets_one_for_the_day() {
         )
     );
     let found = h.output(&["find", "saat açılır"]);
-    assert!(found.contains(&format!("{} · you", today())), "{found}");
+    assert!(
+        found.contains(&format!("{} · you, through Codex", today())),
+        "{found}"
+    );
     assert!(h.output(&["note", "--help"]).starts_with("Usage"));
 }
 

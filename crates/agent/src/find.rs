@@ -169,7 +169,10 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
         .collect::<HashSet<_>>();
     let mut context = vec![(String::new(), String::new()); budget.len()];
     for (i, (p, _)) in entries.iter().take(budget.len()).enumerate() {
-        let lines = rows(&authors[&p.path].0).collect::<Vec<_>>();
+        let (raw, writers) = &authors[&p.path];
+        let lines = rows(raw).collect::<Vec<_>>();
+        // The name above the answer does not stand for its neighbours.
+        let strange = |n: usize| writers[n - 1].withheld() && !writers[n - 1].approved;
         let reach = if i < 3 { 5 } else { 1 };
         let mut open = [true; 2];
         for step in 1..=reach {
@@ -185,7 +188,11 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
                 let Some((n, line)) = line.filter(|_| *open) else {
                     continue;
                 };
-                let size = line.chars().count() + 3;
+                let mark = match strange(n) && !strange(p.line) {
+                    true => " [outside]",
+                    false => "",
+                };
+                let size = line.chars().count() + mark.len() + 3;
                 let part = line.starts_with('#') || *line == "---";
                 if (part && step > 1) || size > left.min(500) || !taken.insert((p.path.clone(), n))
                 {
@@ -193,9 +200,9 @@ pub fn display(m: &Memory, answer: &Answer) -> io::Result<Shown> {
                 } else if !line.trim().is_empty() {
                     left -= size;
                     if side == 0 {
-                        context[i].0.insert_str(0, &format!("  {line}\n"))
+                        context[i].0.insert_str(0, &format!("  {line}{mark}\n"))
                     } else {
-                        context[i].1 += &format!("  {line}\n")
+                        context[i].1 += &format!("  {line}{mark}\n")
                     }
                 }
             }
