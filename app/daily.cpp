@@ -116,7 +116,8 @@ void Workspace::readDaily()
     obsidian = settingsIn(root, ".obsidian/daily-notes.json");
     // Agents write the days into the folder named here. Both should use one.
     if (!obsidian.contains("folder"))
-        if (const auto days = settingsIn(root, ".zehin/memory.json")["daily"]; days.isString())
+        if (const QJsonValue days = settingsIn(root, ".zehin/memory.json").value("daily");
+            days.isString())
             obsidian["folder"] = days;
     emit dailyChanged();
 }
