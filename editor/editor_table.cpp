@@ -204,8 +204,8 @@ const TextPart &Editor::cellUnder(const LineLayout &l, double x) const
     return it->second;
 }
 
-// How much room the cells of a row need: for the longest word, for all of it,
-// and for what cannot be broken, which is a formula and the signs that touch it.
+// How much room the cells of a row need: for the longest word, and for all of it.
+// A formula and the signs that touch it count as a word.
 const QList<Editor::Need> &Editor::needs(int line, bool header)
 {
     const auto source = doc->line(line);
@@ -225,7 +225,7 @@ const QList<Editor::Need> &Editor::needs(int line, bool header)
             return s.style & ZBold && int(s.from) < c.to && int(s.to) > c.from;
         });
         const QFontMetricsF metrics(heavy ? bold : font);
-        double word = 0, whole = 0, all = metrics.horizontalAdvance(shown.text);
+        double word = 0, all = metrics.horizontalAdvance(shown.text);
         const double space = metrics.horizontalAdvance(QChar(0xa0));
         qsizetype at = 0, next = 0;
         for (const auto &one : QStringView(shown.text).split(' ')) {
@@ -240,9 +240,9 @@ const QList<Editor::Need> &Editor::needs(int line, bool header)
             ++at;
             // A long address may break.
             word = qMax(word, next > first ? width : qMin(width, 200.));
-            whole = qMax(whole, next > first ? width : 0.);
         }
-        result.append({ word, all, whole, shown.text.isEmpty(), !shown.text.isEmpty() && isNumber(shown.text) });
+        result.append({ word, all, !shown.formulas.isEmpty(), shown.text.isEmpty(),
+            !shown.text.isEmpty() && isNumber(shown.text) });
     }
     return *measured.insert(key, result);
 }
@@ -255,7 +255,8 @@ const Editor::Columns &Editor::columns(int first)
     const auto divider = doc->line(first + 1);
     const auto marks = cells(divider);
     const int n = int(marks.size());
-    QList<double> word(n, 24), all(n, 24), whole(n, 0);
+    QList<double> word(n, 24), all(n, 24);
+    bool formulas = false;
     QList<bool> number(n, false), other(n, false);
     for (int row = 0; row < qMin(count, 1000); ++row) {
         // The first rows are enough for words, which can be broken.
@@ -265,7 +266,7 @@ const Editor::Columns &Editor::columns(int first)
         for (int j = 0; j < n && j < need.size(); ++j) {
             word[j] = qMax(word[j], need[j].word);
             all[j] = qMax(all[j], need[j].all);
-            whole[j] = qMax(whole[j], need[j].whole);
+            formulas |= need[j].formula;
             if (row) {
                 number[j] |= need[j].number;
                 other[j] |= !need[j].number && !need[j].empty;
@@ -275,11 +276,14 @@ const Editor::Columns &Editor::columns(int first)
     Columns columns;
     // The last column needs no room after it.
     // Keep a few letters visible in each column even on a narrow page.
-    // A formula stays whole: a table that has no room for it moves sideways.
-    double least = 0;
-    for (auto &width : whole) {
-        width = qMax(width ? std::ceil(width) + 1 : 0, 2.5 * look->bodySize) + columnGap;
-        least += width;
+    double least = n * (columnGap + 2.5 * look->bodySize);
+    if (formulas) {
+        // A formula cannot be broken, and the words beside it should not pay for
+        // that. A table without the room moves sideways.
+        double sum = 0;
+        for (const double width : word)
+            sum += std::ceil(width) + 1 + columnGap;
+        least = qMax(least, sum);
     }
     const double page = qMax(pageWidth() + columnGap, least);
     columns.overflow = page - columnGap - pageWidth();
@@ -308,21 +312,17 @@ const Editor::Columns &Editor::columns(int first)
         return a + (b - a) * (high > low ? (page - low) / (high - low) : 0);
     };
     // Without room for every word, only the longest ones are broken.
-    double most = page;
-    const auto broken = [&](int j) { return qMax(qMin(word[j], most), qMin(word[j], whole[j])); };
-    if (page <= words) {
-        double low = 0, high = page;
-        for (int step = 0; step < 30; ++step) {
-            most = (low + high) / 2;
-            double sum = 0;
-            for (int j = 0; j < n; ++j)
-                sum += broken(j);
-            (sum > page ? high : low) = most;
-        }
-        most = low;
+    double most = 0, rest = page;
+    auto sorted = word;
+    std::sort(sorted.begin(), sorted.end());
+    for (int j = 0; j < n; ++j) {
+        most = rest / (n - j);
+        if (sorted[j] > most)
+            break;
+        rest -= sorted[j];
     }
     for (int j = 0; j < n; ++j)
-        columns.widths.append(page <= words ? broken(j)
+        columns.widths.append(page <= words ? qMin(word[j], most)
                 : page <= natural           ? between(words, natural, word[j], all[j])
                 : page <= full              ? between(natural, full, all[j], ample[j])
                 : text > 0                  ? ample[j] + (number[j] ? 0 : (page - full) * all[j] / text)

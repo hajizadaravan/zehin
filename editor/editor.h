@@ -198,8 +198,8 @@ private:
     };
     QHash<int, Columns> tables;
     struct Need {
-        double word, all, whole;
-        bool empty, number;
+        double word, all;
+        bool formula, empty, number;
     };
     QHash<QString, QList<Need>> measured;
     const QList<Need> &needs(int line, bool header);
