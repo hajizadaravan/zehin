@@ -3,8 +3,8 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 cmake_minimum_required(VERSION 3.24)
-# main . big update . year and month . build number, which grows with every install
-project(Zehin VERSION 0.1.2701.92 HOMEPAGE_URL "https://github.com/hajizadaravan/zehin" LANGUAGES CXX)
+# main . big update . year and month . build number, which grows with every install and starts at 1 each month
+project(Zehin VERSION 0.1.2701.93 HOMEPAGE_URL "https://github.com/hajizadaravan/zehin" LANGUAGES CXX)
 # alpha, beta, or empty for a stable version
 set(ZEHIN_STAGE alpha)
 string(JOIN "-" ZEHIN_VERSION ${PROJECT_VERSION} ${ZEHIN_STAGE})
