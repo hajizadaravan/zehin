@@ -546,17 +546,19 @@ class MemoryWindowTest : public QObject
         edited.replace("Claude added a second cinema line.", "Owner rewrote this same line.");
         notes.write("Projects/Cinema/Cinema.md", edited.toUtf8());
 
-        // Select the change that added "Claude added a second cinema line."
+        // The line was put back and came in again, so the newest entry with it is the one to put back.
         int targetIdx = -1;
         QTRY_VERIFY(!win.workspace->memory()->busy());
         for (int i = 0; i < changes->rowCount(); ++i) {
             const auto hunks = changes->at(i)["hunks"].toList();
             for (const auto &hv : hunks) {
                 if (hv.toMap()["after"].toString().contains("Claude added a second cinema line.")
-                    && changes->at(i)["undoOf"].toString().isEmpty()) {
+                    && changes->at(i)["restorable"].toBool()) {
                     targetIdx = i;
                     break;
                 }
+                if (hv.toMap()["after"].toString().contains("Claude added a second cinema line."))
+                    QVERIFY(changes->at(i)["reason"].toString().contains("brought in again"));
             }
             if (targetIdx >= 0)
                 break;

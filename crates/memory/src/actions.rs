@@ -8,6 +8,7 @@ use history::Hunk;
 use review::{Decision, page};
 use serde_json::{Value, json};
 use shared::{credit, hash, random};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 
 #[derive(Serialize, Deserialize)]
@@ -25,6 +26,10 @@ fn handle(v: &Value) -> String {
     } else {
         hash(&v.to_string())
     }
+}
+/// The change an owner's entry put back.
+fn undone(id: &str) -> Option<&str> {
+    id.strip_prefix("owner:")?.split_once(':').map(|(_, h)| h)
 }
 fn author(v: &Value) -> Author {
     let field = |k: &str| v[k].as_str().unwrap_or_default().to_owned();
@@ -209,13 +214,27 @@ impl Memory {
         let limit = q["limit"].as_u64().unwrap_or(50).clamp(1, 200) as usize;
         let mut items = std::collections::VecDeque::new();
         let mut cursor = q["cursor"].as_str();
+        let mut undoes = HashMap::<String, String>::new();
+        let mut put_back = HashMap::<String, bool>::new();
         self.journal(|v| {
-            if cursor.is_none() && q["cursor"].is_string() || v["type"] != "change" || !eligible(&v)
-            {
+            if v["type"] != "change" || !eligible(&v) {
                 return Ok(());
             }
             let note = v["note"].as_str().ok_or_else(|| invalid("damaged"))?;
             let id = handle(&v);
+            // Putting back an undo brings the change before it into the note again.
+            if let Some(target) = undone(&id) {
+                undoes.insert(id.clone(), target.to_owned());
+                let (mut at, mut state) = (Some(target.to_owned()), true);
+                while let Some(change) = at {
+                    at = undoes.get(&change).cloned();
+                    put_back.insert(change, state);
+                    state = !state;
+                }
+            }
+            if cursor.is_none() && q["cursor"].is_string() {
+                return Ok(());
+            }
             if cursor == Some(&id) {
                 cursor = None;
                 return Ok(());
@@ -228,10 +247,7 @@ impl Memory {
             {
                 return Ok(());
             }
-            let undo = id
-                .strip_prefix("owner:")
-                .and_then(|op| op.split_once(':'))
-                .map(|(_, h)| h);
+            let undo = undone(&id);
             let blocks = hunks(&v)?
                 .into_iter()
                 .map(|h| {
@@ -259,6 +275,12 @@ impl Memory {
         })?;
         if cursor.is_some() {
             return Err(invalid("stale"));
+        }
+        for item in &mut items {
+            if let Some(&gone) = item["id"].as_str().and_then(|id| put_back.get(id)) {
+                item["restorable"] = false.into();
+                item["reason"] = if gone { "put_back" } else { "returned" }.into();
+            }
         }
         page(items.into_iter(), &json!({"limit":limit}))
     }

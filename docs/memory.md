@@ -228,7 +228,7 @@ The calls below run on a worker. Pass absolute root and state directories for th
 | Function | Input and result |
 |---|---|
 | `z_memory_authors` | Note, base and current snapshots. Null current reads disk. Returns `lines` and `runs` with `first`, `count`, `author`. |
-| `z_memory_changes` | List of local agent edits and owner actions, newest first. Items include `id, note, project, author, time, hunks, restorable, reason, undoOf`. Each hunk has `line, before, after`. |
+| `z_memory_changes` | List of local agent edits and owner actions, newest first. Items include `id, note, project, author, time, hunks, restorable, reason, undoOf`. Each hunk has `line, before, after`. Reason is `rule`, `history_gap`, `put_back` or `returned` (put back and brought in again). |
 | `z_memory_restore` | Raw change id. Returns `note, change, undoOf, sharedPending`. Restore that new change to undo the operation. |
 | `z_memory_conflicts` | List of open pairs. Items include `id, source, project, key, left, right, newer, basis`. Source is `key` or `report`. Newer is `left`, `right` or null. Basis is `date`, `written`, `reported` or `unknown`. |
 | `z_memory_decide` | JSON with pair `id` and `action` of `update`, `keep` or `reject`. For update pass `left` or `right` in `target` to select the side to change. This is required when order is unknown. The update reply includes `target` and `overridden` (true when the owner changed the suggested newer side). To reopen a keep or rejection pass the answer id and `reopen`. Returns `id, action, note, change, sharedPending`. |

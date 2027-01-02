@@ -363,7 +363,7 @@
     </message>
     <message>
         <source>%1, put back</source>
-        <translation>%1, geri alınıb</translation>
+        <translation>Geri alan: %1</translation>
     </message>
     <message>
         <source>Line %1</source>
@@ -534,6 +534,14 @@
     <message>
         <source>Unknown author</source>
         <translation>Naməlum müəllif</translation>
+    </message>
+    <message>
+        <source>This change has been put back.</source>
+        <translation>Bu dəyişiklik geri alınıb.</translation>
+    </message>
+    <message>
+        <source>This change was put back and then brought in again. To take it out, put back the newer entry.</source>
+        <translation>Bu dəyişiklik geri alınıb, sonra yenidən qaytarılıb. Onu çıxarmaq üçün daha yeni yazını geri al.</translation>
     </message>
     <message>
         <source>Rules notes cannot be put back from here. Open the note or run zehin approve in a terminal.</source>

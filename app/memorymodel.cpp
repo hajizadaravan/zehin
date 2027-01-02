@@ -330,11 +330,15 @@ QVariantMap parseSide(const QJsonObject &o, const QString &source)
     for (const auto &column : std::as_const(flatParts))
         marks.append(qBound(0, shown.at(column.toInt()) - first, last - first));
     const auto lines = [&](const char *name) { return readText(o[QLatin1String(name)].toString()).simplified(); };
+    const QString title = QFileInfo(note).completeBaseName();
     QString above = shown.text.left(first).simplified(), below = shown.text.mid(last).simplified();
     if (above.isEmpty())
         above = lines("previous");
     if (above.isEmpty())
         above = lines("heading");
+    // The name of the note stands above it already.
+    if (above == title)
+        above.clear();
     if (below.isEmpty())
         below = lines("next");
     const QString authorLabel = (author.kind == Editor::LineAuthor::Agent
@@ -345,7 +349,7 @@ QVariantMap parseSide(const QJsonObject &o, const QString &source)
         : QString();
     return {
         { QStringLiteral("note"), note },
-        { QStringLiteral("title"), QFileInfo(note).completeBaseName() },
+        { QStringLiteral("title"), title },
         { QStringLiteral("folder"), parentOf(note) },
         { QStringLiteral("line"), o[QStringLiteral("line")].toInt() },
         { QStringLiteral("text"), text },
@@ -1650,6 +1654,10 @@ QString ChangesModel::reasonFor(const Item &item) const
         return item.reasonOverride;
     if (item.reasonCode.isEmpty())
         return {};
+    if (item.reasonCode == QStringLiteral("put_back"))
+        return tr("This change has been put back.");
+    if (item.reasonCode == QStringLiteral("returned"))
+        return tr("This change was put back and then brought in again. To take it out, put back the newer entry.");
     if (item.reasonCode == QStringLiteral("rule"))
         return tr("Rules notes cannot be put back from here. Open the note or run zehin approve in a terminal.");
     if (item.reasonCode == QStringLiteral("history_gap"))

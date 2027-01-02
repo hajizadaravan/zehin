@@ -49,6 +49,29 @@ fn undo_preserves_later_edits_and_refuses_overlap() {
 }
 
 #[test]
+fn a_change_that_was_put_back_says_so_even_when_filtered() {
+    let (root, state) = (tempdir().unwrap(), tempdir().unwrap());
+    let mut m = Memory::open(state.path(), root.path()).unwrap();
+    record(&mut m, "a\n", "you");
+    record(&mut m, "a\nb\n", "codex");
+    let codex = json!({"agent":"codex"});
+    let id = m.changes(&codex).unwrap()["items"][0]["id"].clone();
+    let first = m.restore(id.as_str().unwrap()).unwrap()["change"].clone();
+    let item = &m.changes(&codex).unwrap()["items"][0];
+    assert_eq!(
+        (&item["restorable"], &item["reason"]),
+        (&json!(false), &json!("put_back"))
+    );
+    let second = m.restore(first.as_str().unwrap()).unwrap()["change"].clone();
+    let list = m.changes(&json!({})).unwrap();
+    let reasons: Vec<_> = (0..3).map(|i| list["items"][i]["reason"].clone()).collect();
+    assert_eq!(reasons, [json!(null), json!("put_back"), json!("returned")]);
+    m.restore(second.as_str().unwrap()).unwrap();
+    assert_eq!(fs::read_to_string(root.path().join("A.md")).unwrap(), "a\n");
+    assert_eq!(m.changes(&codex).unwrap()["items"][0]["reason"], "put_back");
+}
+
+#[test]
 fn a_new_note_can_be_about_an_earlier_day() {
     let (root, state) = (tempdir().unwrap(), tempdir().unwrap());
     let mut m = Memory::open(state.path(), root.path()).unwrap();
