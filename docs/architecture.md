@@ -97,7 +97,7 @@ The writer batches a scan, stages pending names privately, then replaces its own
 
 The index knows, for every word, the lines it stands in, and for every note, the links it holds. It lives on disk in 128 files; memory keeps only a small table of contents. After a note changes, the one file that holds it is written again. Reading, searching and writing happen on a worker thread, and a newer question cancels the older one. Another process may use the same index at the same time.
 
-`zehin find` uses the same index. It ranks single lines and does not ask for every word. It weighs a word by how few notes contain it. A title, heading or table header can supply the context for a match. A line in the archive folder counts half. Each passage is checked against the file before display, so a stale index cannot quote a line the owner just removed.
+`zehin find` uses the same index. It ranks single lines and does not ask for every word. It weighs a word by how few notes contain it. A title, heading or table header can supply the context for a match. A line in the archive folder counts half. A dated line loses up to 45% to a newer one that fits about as well, unless the question names a time. Each passage is checked against the file before display, so a stale index cannot quote a line the owner just removed.
 
 A link leads to the same note whether you click it or see it in the list of links to a note: both ask the same code in `crates/core/src/search/links.rs`.
 

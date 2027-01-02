@@ -179,17 +179,25 @@ const FILLER: &str = "ben sen o biz siz onlar men bana sana ona bize size onlara
     i you he she we they my your our me us them this that these those be been are am has have had will would can could should \
     with from by as or but if so not no yes please there here about into our";
 
-fn date(s: &str) -> Option<&str> {
-    s.as_bytes().windows(10).find_map(|w| {
-        (w[4] == b'-'
-            && w[7] == b'-'
-            && w[0..4]
-                .iter()
-                .chain(&w[5..7])
-                .chain(&w[8..])
-                .all(u8::is_ascii_digit))
-        .then(|| std::str::from_utf8(w).ok())
-        .flatten()
+/// The first full date in the text, `2026-07-03` or `03.07.2026`, year first.
+fn date(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    (0..b.len().saturating_sub(9)).find_map(|i| {
+        let w = &b[i..i + 10];
+        let form = |gaps: [usize; 2], sign| {
+            (0..10).all(|j| match gaps.contains(&j) {
+                true => w[j] == sign,
+                false => w[j].is_ascii_digit(),
+            })
+        };
+        let get = |r: std::ops::Range<usize>| std::str::from_utf8(&w[r]).unwrap_or_default();
+        if form([4, 7], b'-') {
+            Some(get(0..10).to_owned())
+        } else if form([2, 5], b'.') {
+            Some(format!("{}-{}-{}", get(6..10), get(3..5), get(0..2)))
+        } else {
+            None
+        }
     })
 }
 
@@ -246,8 +254,28 @@ fn verb(w: &str) -> bool {
 // An archived note keeps this part of its score. Its numbers were true once; it
 // is still the answer when no note in use has one.
 const ARCHIVED: f64 = 0.5;
+// What a dated line loses at most to a newer one, half of it in a week. More
+// would put a newer line on another subject before the answer.
+const AGED: f64 = 0.45;
 // How much of a long line is read as one statement.
 const SPOT: usize = 420;
+
+/// Is the line only a link, such as `Source: [[Note]]`?
+fn points(line: &str) -> bool {
+    let s = line.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '[');
+    let s = match s.split_once(": ") {
+        Some((name, rest)) if !name.contains(['[', ' ']) => rest.trim(),
+        _ => s,
+    };
+    (s.strip_prefix("[[").and_then(|s| s.strip_suffix("]]"))).is_some_and(|s| !s.contains("]]"))
+        || (s.starts_with("http") && !s.contains(' '))
+}
+
+/// Days from some start, close enough to compare two dates.
+fn days(date: &str) -> Option<i64> {
+    let mut n = date.split('-').map(|n| n.parse::<i64>().ok());
+    Some(n.next()?? * 372 + n.next()?? * 31 + n.next()??)
+}
 
 type Hits = Vec<(usize, f64)>;
 struct Candidate {
@@ -273,6 +301,8 @@ struct Query {
     df: Vec<usize>,
     pages: usize,
     dates: Vec<String>,
+    // Asks about a day, a month or a year of its own.
+    timed: bool,
     question: bool,
 }
 impl Query {
@@ -281,6 +311,7 @@ impl Query {
         let mut typed = vec![];
         let mut groups = vec![];
         let mut dates = vec![];
+        let mut timed = false;
         for phrase in phrases {
             let mut group = Vec::new();
             let mut previous: Option<u8> = None;
@@ -298,6 +329,9 @@ impl Query {
                 }
                 previous = day;
                 previous_month = month(word);
+                timed |= previous_month.is_some()
+                    || word.len() == 4
+                        && word.parse().is_ok_and(|y: u16| (1900..2100).contains(&y));
                 if word.len() > 1
                     && matches!(
                         word,
@@ -385,6 +419,7 @@ impl Query {
             typed,
             phrases: groups,
             pages: 0,
+            timed: timed || phrases.iter().any(|p| date(p).is_some()),
             dates,
             question: phrases.len() == 1 && phrases[0].trim_end().ends_with('?'),
         }
@@ -728,6 +763,9 @@ impl Index {
                     if !q.question {
                         bonus *= 1. + (direct as f64 / evidence.len() as f64) * 0.12;
                     }
+                    if points(line) {
+                        bonus *= 0.6
+                    }
                     if line.starts_with("**") || line.contains('→') {
                         bonus *= 1.1
                     }
@@ -808,8 +846,7 @@ impl Index {
             let date = date(s)
                 .or_else(|| headings.iter().rev().find_map(|h| date(h)))
                 .or_else(|| date(super::title(&path)))
-                .unwrap_or("unknown")
-                .into();
+                .unwrap_or_else(|| "unknown".into());
             result.push(Passage {
                 path,
                 line: c.line + 1,
@@ -819,6 +856,20 @@ impl Index {
                 spot: if s.len() > SPOT { q.spot(s).0 } else { 0..0 },
                 sentence: s.clone(),
             });
+        }
+        // A newer line about the same thing replaces an older one, unless the
+        // question names its own time.
+        if !q.timed {
+            let top = result.iter().map(|p| p.score).fold(0., f64::max);
+            let newest = (result.iter().filter(|p| p.score >= top * 0.5))
+                .filter_map(|p| days(&p.date))
+                .max();
+            for p in &mut result {
+                if let Some((newest, day)) = newest.zip(days(&p.date)) {
+                    let age = (newest - day).max(0) as f64;
+                    p.score *= 1. - AGED * (1. - 0.5_f64.powf(age / 7.))
+                }
+            }
         }
         // Logarithmic buckets keep the date tie-break transitive.
         let band = |p: &Passage| (p.score.ln() * 16.).round() as i64;
@@ -975,6 +1026,38 @@ mod tests {
         );
         // A folder that only begins with the same word is not the archive.
         assert_eq!(first("paint boat", "Old").0, "Old plans/Boat.md");
+    }
+
+    #[test]
+    fn the_newer_line_comes_first_unless_the_question_names_its_time() {
+        let root = crate::test_dir();
+        let state = crate::test_dir();
+        for (name, text) in [
+            (
+                "2026-11-12.md",
+                "# Card\nThe card balance is 59.11.\nThe boat keys are in the blue box.\n",
+            ),
+            (
+                "2026-12-30.md",
+                "# Day\nPut money on the card, so the balance is 105.15 now and nothing is owed.\n\
+                 Source: [[Shop/Receipt|card balance]]\nA box came by post.\n",
+            ),
+        ] {
+            fs::write(root.path().join(name), text).unwrap();
+        }
+        let mut index = Index::new(root.path(), state.path());
+        index.refresh(|| false).unwrap();
+        let mut first = |s: &str| {
+            let a = index.ask(&[s.into()], "").unwrap();
+            a.passages[0].sentence.clone()
+        };
+        assert!(first("card balance").contains("105.15"));
+        assert!(first("card balance in november").contains("59.11"));
+        // A newer line on another subject does not push the answer away.
+        assert!(first("boat keys box").contains("blue box"));
+        assert_eq!(date("Paid 03.07.2026 in cash").unwrap(), "2026-07-03");
+        assert_eq!(date("2026-07-03T10:00").unwrap(), "2026-07-03");
+        assert_eq!(date("Version 10.20.30.40"), None);
     }
 
     #[test]

@@ -135,7 +135,7 @@ You can use all of them yourself, in any terminal.
 | `zehin page` | the page an agent gets |
 | `zehin status` | the last sessions, entries that are not saved yet, and what went wrong |
 
-`zehin find` does not need every word to match, knows the endings of Azerbaijani, Turkish and English words and forgives a wrong letter. A long question in your own words works. Two or three short ways to say the same thing work better. Notes in the archive folder come after the ones in use, unless they are the ones with the answer. When the best lines have only part of what was asked, it says so and names what they lack. When nothing fits, it says that, shows the closest lines and names the words that are in no note.
+`zehin find` does not need every word to match, knows the endings of Azerbaijani, Turkish and English words and forgives a wrong letter. A long question in your own words works. Two or three short ways to say the same thing work better. Notes in the archive folder come after the ones in use, unless they are the ones with the answer. Of two dated lines about the same thing the newer one comes first. To ask about the past, name the month, the year or the day. When the best lines have only part of what was asked, it says so and names what they lack. When nothing fits, it says that, shows the closest lines and names the words that are in no note.
 
 To open a folder that is called `find`, write `zehin ./find`.
 
