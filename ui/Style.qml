@@ -12,7 +12,7 @@ QtObject {
     property string palette: "ink"
     property real scrollSpeed: 1
     property bool smoothScrolling: true
-    readonly property int wheelDuration: smoothScrolling ? duration(120) : 0
+    readonly property int wheelDuration: smoothScrolling ? duration(200) : 0
     property string animation: "full"
     readonly property var hints: Qt.styleHints
     readonly property bool night: theme === "system" ? style.hints.colorScheme === Qt.ColorScheme.Dark

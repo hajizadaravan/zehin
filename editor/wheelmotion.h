@@ -3,14 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #pragma once
+#include <QAbstractAnimation>
 #include <QAccessibilityHints>
 #include <QGuiApplication>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QScopedValueRollback>
 #include <QStyleHints>
-#include <QVariantAnimation>
 #include <QWheelEvent>
+#include <cmath>
 #include <functional>
 
 // The pixels a finger moved, or nothing for the wheel of a mouse. On Wayland a
@@ -22,30 +23,19 @@ inline QPoint fingerPixels(const QWheelEvent &event)
     return wheel ? QPoint() : event.pixelDelta();
 }
 
-// Travel is relative to the last frame. A new notch keeps untravelled distance
-// in the same direction, but a reversal starts at what is on screen.
-class WheelMotion : public QVariantAnimation
+// The page follows the wheel like a weight on a damped spring. A new notch adds to
+// the way that is left and keeps the speed, so a turning wheel gives one even
+// movement. A turn in the other direction starts at what is on screen.
+class WheelMotion : public QAbstractAnimation
 {
 public:
     WheelMotion()
     {
-        setStartValue(0.);
-        setEndValue(1.);
-        setEasingCurve(QEasingCurve::OutQuart);
-        connect(this, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-            if (state() != Running)
-                return;
-            const double next = distance * value.toDouble();
-            const double delta = next - travelled;
-            travelled = next;
-            if (delta) {
-                QScopedValueRollback guard(applying, true);
-                step(delta);
-            }
-        });
-        connect(this, &QVariantAnimation::stateChanged, this, [this](State state) {
-            if (state == Stopped && window) {
-                window->removeEventFilter(this);
+        connect(this, &QAbstractAnimation::stateChanged, this, [this](State state) {
+            if (state == Stopped) {
+                left = speed = 0;
+                if (window)
+                    window->removeEventFilter(this);
                 window = nullptr;
             }
         });
@@ -53,39 +43,72 @@ public:
             &QAccessibilityHints::motionPreferenceChanged, this, &WheelMotion::stop);
     }
 
+    // It runs until the page has arrived.
+    int duration() const override { return -1; }
+
     void interrupt()
     {
         if (!applying)
             stop();
     }
 
+    // ms is the time in which the page covers nearly all of the way.
     void move(QQuickWindow *frame, int ms, int axis, double delta, double low, double high,
         std::function<void(double)> apply)
     {
-        if (state() == Running && axis == previousAxis && delta * distance > 0)
-            delta += distance - travelled;
-        stop();
-        delta = qBound(low, delta, high);
+        const bool onward = state() == Running && axis == previousAxis && delta * left > 0;
+        delta = qBound(low, onward ? left + delta : delta, high);
+        if (!onward)
+            stop();
         if (!delta)
             return;
         if (!ms || !frame || QGuiApplication::styleHints()->accessibility()->motionPreference()
                 == Qt::MotionPreference::ReducedMotion) {
+            stop();
             apply(delta);
             return;
         }
+        step = std::move(apply);
+        left = delta;
+        pull = 5.6 / ms;
+        if (onward)
+            return;
         window = frame;
         window->installEventFilter(this);
         previousAxis = axis;
-        step = std::move(apply);
-        distance = delta;
-        travelled = 0;
-        setDuration(ms);
+        before = 0;
         start();
         // Give feedback in the frame that received the event.
-        setCurrentTime(qMin(ms, 4));
+        advance(4);
+    }
+
+protected:
+    void updateCurrentTime(int now) override
+    {
+        const int ms = now - before;
+        before = now;
+        if (ms > 0 && state() == Running)
+            advance(ms);
     }
 
 private:
+    void advance(int ms)
+    {
+        const double push = speed + pull * left, fade = std::exp(-pull * ms);
+        double rest = (left + push * ms) * fade;
+        speed = (push - pull * (left + push * ms)) * fade;
+        if (rest * left <= 0 || std::abs(rest) < .25)
+            rest = 0;
+        const double delta = left - rest;
+        left = rest;
+        {
+            QScopedValueRollback guard(applying, true);
+            step(delta);
+        }
+        if (!left)
+            stop();
+    }
+
     bool eventFilter(QObject *, QEvent *event) override
     {
         switch (event->type()) {
@@ -106,7 +129,7 @@ private:
 
     QPointer<QQuickWindow> window;
     std::function<void(double)> step;
-    double distance = 0, travelled = 0;
-    int previousAxis = 0;
+    double left = 0, speed = 0, pull = 0;
+    int previousAxis = 0, before = 0;
     bool applying = false;
 };
