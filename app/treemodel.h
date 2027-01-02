@@ -40,6 +40,7 @@ class TreeModel : public QAbstractListModel
     void relocate(const QString &path, const QString &to);
 
     QStringList directories() const { return dirs; }
+    QStringList notePaths() const;
 
     // Hidden from agents. What is inside one of them is not listed again.
     QStringList hidden() const { return apart; }

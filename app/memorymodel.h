@@ -6,6 +6,7 @@
 
 #include "editor.h"
 #include "zehin.h"
+#include <QAbstractListModel>
 #include <QFutureWatcher>
 #include <QHash>
 #include <QObject>
@@ -18,6 +19,120 @@
 
 class Tabs;
 class TreeModel;
+class MemoryController;
+
+class ChangesModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Use Workspace.memory.changes")
+    Q_PROPERTY(int count READ rowCount NOTIFY changed)
+    Q_PROPERTY(int revision READ revision NOTIFY changed)
+    Q_PROPERTY(bool loading READ loading NOTIFY changed)
+    Q_PROPERTY(bool hasMore READ hasMore NOTIFY changed)
+    Q_PROPERTY(QString agentFilter READ agentFilter WRITE setAgentFilter NOTIFY filterChanged)
+    Q_PROPERTY(QString noteFilter READ noteFilter WRITE setNoteFilter NOTIFY filterChanged)
+    Q_PROPERTY(QVariantList agentChoices READ agentChoices NOTIFY choicesChanged)
+    Q_PROPERTY(QVariantList noteChoices READ noteChoices NOTIFY choicesChanged)
+  public:
+    enum Role
+    {
+        ChangeId = Qt::UserRole + 1,
+        NotePath,
+        Title,
+        Folder,
+        Project,
+        Agent,
+        DisplayAgent,
+        ModelName,
+        AuthorKind,
+        Remote,
+        TimeMs,
+        Clock,
+        DayLabel,
+        When,
+        Hunks,
+        FirstLine,
+        Restorable,
+        Reason,
+        UndoOf
+    };
+
+    struct Item
+    {
+        QString id, note, title, folder, project;
+        QString agent, model, kind, undoOf, reasonCode, reasonOverride;
+        qint64 timeMs = 0;
+        bool remote = false;
+        bool restorable = true;
+        int firstLine = 0;
+        QVariantList hunks;
+    };
+
+    explicit ChangesModel(MemoryController *owner);
+    ~ChangesModel() override;
+
+    int rowCount(const QModelIndex &parent = {}) const override
+    {
+        return parent.isValid() ? 0 : int(items.size());
+    }
+    QHash<int, QByteArray> roleNames() const override;
+    QVariant data(const QModelIndex &, int) const override;
+
+    int revision() const { return rev; }
+    bool loading() const { return fetching; }
+    bool hasMore() const { return !nextCursor.isEmpty(); }
+    QString agentFilter() const { return filterAgent; }
+    void setAgentFilter(const QString &agent);
+    QString noteFilter() const { return filterNote; }
+    void setNoteFilter(const QString &note);
+    QVariantList agentChoices() const;
+    QVariantList noteChoices() const;
+
+    Q_INVOKABLE void reload();
+    Q_INVOKABLE void loadMore();
+    Q_INVOKABLE QVariantMap at(int index) const;
+
+    void resetAll();
+    void markUnrestorable(const QString &id, const QString &reasonText);
+    void clearRememberedReasons();
+    void refreshNoteChoices();
+    void retranslate();
+
+  signals:
+    void changed();
+    void filterChanged();
+    void choicesChanged();
+
+  private:
+    struct PageReply
+    {
+        quint64 ticket = 0;
+        bool append = false;
+        bool ok = false;
+        bool disabled = false;
+        QString code, message;
+        QString nextCursor;
+        QList<Item> items;
+    };
+
+    void fetch(const QString &cursor, bool append);
+    void handlePage(const PageReply &reply);
+    QString displayAgentFor(const Item &item) const;
+    QString reasonFor(const Item &item) const;
+
+    MemoryController *controller;
+    QList<Item> items;
+    QString nextCursor, filterAgent, filterNote;
+    QMap<QString, QString> seenAgents;
+    QSet<QString> seenNotes;
+    QHash<QString, QString> rememberedReasons;
+    bool fetching = false;
+    bool queuedReload = false;
+    int rev = 0;
+    quint64 ticket = 0;
+    QFutureWatcher<PageReply> job;
+};
 
 class MemoryController : public QObject
 {
@@ -36,9 +151,12 @@ class MemoryController : public QObject
     Q_PROPERTY(bool decisionsHasMore READ decisionsHasMore NOTIFY decisionsChanged)
     Q_PROPERTY(QString activeConflictId READ activeConflictId WRITE setActiveConflictId NOTIFY activeConflictIdChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoChanged)
+    Q_PROPERTY(ChangesModel *changes READ changes CONSTANT)
   public:
     explicit MemoryController(QObject *parent = nullptr);
     ~MemoryController() override;
+
+    ChangesModel *changes() { return &changesModel; }
 
     bool active() const { return enabled; }
     bool reviewEnabled() const { return review; }
@@ -58,6 +176,7 @@ class MemoryController : public QObject
     void open(const QString &root, const QString &storage, Tabs *tabs, TreeModel *tree);
     void close();
     void refresh();
+    void retranslate();
     void observe(Note *note);
     void setTestWorkerDelay(int ms) { testDelayMs = ms; }
 
@@ -88,6 +207,7 @@ class MemoryController : public QObject
     void writeFinished(bool ok, QString code, QString id);
 
   private:
+    friend class ChangesModel;
     struct NoteTrack
     {
         std::shared_ptr<ZMemoryText> base;
@@ -213,4 +333,5 @@ class MemoryController : public QObject
     bool settleError = false;
     QString settleErrorText;
     UndoAction lastUndo;
+    ChangesModel changesModel{this};
 };

@@ -101,6 +101,73 @@ QString formatShortDate(const QString &isoDate, qint64 timeMs)
     return {};
 }
 
+QString formatDayHeading(qint64 timeMs)
+{
+    if (timeMs <= 0)
+        return MemoryController::tr("Earlier");
+    const auto date = QDateTime::fromMSecsSinceEpoch(timeMs).date();
+    const auto today = QDate::currentDate();
+    if (date == today)
+        return MemoryController::tr("Today");
+    if (date == today.addDays(-1))
+        return MemoryController::tr("Yesterday");
+    const QLocale locale;
+    if (date.year() == today.year())
+        return locale.toString(date, QStringLiteral("d MMMM"));
+    return locale.toString(date, QLocale::LongFormat);
+}
+
+QString formatClock(qint64 timeMs)
+{
+    if (timeMs <= 0)
+        return {};
+    return QLocale().toString(QDateTime::fromMSecsSinceEpoch(timeMs).time(), QLocale::ShortFormat);
+}
+
+ChangesModel::Item parseChangeItem(const QJsonObject &o)
+{
+    ChangesModel::Item item;
+    item.id = o[QStringLiteral("id")].toString();
+    item.note = o[QStringLiteral("note")].toString();
+    item.title = QFileInfo(item.note).completeBaseName();
+    item.folder = parentOf(item.note);
+    item.project = o[QStringLiteral("project")].toString();
+    item.undoOf = o[QStringLiteral("undoOf")].toString();
+    item.timeMs = o[QStringLiteral("time")].toInteger();
+    item.restorable = o[QStringLiteral("restorable")].toBool(true);
+    item.reasonCode = o[QStringLiteral("reason")].toString();
+    const auto auth = o[QStringLiteral("author")].toObject();
+    item.kind = auth[QStringLiteral("kind")].toString();
+    item.agent = auth[QStringLiteral("agent")].toString();
+    if (item.agent.isEmpty() && item.kind == QStringLiteral("you"))
+        item.agent = QStringLiteral("you");
+    item.model = auth[QStringLiteral("model")].toString();
+    item.remote = auth[QStringLiteral("remote")].toBool();
+    const auto hunksArr = o[QStringLiteral("hunks")].toArray();
+    for (int i = 0; i < hunksArr.size(); ++i) {
+        const auto h = hunksArr[i].toObject();
+        const int line = h[QStringLiteral("line")].toInt();
+        if (i == 0)
+            item.firstLine = line;
+        QString before = h[QStringLiteral("before")].toString();
+        QString after = h[QStringLiteral("after")].toString();
+        if (before.endsWith('\n'))
+            before.chop(1);
+        if (before.endsWith('\r'))
+            before.chop(1);
+        if (after.endsWith('\n'))
+            after.chop(1);
+        if (after.endsWith('\r'))
+            after.chop(1);
+        item.hunks.append(QVariantMap{
+            { QStringLiteral("line"), line },
+            { QStringLiteral("before"), before },
+            { QStringLiteral("after"), after },
+        });
+    }
+    return item;
+}
+
 QVariantMap parseSide(const QJsonObject &o, const QString &source)
 {
     if (o.isEmpty())
@@ -373,6 +440,7 @@ void MemoryController::setActive(bool on)
             decisionsCursor.clear();
             emit decisionsChanged();
         }
+        changesModel.resetAll();
         lastUndo = {};
         emit undoChanged();
     }
@@ -417,6 +485,9 @@ void MemoryController::open(const QString &folder, const QString &stateStorage, 
     tree = files;
     tracks.clear();
     problem.clear();
+    changesModel.resetAll();
+    if (tree)
+        connect(tree, &TreeModel::loaded, &changesModel, &ChangesModel::refreshNoteChoices, Qt::UniqueConnection);
     lastUndo = {};
     emit undoChanged();
     emit errorChanged();
@@ -479,7 +550,18 @@ void MemoryController::refresh()
     loadReview();
     refreshConflicts();
     refreshDecisions();
+    if (changesModel.rowCount() > 0 || !changesModel.agentFilter().isEmpty() || !changesModel.noteFilter().isEmpty())
+        changesModel.reload();
     scheduleAuthors(true);
+}
+
+void MemoryController::retranslate()
+{
+    changesModel.retranslate();
+    if (!enabled)
+        return;
+    refreshConflicts();
+    refreshDecisions();
 }
 
 void MemoryController::observe(Note *note)
@@ -1182,16 +1264,35 @@ void MemoryController::handleWrite(const WriteReply &reply)
         return;
     }
 
-    emit diskModified();
-    refreshConflicts();
-    refreshDecisions();
-    scheduleAuthors(true);
-
     if (!reply.ok) {
+        const QString explained = explainError(reply.code, reply.message);
+        if (reply.request.kind == PendingWrite::Restore
+            && (reply.code == QStringLiteral("overlap") || reply.code == QStringLiteral("history_gap")
+                || reply.code == QStringLiteral("rule") || reply.code == QStringLiteral("missing")
+                || reply.code == QStringLiteral("ambiguous"))) {
+            changesModel.markUnrestorable(reply.request.id, explained);
+        }
+        if (reply.code == QStringLiteral("stale") || reply.code == QStringLiteral("changed")
+            || reply.code == QStringLiteral("missing")) {
+            refreshConflicts();
+            refreshDecisions();
+            if (changesModel.rowCount() > 0 || !changesModel.agentFilter().isEmpty()
+                || !changesModel.noteFilter().isEmpty())
+                changesModel.reload();
+        }
+        scheduleAuthors(true);
         fail(reply.code, reply.message);
         emit writeFinished(false, reply.code, reply.request.id);
         return;
     }
+
+    emit diskModified();
+    changesModel.clearRememberedReasons();
+    refreshConflicts();
+    refreshDecisions();
+    if (changesModel.rowCount() > 0 || !changesModel.agentFilter().isEmpty() || !changesModel.noteFilter().isEmpty())
+        changesModel.reload();
+    scheduleAuthors(true);
 
     problem.clear();
     emit errorChanged();
@@ -1264,4 +1365,384 @@ QString MemoryController::explainError(const QString &code, const QString &messa
     if (code == QStringLiteral("displaced"))
         return tr("Your change was saved, and another edit was kept in a copy beside the note. Check both before taking further action.");
     return message.trimmed().isEmpty() ? tr("Could not complete this memory action. Try again.") : message;
+}
+
+ChangesModel::ChangesModel(MemoryController *owner)
+    : QAbstractListModel(owner)
+    , controller(owner)
+{
+    connect(&job, &QFutureWatcher<PageReply>::finished, this, [this] {
+        handlePage(job.result());
+    });
+}
+
+ChangesModel::~ChangesModel()
+{
+    if (job.isRunning())
+        job.waitForFinished();
+}
+
+QHash<int, QByteArray> ChangesModel::roleNames() const
+{
+    return {
+        { ChangeId, "changeId" },
+        { NotePath, "note" },
+        { Title, "title" },
+        { Folder, "folder" },
+        { Project, "project" },
+        { Agent, "agent" },
+        { DisplayAgent, "displayAgent" },
+        { ModelName, "modelName" },
+        { AuthorKind, "authorKind" },
+        { Remote, "remote" },
+        { TimeMs, "timeMs" },
+        { Clock, "clock" },
+        { DayLabel, "dayLabel" },
+        { When, "when" },
+        { Hunks, "hunks" },
+        { FirstLine, "firstLine" },
+        { Restorable, "restorable" },
+        { Reason, "reason" },
+        { UndoOf, "undoOf" },
+    };
+}
+
+QString ChangesModel::displayAgentFor(const Item &item) const
+{
+    const auto name = Editor::agentDisplayName(item.agent);
+    if (item.kind == QStringLiteral("you"))
+        return tr("You");
+    if (item.kind == QStringLiteral("through"))
+        return tr("You, through %1").arg(name.isEmpty() ? tr("an agent") : name);
+    if (item.kind == QStringLiteral("agent"))
+        return name.isEmpty() ? tr("Unknown agent") : name;
+    if (item.kind == QStringLiteral("outside"))
+        return name.isEmpty() ? tr("Edited outside Zehin") : name;
+    return tr("Unknown author");
+}
+
+QString ChangesModel::reasonFor(const Item &item) const
+{
+    if (!item.reasonOverride.isEmpty())
+        return item.reasonOverride;
+    if (item.reasonCode.isEmpty())
+        return {};
+    if (item.reasonCode == QStringLiteral("rule"))
+        return tr("Rules notes cannot be put back from here. Open the note or run zehin approve in a terminal.");
+    if (item.reasonCode == QStringLiteral("history_gap"))
+        return tr("Earlier history for this change is incomplete, so it cannot be put back automatically. Edit the note by hand.");
+    return controller->explainError(item.reasonCode);
+}
+
+QVariant ChangesModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= items.size())
+        return {};
+    const auto &it = items[index.row()];
+    switch (role) {
+    case ChangeId:
+        return it.id;
+    case NotePath:
+        return it.note;
+    case Title:
+        return it.title;
+    case Folder:
+        return it.folder;
+    case Project:
+        return it.project;
+    case Agent:
+        return it.agent;
+    case DisplayAgent:
+        return displayAgentFor(it);
+    case ModelName:
+        return it.model;
+    case AuthorKind:
+        return it.kind;
+    case Remote:
+        return it.remote;
+    case TimeMs:
+        return it.timeMs;
+    case Clock:
+        return formatClock(it.timeMs);
+    case DayLabel:
+        return formatDayHeading(it.timeMs);
+    case When:
+        return formatShortDate({}, it.timeMs);
+    case Hunks:
+        return it.hunks;
+    case FirstLine:
+        return it.firstLine;
+    case Restorable:
+        return it.restorable;
+    case Reason:
+        return reasonFor(it);
+    case UndoOf:
+        return it.undoOf;
+    default:
+        return {};
+    }
+}
+
+QVariantMap ChangesModel::at(int index) const
+{
+    if (index < 0 || index >= items.size())
+        return {};
+    const auto &it = items[index];
+    return {
+        { QStringLiteral("changeId"), it.id },
+        { QStringLiteral("note"), it.note },
+        { QStringLiteral("title"), it.title },
+        { QStringLiteral("folder"), it.folder },
+        { QStringLiteral("project"), it.project },
+        { QStringLiteral("agent"), it.agent },
+        { QStringLiteral("displayAgent"), displayAgentFor(it) },
+        { QStringLiteral("modelName"), it.model },
+        { QStringLiteral("authorKind"), it.kind },
+        { QStringLiteral("remote"), it.remote },
+        { QStringLiteral("timeMs"), it.timeMs },
+        { QStringLiteral("clock"), formatClock(it.timeMs) },
+        { QStringLiteral("dayLabel"), formatDayHeading(it.timeMs) },
+        { QStringLiteral("when"), formatShortDate({}, it.timeMs) },
+        { QStringLiteral("hunks"), it.hunks },
+        { QStringLiteral("firstLine"), it.firstLine },
+        { QStringLiteral("restorable"), it.restorable },
+        { QStringLiteral("reason"), reasonFor(it) },
+        { QStringLiteral("undoOf"), it.undoOf },
+    };
+}
+
+void ChangesModel::setAgentFilter(const QString &agent)
+{
+    if (filterAgent == agent)
+        return;
+    filterAgent = agent;
+    emit filterChanged();
+    reload();
+}
+
+void ChangesModel::setNoteFilter(const QString &note)
+{
+    if (filterNote == note)
+        return;
+    filterNote = note;
+    emit filterChanged();
+    reload();
+}
+
+QVariantList ChangesModel::agentChoices() const
+{
+    QVariantList list;
+    list.append(QVariantMap{ { QStringLiteral("value"), QString() }, { QStringLiteral("label"), tr("All agents") } });
+    QMap<QString, QString> merged = seenAgents;
+    if (!filterAgent.isEmpty() && !merged.contains(filterAgent))
+        merged.insert(filterAgent, filterAgent == QStringLiteral("you") ? tr("You") : Editor::agentDisplayName(filterAgent));
+    for (auto it = merged.cbegin(); it != merged.cend(); ++it)
+        list.append(QVariantMap{ { QStringLiteral("value"), it.key() }, { QStringLiteral("label"), it.value() } });
+    return list;
+}
+
+QVariantList ChangesModel::noteChoices() const
+{
+    QVariantList list;
+    list.append(QVariantMap{ { QStringLiteral("value"), QString() }, { QStringLiteral("label"), tr("All notes") } });
+    QSet<QString> all = seenNotes;
+    if (controller->tree) {
+        for (const auto &p : controller->tree->notePaths())
+            all.insert(p);
+    }
+    if (!filterNote.isEmpty())
+        all.insert(filterNote);
+    auto sorted = all.values();
+    std::sort(sorted.begin(), sorted.end(), [](const QString &a, const QString &b) {
+        return a.compare(b, Qt::CaseInsensitive) < 0;
+    });
+    for (const auto &path : sorted) {
+        QString label = path;
+        if (label.endsWith(QStringLiteral(".md"), Qt::CaseInsensitive))
+            label.chop(3);
+        list.append(QVariantMap{ { QStringLiteral("value"), path }, { QStringLiteral("label"), label } });
+    }
+    return list;
+}
+
+void ChangesModel::refreshNoteChoices()
+{
+    emit choicesChanged();
+}
+
+void ChangesModel::retranslate()
+{
+    for (auto it = seenAgents.begin(); it != seenAgents.end(); ++it) {
+        it.value() = it.key() == QStringLiteral("you") ? tr("You") : Editor::agentDisplayName(it.key());
+    }
+    emit choicesChanged();
+    if (!items.isEmpty()) {
+        emit dataChanged(index(0), index(int(items.size()) - 1),
+                         { DisplayAgent, Clock, DayLabel, When, Reason });
+    }
+    ++rev;
+    emit changed();
+}
+
+void ChangesModel::clearRememberedReasons()
+{
+    rememberedReasons.clear();
+}
+
+void ChangesModel::resetAll()
+{
+    ++ticket;
+    queuedReload = false;
+    fetching = false;
+    const bool hadFilter = !filterAgent.isEmpty() || !filterNote.isEmpty();
+    filterAgent.clear();
+    filterNote.clear();
+    nextCursor.clear();
+    seenAgents.clear();
+    seenNotes.clear();
+    rememberedReasons.clear();
+    if (!items.isEmpty()) {
+        beginResetModel();
+        items.clear();
+        endResetModel();
+    }
+    if (hadFilter)
+        emit filterChanged();
+    emit choicesChanged();
+    ++rev;
+    emit changed();
+}
+
+void ChangesModel::reload()
+{
+    if (!controller->active() || controller->root.isEmpty())
+        return;
+    if (fetching) {
+        queuedReload = true;
+        return;
+    }
+    fetch({}, false);
+}
+
+void ChangesModel::loadMore()
+{
+    if (!controller->active() || controller->root.isEmpty() || nextCursor.isEmpty() || fetching)
+        return;
+    fetch(nextCursor, true);
+}
+
+void ChangesModel::fetch(const QString &cursor, bool append)
+{
+    fetching = true;
+    queuedReload = false;
+    const quint64 t = ++ticket;
+    const QString folder = controller->root;
+    const QString state = controller->stateDir();
+    const QString agent = filterAgent;
+    const QString note = filterNote;
+    emit changed();
+    job.setFuture(QtConcurrent::run(
+        memoryPool(), [folder, state, agent, note, cursor, append, t]() -> PageReply {
+            PageReply reply;
+            reply.ticket = t;
+            reply.append = append;
+            QJsonObject q{ { QStringLiteral("limit"), 50 } };
+            if (!cursor.isEmpty())
+                q[QStringLiteral("cursor")] = cursor;
+            if (!agent.isEmpty())
+                q[QStringLiteral("agent")] = agent;
+            if (!note.isEmpty())
+                q[QStringLiteral("note")] = note;
+            const auto qUtf8 = QJsonDocument(q).toJson(QJsonDocument::Compact);
+            const auto rUtf8 = folder.toUtf8();
+            const auto sUtf8 = state.toUtf8();
+            const auto ans = z_memory_changes(view(rUtf8), view(sUtf8), view(qUtf8));
+            const auto obj = parseAnswer(ans, &reply.ok, &reply.code, &reply.message);
+            if (!reply.ok) {
+                reply.disabled = reply.code == QStringLiteral("disabled");
+                return reply;
+            }
+            reply.nextCursor = obj[QStringLiteral("next")].toString();
+            const auto arr = obj[QStringLiteral("items")].toArray();
+            reply.items.reserve(arr.size());
+            for (const auto &v : arr)
+                reply.items.append(parseChangeItem(v.toObject()));
+            return reply;
+        }));
+}
+
+void ChangesModel::handlePage(const PageReply &reply)
+{
+    fetching = false;
+    if (reply.ticket != ticket) {
+        if (queuedReload && controller->active())
+            reload();
+        else
+            emit changed();
+        return;
+    }
+    if (reply.disabled) {
+        controller->setActive(false);
+        return;
+    }
+    if (reply.ok) {
+        bool choicesUpdated = false;
+        auto incoming = reply.items;
+        for (auto &it : incoming) {
+            if (const auto reason = rememberedReasons.value(it.id); !reason.isEmpty()) {
+                it.restorable = false;
+                it.reasonOverride = reason;
+            }
+            if (!it.agent.isEmpty() && !seenAgents.contains(it.agent)) {
+                const auto label = it.agent == QStringLiteral("you")
+                    ? tr("You")
+                    : Editor::agentDisplayName(it.agent);
+                seenAgents.insert(it.agent, label);
+                choicesUpdated = true;
+            }
+            if (!it.note.isEmpty() && !seenNotes.contains(it.note)) {
+                seenNotes.insert(it.note);
+                choicesUpdated = true;
+            }
+        }
+        nextCursor = reply.nextCursor;
+        if (reply.append) {
+            if (!incoming.isEmpty()) {
+                const int first = int(items.size());
+                beginInsertRows({}, first, first + int(incoming.size()) - 1);
+                items.append(incoming);
+                endInsertRows();
+            }
+        } else {
+            beginResetModel();
+            items = std::move(incoming);
+            endResetModel();
+        }
+        if (choicesUpdated)
+            emit choicesChanged();
+    } else if (reply.code == QStringLiteral("stale") && reply.append) {
+        reload();
+        return;
+    } else {
+        controller->fail(reply.code, reply.message);
+    }
+    ++rev;
+    emit changed();
+    if (queuedReload && controller->active())
+        reload();
+}
+
+void ChangesModel::markUnrestorable(const QString &id, const QString &reasonText)
+{
+    rememberedReasons.insert(id, reasonText);
+    for (int i = 0; i < items.size(); ++i) {
+        if (items[i].id == id) {
+            items[i].restorable = false;
+            items[i].reasonOverride = reasonText;
+            emit dataChanged(index(i), index(i), { Restorable, Reason });
+            ++rev;
+            emit changed();
+            return;
+        }
+    }
 }

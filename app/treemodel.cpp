@@ -257,3 +257,12 @@ void TreeModel::setOutdated(const QSet<QString> &paths)
     if (rowCount() > 0)
         emit dataChanged(index(0), index(rowCount() - 1), {Outdated});
 }
+
+QStringList TreeModel::notePaths() const
+{
+    QStringList result;
+    for (const auto &e : all)
+        if (!e.folder)
+            result.append(e.path);
+    return result;
+}

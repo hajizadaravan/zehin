@@ -4,6 +4,11 @@
 
 #include "window.h"
 #include "memorymodel.h"
+#include <QDirIterator>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -356,6 +361,172 @@ class MemoryWindowTest : public QObject
         QCOMPARE(win.workspace->tree()->data(win.workspace->tree()->index(planIdx), TreeModel::Outdated).toBool(), false);
         auto *summary = seek(memView, "memorySummary");
         QVERIFY(summary && summary->property("text").toString().contains("When two notes disagree"));
+    }
+
+    void agentsPageFiltersPutBackUndoAndUnrestorable()
+    {
+        Folder notes;
+        notes.write("Projects/Cinema/Cinema.md", "# Cinema\nOriginal cinema line.\n");
+        notes.write("Projects/Shop/Shop.md", "# Shop\nOriginal shop line.\n");
+        runZehin({"setup", "--folder", notes.file(""), "--apply"});
+        runZehin({"note", "--project", "Cinema", "Claude updated cinema seating."},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-a1"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
+        runZehin({"note", "--project", "Shop", "--said", "Owner note via Codex for shop."},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "codex-a1"}, {"ZEHIN_AGENT", "codex"}, {"ZEHIN_MODEL", "gpt-5"}});
+        runZehin({"note", "--project", "Cinema", "Claude added a second cinema line."},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-a1"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
+
+        Window win;
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+
+        // Open the Agents page from the sidebar.
+        auto *agentsNav = seek(win.frame->contentItem(), "agentsNav");
+        QVERIFY(agentsNav && agentsNav->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          agentsNav->mapToScene(agentsNav->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.frame->property("mode").toString(), QString("agents"));
+        auto *agentsView = qobject_cast<QQuickItem *>(win.item("agentsView"));
+        QVERIFY(agentsView && agentsView->isVisible());
+
+        auto *changes = win.workspace->memory()->changes();
+        QTRY_VERIFY(changes->rowCount() >= 3);
+        QTRY_VERIFY(seek(agentsView, "changeRow-0") && seek(agentsView, "changeRow-0")->isVisible());
+        QTRY_VERIFY(seek(agentsView, "agentBand") && seek(agentsView, "agentBand")->isVisible());
+        QVERIFY(!changes->at(0)["dayLabel"].toString().isEmpty());
+
+        // Filter by agent ("codex") -> only Codex's change remains.
+        changes->setAgentFilter("codex");
+        QTRY_COMPARE(changes->rowCount(), 1);
+        QCOMPARE(changes->at(0)["agent"].toString(), QString("codex"));
+        QVERIFY(changes->at(0)["displayAgent"].toString().contains("You, through Codex"));
+        QCOMPARE(changes->at(0)["modelName"].toString(), QString("gpt-5"));
+
+        // Clear filters via button, then filter by note.
+        auto *clearBtn = seek(agentsView, "clearFilters");
+        QVERIFY(clearBtn && clearBtn->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          clearBtn->mapToScene(clearBtn->boundingRect().center()).toPoint());
+        QTRY_VERIFY(changes->rowCount() >= 3);
+
+        changes->setNoteFilter("Projects/Cinema/Cinema.md");
+        QTRY_COMPARE(changes->rowCount(), 2);
+        QCOMPARE(changes->at(0)["note"].toString(), QString("Projects/Cinema/Cinema.md"));
+
+        // Put back the newest change ("Claude added a second cinema line.") and verify disk + Undo.
+        auto *putBackBtn = seek(agentsView, "putBackButton");
+        QVERIFY(putBackBtn && putBackBtn->isVisible());
+        QVERIFY(notes.read("Projects/Cinema/Cinema.md").contains("Claude added a second cinema line."));
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          putBackBtn->mapToScene(putBackBtn->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!notes.read("Projects/Cinema/Cinema.md").contains("Claude added a second cinema line."));
+        QTRY_VERIFY(win.workspace->memory()->canUndo());
+
+        // Undo putting back restores Claude's line on disk.
+        win.workspace->acceptOffer();
+        QTRY_VERIFY(notes.read("Projects/Cinema/Cinema.md").contains("Claude added a second cinema line."));
+
+        // Make an overlapping edit on disk to that exact line, then try Put back ->
+        // must fail cleanly with a plain-words reason and hide the Put back button (no dead button).
+        QString edited = notes.read("Projects/Cinema/Cinema.md");
+        edited.replace("Claude added a second cinema line.", "Owner rewrote this same line.");
+        notes.write("Projects/Cinema/Cinema.md", edited.toUtf8());
+
+        // Select the change that added "Claude added a second cinema line."
+        int targetIdx = -1;
+        QTRY_VERIFY(!win.workspace->memory()->busy());
+        for (int i = 0; i < changes->rowCount(); ++i) {
+            const auto hunks = changes->at(i)["hunks"].toList();
+            for (const auto &hv : hunks) {
+                if (hv.toMap()["after"].toString().contains("Claude added a second cinema line.")
+                    && changes->at(i)["undoOf"].toString().isEmpty()) {
+                    targetIdx = i;
+                    break;
+                }
+            }
+            if (targetIdx >= 0)
+                break;
+        }
+        QVERIFY(targetIdx >= 0);
+        QVERIFY(QMetaObject::invokeMethod(agentsView, "selectRow", Q_ARG(int, targetIdx)));
+        QTest::qWait(30);
+        QVERIFY(putBackBtn->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          putBackBtn->mapToScene(putBackBtn->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!win.workspace->memory()->busy());
+        auto *reasonLbl = seek(agentsView, "cannotPutBackReason");
+        QVERIFY(reasonLbl);
+        QTRY_VERIFY(reasonLbl->isVisible());
+        QVERIFY(!putBackBtn->isVisible());
+        QVERIFY(reasonLbl->property("text").toString().contains("later edit"));
+    }
+
+    void agentsPageLoadsFiveThousandChangesInPages()
+    {
+        Folder notes;
+        notes.write("Projects/Cinema/Cinema.md", "# Cinema\nStart.\n");
+        runZehin({"setup", "--folder", notes.file(""), "--apply"});
+        runZehin({"note", "--project", "Cinema", "Seed entry for paging test."},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-p1"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
+
+        // Locate the journal file inside the temp state directory and append 5,000 valid records.
+        QString journalPath;
+        QDirIterator it(envDir->file("state/zehin"), {"journal.jsonl"}, QDir::Files, QDirIterator::Subdirectories);
+        if (it.hasNext())
+            journalPath = it.next();
+        QVERIFY2(!journalPath.isEmpty(), "Expected journal.jsonl in temp state directory");
+
+        QFile jf(journalPath);
+        QVERIFY(jf.open(QIODevice::ReadWrite | QIODevice::Text));
+        const QByteArray existing = jf.readAll();
+        QByteArray seedLine;
+        for (const auto &line : existing.split('\n')) {
+            if (line.contains("claude-p1"))
+                seedLine = line;
+        }
+        QVERIFY(!seedLine.isEmpty());
+        QJsonObject baseObj = QJsonDocument::fromJson(seedLine).object();
+        const qint64 baseTime = baseObj["time"].toInteger(1700000000000LL);
+        jf.seek(jf.size());
+        if (!existing.endsWith('\n'))
+            jf.write("\n");
+        for (int i = 1; i <= 5000; ++i) {
+            baseObj["time"] = baseTime + i * 1000;
+            baseObj["id"] = QString("bulk-%1").arg(i);
+            baseObj["hunks"] = QJsonArray{ QJsonObject{
+                { "at", 2 },
+                { "before", QString("Line %1\n").arg(i - 1) },
+                { "after", QString("Line %1\n").arg(i) },
+            } };
+            jf.write(QJsonDocument(baseObj).toJson(QJsonDocument::Compact));
+            jf.write("\n");
+        }
+        jf.close();
+
+        Window win;
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+
+        QElapsedTimer timer;
+        timer.start();
+        auto *agentsNav = seek(win.frame->contentItem(), "agentsNav");
+        QVERIFY(agentsNav && agentsNav->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          agentsNav->mapToScene(agentsNav->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.frame->property("mode").toString(), QString("agents"));
+
+        auto *changes = win.workspace->memory()->changes();
+        QTRY_COMPARE(changes->rowCount(), 50);
+        QVERIFY(changes->hasMore());
+        QVERIFY2(timer.elapsed() < 3000, qPrintable(QString("Page 1 took %1 ms").arg(timer.elapsed())));
+
+        changes->loadMore();
+        QTRY_COMPARE(changes->rowCount(), 100);
+        QVERIFY(changes->hasMore());
     }
 };
 

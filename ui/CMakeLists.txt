@@ -19,6 +19,7 @@ qt_add_qml_module(zehin_ui
         TrashView.qml
         DraftsView.qml
         MemoryView.qml
+        AgentsView.qml
         Sidebar.qml
         FolderTree.qml
         Hits.qml

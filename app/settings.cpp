@@ -142,7 +142,7 @@ Settings *Settings::create(QQmlEngine *engine, QJSEngine *)
     auto *settings = workspace->settings();
     QQmlEngine::setObjectOwnership(settings, QQmlEngine::CppOwnership);
     auto *translator = new QTranslator(engine);
-    const auto translate = [engine, settings, translator] {
+    const auto translate = [engine, settings, translator, workspace] {
         const auto locale = settings->locale();
         const auto language = QLocale::languageToCode(locale.language());
         if (translator->property("language") == language)
@@ -153,6 +153,7 @@ Settings *Settings::create(QQmlEngine *engine, QJSEngine *)
             QCoreApplication::installTranslator(translator);
         QLocale::setDefault(locale);
         engine->setUiLanguage(locale.bcp47Name());
+        workspace->memory()->retranslate();
         // The first call comes while the window is still being built.
         QMetaObject::invokeMethod(engine, &QQmlEngine::retranslate, Qt::QueuedConnection);
     };

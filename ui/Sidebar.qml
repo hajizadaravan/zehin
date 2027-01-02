@@ -12,6 +12,7 @@ Item {
     signal settings()
     signal trash()
     signal memory()
+    signal agents()
     signal hideSidebar()
     signal chooseFolder()
     signal selected()
@@ -189,6 +190,40 @@ Item {
                         font: Style.type(11, 640, 100)
                         color: Style.hotInk
                     }
+                }
+            }
+        }
+
+        Pressable {
+            id: agentsEntry
+            objectName: "agentsNav"
+            readonly property bool selected: side.page === "agents"
+            width: parent.width
+            height: Style.row
+            leftPadding: 8
+            rightPadding: 12
+            text: qsTr("Agents")
+            Accessible.name: qsTr("Agents")
+            Accessible.selected: selected
+            foreground: selected || hovered ? Style.ink : Style.ink2
+            fill: selected ? Style.page : down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
+            background: Rectangle {
+                color: agentsEntry.fill
+                topLeftRadius: Style.radius
+                bottomLeftRadius: Style.radius
+            }
+            onClicked: side.agents()
+            contentItem: RowLayout {
+                spacing: 10
+                Icon {
+                    name: "agent"
+                    color: agentsEntry.selected || agentsEntry.hovered ? Style.ink : Style.ink2
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: agentsEntry.text
+                    color: agentsEntry.foreground
+                    font: agentsEntry.selected ? Style.type(13, 600, 100) : Style.mediumFont
                 }
             }
         }

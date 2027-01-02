@@ -264,6 +264,7 @@ WindowFrame {
         onSettings: window.showSettings("general")
         onTrash: window.mode = "trash"
         onMemory: window.mode = "memory"
+        onAgents: window.mode = "agents"
         onHideSidebar: Settings.sidebarShown = false
         onChooseFolder: window.chooseFolder()
         held: window.held
@@ -351,12 +352,22 @@ WindowFrame {
         onLoaded: (item as Item).visible = true
         sourceComponent: window.mode === "trash" ? trash
             : window.mode === "drafts" ? drafts
-            : window.mode === "memory" ? memoryPage : null
+            : window.mode === "memory" ? memoryPage
+            : window.mode === "agents" ? agentsPage : null
     }
     Component {
         id: memoryPage
         MemoryView {
             objectName: "memoryView"
+            visible: false
+            lag: window.lag
+            onOpened: window.showNotes()
+        }
+    }
+    Component {
+        id: agentsPage
+        AgentsView {
+            objectName: "agentsView"
             visible: false
             lag: window.lag
             onOpened: window.showNotes()

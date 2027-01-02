@@ -280,6 +280,109 @@
     </message>
 </context>
 <context>
+    <name>AgentsView</name>
+    <message>
+        <source>Agents</source>
+        <translation>Agentlər</translation>
+    </message>
+    <message>
+        <source>What agents changed in your notes. Choose a change to inspect it or put it back.</source>
+        <translation>Agentlərin qeydlərinizdə etdiyi dəyişikliklər. Baxmaq və ya geri almaq üçün birini seçin.</translation>
+    </message>
+    <message>
+        <source>Filter by agent</source>
+        <translation>Agentə görə süz</translation>
+    </message>
+    <message>
+        <source>Filter by note</source>
+        <translation>Qeydə görə süz</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Təmizlə</translation>
+    </message>
+    <message>
+        <source>Agent changes</source>
+        <translation>Agent dəyişiklikləri</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Yüklənir…</translation>
+    </message>
+    <message>
+        <source>Load more</source>
+        <translation>Daha çox yüklə</translation>
+    </message>
+    <message>
+        <source>No changes match these filters.</source>
+        <translation>Bu süzgəclərə uyğun dəyişiklik yoxdur.</translation>
+    </message>
+    <message>
+        <source>When an agent changes a note in this folder, each edit appears here.</source>
+        <translation>Agent bu qovluqdakı qeydi dəyişəndə hər düzəliş burada görünür.</translation>
+    </message>
+    <message>
+        <source>Clear filters</source>
+        <translation>Süzgəcləri təmizlə</translation>
+    </message>
+    <message>
+        <source>What changed</source>
+        <translation>Nə dəyişdi</translation>
+    </message>
+    <message>
+        <source>Change details</source>
+        <translation>Dəyişiklik təfərrüatı</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>%1 qeydini aç</translation>
+    </message>
+    <message>
+        <source>from another computer</source>
+        <translation>başqa kompüterdən</translation>
+    </message>
+    <message>
+        <source>put back an earlier change</source>
+        <translation>əvvəlki dəyişiklik geri alındı</translation>
+    </message>
+    <message>
+        <source>No text lines changed.</source>
+        <translation>Heç bir mətn sətri dəyişməyib.</translation>
+    </message>
+    <message>
+        <source>This change cannot be put back automatically. Edit the note by hand.</source>
+        <translation>Bu dəyişikliyi avtomatik geri almaq olmur. Qeydi əl ilə düzəldin.</translation>
+    </message>
+    <message>
+        <source>Put back</source>
+        <translation>Geri al</translation>
+    </message>
+    <message>
+        <source>Open note</source>
+        <translation>Qeydi aç</translation>
+    </message>
+    <message>
+        <source>cannot put back</source>
+        <translation>geri almaq olmur</translation>
+    </message>
+    <message>
+        <source>put back</source>
+        <translation>geri alındı</translation>
+    </message>
+    <message>
+        <source>Line %1</source>
+        <translation>Sətir %1</translation>
+    </message>
+    <message>
+        <source>Before</source>
+        <translation>Əvvəl</translation>
+    </message>
+    <message>
+        <source>After</source>
+        <translation>Sonra</translation>
+    </message>
+</context>
+<context>
     <name>Appearance</name>
     <message>
         <source>Colours</source>
@@ -416,6 +519,49 @@
     <message>
         <source>Motion</source>
         <translation>Hərəkət effektləri</translation>
+    </message>
+</context>
+<context>
+    <name>ChangesModel</name>
+    <message>
+        <source>You</source>
+        <translation>Sən</translation>
+    </message>
+    <message>
+        <source>You, through %1</source>
+        <translation>Sən, %1 vasitəsilə</translation>
+    </message>
+    <message>
+        <source>an agent</source>
+        <translation>agent</translation>
+    </message>
+    <message>
+        <source>Unknown agent</source>
+        <translation>Naməlum agent</translation>
+    </message>
+    <message>
+        <source>Edited outside Zehin</source>
+        <translation>Zehin-dən kənarda dəyişdirilib</translation>
+    </message>
+    <message>
+        <source>Unknown author</source>
+        <translation>Naməlum müəllif</translation>
+    </message>
+    <message>
+        <source>Rules notes cannot be put back from here. Open the note or run zehin approve in a terminal.</source>
+        <translation>Qayda qeydlərini buradan geri almaq olmur. Qeydi açın və ya terminalda zehin approve işlədin.</translation>
+    </message>
+    <message>
+        <source>Earlier history for this change is incomplete, so it cannot be put back automatically. Edit the note by hand.</source>
+        <translation>Bu dəyişikliyin əvvəlki tarixçəsi tam deyil, ona görə avtomatik geri almaq olmur. Qeydi əl ilə düzəldin.</translation>
+    </message>
+    <message>
+        <source>All agents</source>
+        <translation>Bütün agentlər</translation>
+    </message>
+    <message>
+        <source>All notes</source>
+        <translation>Bütün qeydlər</translation>
     </message>
 </context>
 <context>
@@ -1344,6 +1490,10 @@
         <translation>dünən %1</translation>
     </message>
     <message>
+        <source>Earlier</source>
+        <translation>Əvvəllər</translation>
+    </message>
+    <message>
         <source>%1: %2, or %3?</source>
         <translation>%1: %2, yoxsa %3?</translation>
     </message>
@@ -2150,6 +2300,10 @@
     <message>
         <source>Memory (%1)</source>
         <translation>Yaddaş (%1)</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agentlər</translation>
     </message>
     <message>
         <source>Folders</source>
