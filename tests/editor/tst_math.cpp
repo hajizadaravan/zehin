@@ -107,6 +107,27 @@ private slots:
         QVERIFY(qAbs(row.cursorToX(f.at + 1) - f.box.right() + f.edge) < .1);
     }
 
+    void wholeInTables()
+    {
+        const QByteArray table = "x\n| Standart | Uzunluq | Simvol | Sahə |\n|---|---|---|---|\n"
+            "| **ASCII** | 8 bit (1 bayt) | $2^8 = 256$ | İngilis əlifbası, rəqəmlər, durğu və idarəetmə kodları |\n"
+            "| **Unicode** | 16 bit (2 bayt) və ya dəyişən | ($2^{16} = 65\\,536$), və daha çox | Bütün milli əlifbalar |\n"
+            "| $\\frac{\\partial^2 u}{\\partial t^2} = a^2\\frac{\\partial^2 u}{\\partial x^2}$ | $E = mc^2$ | **$x$** | $a$ $b$ |\n";
+        for (const bool classic : { false, true })
+            for (const int width : { 740, 560, 480, 420, 360, 300, 220 }) {
+                View v(table, width, 700);
+                v.editor.style()->setProperty("classicMath", classic);
+                for (const int i : { 3, 4, 5 })
+                    for (const auto &[index, cell] : v.editor.layout(i).parts)
+                        for (const auto &f : cell.formulas) {
+                            QCOMPARE(f.overflow(), 0.);
+                            const auto row = cell.text->lineAt(cell.rowAt(f.box.center().y(), 20));
+                            QVERIFY2(f.box.right() - f.edge <= row.width() + .5,
+                                qPrintable(QString("row %1 column %2 at %3").arg(i).arg(index).arg(width)));
+                        }
+            }
+    }
+
     void facesAndScaling()
     {
         FormulaCache cache;

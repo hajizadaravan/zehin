@@ -198,7 +198,7 @@ private:
     };
     QHash<int, Columns> tables;
     struct Need {
-        double word, all;
+        double word, all, whole;
         bool empty, number;
     };
     QHash<QString, QList<Need>> measured;
