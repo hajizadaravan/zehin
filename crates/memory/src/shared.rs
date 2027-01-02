@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use unicode_normalization::UnicodeNormalization;
+use zehin_core::Vault;
 
 pub(super) fn hash(s: &str) -> String {
     format!(
@@ -61,6 +62,7 @@ impl Event {
 pub(super) struct Sharing {
     pub dirty: HashSet<String>,
     pub batch: bool,
+    pub hidden: Option<HashSet<String>>,
 }
 // Absolute first row, run length, agent, model, session digest, origin, date.
 type Run = (usize, usize, String, String, String, String, Option<i64>);
@@ -135,11 +137,35 @@ fn folder(root: &Path) -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+fn hidden_notes(vault: &Vault, previous: &HashSet<String>) -> HashSet<String> {
+    // A missing note may have moved with its hidden folder. Keep its old
+    // reports private until the path is actually visible again.
+    let mut hidden = previous.clone();
+    for entry in vault.entries().iter().filter(|e| !e.is_dir) {
+        let Some(path) = entry.path.to_str() else {
+            continue;
+        };
+        if entry.hidden {
+            hidden.insert(path.replace(std::path::MAIN_SEPARATOR, "/"));
+        } else if !previous.is_empty() {
+            if cfg!(windows) {
+                hidden.remove(&path.replace('\\', "/"));
+            } else {
+                hidden.remove(path);
+            }
+        }
+    }
+    hidden
+}
+
 impl Memory {
     pub(super) fn peers(&self) -> io::Result<Vec<File>> {
+        self.peers_with_budget(4 * LIMIT)
+    }
+    fn peers_with_budget(&self, budget: u64) -> io::Result<Vec<File>> {
         let cache = self.dir.join("peers");
         let own = load::<String>(&self.dir.join("device.json"))?;
-        let mut all = BTreeMap::new();
+        let mut all = BTreeMap::<String, (u64, File)>::new();
         let mut total = 0;
         for (i, dir) in [Some(cache.clone()), folder(&self.root).ok()]
             .into_iter()
@@ -161,24 +187,25 @@ impl Memory {
                 }
                 let Ok(meta) = entry.metadata() else { continue };
                 let len = meta.len();
-                if len > LIMIT || total + len > 4 * LIMIT {
+                let other = total - all.get(id).map_or(0, |(size, _)| *size);
+                if len > LIMIT || other + len > budget {
                     continue;
                 }
-                total += len;
                 let Ok(file) = File::read(&entry.path(), id) else {
                     continue;
                 };
-                if all.get(id).is_some_and(|old: &File| old.seq >= file.seq) {
+                if all.get(id).is_some_and(|(_, old)| old.seq >= file.seq) {
                     continue;
                 }
                 if i == 1 {
                     private(&cache)?;
                     save(&cache.join(&name), &file)?;
                 }
-                all.insert(id.to_owned(), file);
+                total = other + len;
+                all.insert(id.to_owned(), (len, file));
             }
         }
-        Ok(all.into_values().collect())
+        Ok(all.into_values().map(|(_, file)| file).collect())
     }
 
     /// An older installation can already have credited lines. Only a
@@ -192,6 +219,26 @@ impl Memory {
         if let Err(e) = self.share() {
             report(&self.dir, &e)
         }
+    }
+    // Folder markers change independently of text and modification times.
+    pub(super) fn visibility(&mut self, vault: &Vault) -> io::Result<()> {
+        let previous = load::<HashSet<String>>(&self.dir.join("hidden-notes.json"))?;
+        let hidden = hidden_notes(vault, &previous);
+        self.sharing
+            .dirty
+            .extend(hidden.symmetric_difference(&previous).cloned());
+        self.sharing.hidden = Some(hidden);
+        Ok(())
+    }
+    pub fn refresh_visibility(&mut self) -> io::Result<()> {
+        self.visibility(&Vault::open(&self.root)?)?;
+        if self.sharing.dirty.is_empty() {
+            self.sharing.hidden = None;
+            return Ok(());
+        }
+        let result = self.share();
+        self.sharing.hidden = None;
+        result
     }
     pub(super) fn share(&mut self) -> io::Result<()> {
         let pending = self.dir.join("publish.json");
@@ -234,6 +281,18 @@ impl Memory {
         {
             return Err(invalid("Device file changed elsewhere"));
         }
+        let previous = self.dir.join("hidden-notes.json");
+        let hidden = match self.sharing.hidden.take() {
+            Some(set) => set,
+            None => {
+                let old = load(&previous)?;
+                let set = hidden_notes(&Vault::open(&self.root)?, &old);
+                dirty.extend(set.symmetric_difference(&old).cloned());
+                set
+            }
+        };
+        let omitted: HashSet<_> = hidden.iter().map(|n| path_id(n)).collect();
+        file.notes.retain(|id, _| !omitted.contains(id));
         let peers = self.peers()?;
         for note in dirty {
             let key = path_id(&note);
@@ -280,7 +339,12 @@ impl Memory {
                 file.notes.insert(key, (hash(&text), runs));
             }
         }
-        file.events = self.local_events()?.into_iter().map(|x| x.event).collect();
+        file.events = self
+            .local_events()?
+            .into_iter()
+            .map(|x| x.event)
+            .filter(|e| !omitted.contains(&e.left.0) && !omitted.contains(&e.right.0))
+            .collect();
         file.seq = file
             .seq
             .checked_add(1)
@@ -294,6 +358,9 @@ impl Memory {
         cache(&local, &bytes)?;
         actions::checkpoint("publish");
         cache(&out, &bytes)?;
+        if !hidden.is_empty() || previous.exists() {
+            cache(&previous, &serde_json::to_vec(&hidden)?)?;
+        }
         fs::remove_file(pending)
     }
     pub(super) fn displayed(&self, peers: &[File], note: &str, text: &str) -> Vec<Author> {
@@ -436,4 +503,28 @@ pub(super) fn credit(a: &Author) -> Value {
         "session":present(&a.session),"time":a.time,"remote":a.remote,
         "unsaved":a.unsaved,"fromBefore":a.agent=="old"
     })
+}
+
+#[test]
+fn replacing_a_cached_peer_counts_its_size_once() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let m = Memory::open(state.path(), root.path()).unwrap();
+    let dir = folder(&m.root).unwrap();
+    private(&dir).unwrap();
+    let device = random().unwrap();
+    let path = dir.join(name(&device));
+    for seq in 1..=2 {
+        let mut file = File {
+            v: 1,
+            device: device.clone(),
+            seq,
+            ..Default::default()
+        };
+        file.sum = file.checksum().unwrap();
+        save(&path, &file).unwrap();
+        let budget = path.metadata().unwrap().len();
+        assert_eq!(m.peers_with_budget(budget).unwrap()[0].seq, seq);
+        assert!(m.peers_with_budget(budget - 1).unwrap().is_empty());
+    }
 }

@@ -187,7 +187,8 @@ impl Memory {
             return Ok(());
         }
         let file = self.pending(&id);
-        if !file.exists() {
+        let retry = file.exists();
+        if !retry {
             let path = self.path(&request.note)?;
             let base = optional(fs::read_to_string(&path))?;
             let old = base.as_deref().unwrap_or_default();
@@ -208,7 +209,7 @@ impl Memory {
             private(&self.dir.join("pending"))?;
             keep(&file, &p)?;
         }
-        self.finish(&file).map_err(|e| {
+        self.finish(&file, retry).map_err(|e| {
             io::Error::new(
                 e.kind(),
                 format!(
@@ -275,7 +276,7 @@ impl Memory {
 
     pub(super) fn recover(&mut self) -> io::Result<()> {
         for (file, mut p) in self.entries()? {
-            if let Err(e) = self.finish(&file) {
+            if let Err(e) = self.finish(&file, true) {
                 let e = e.to_string();
                 if p.failed.as_ref() != Some(&e) {
                     report(&self.dir, &format!("{}: {e}", p.request.note));
@@ -287,7 +288,19 @@ impl Memory {
         Ok(())
     }
 
-    fn finish(&mut self, file: &Path) -> io::Result<()> {
+    fn receipt(&self, file: &Path, note: &str, id: &str) -> io::Result<()> {
+        append(
+            &self.dir.join("journal.jsonl"),
+            &json!({"type":"done","id":id,"time":now(),"note":note}),
+            false,
+        )?;
+        let receipts = self.dir.join("receipts");
+        private(&receipts)?;
+        cache(&receipts.join(key(id)), id.as_bytes())?;
+        fs::remove_file(file)
+    }
+
+    fn finish(&mut self, file: &Path, retry: bool) -> io::Result<()> {
         let mut p: Pending = serde_json::from_slice(&fs::read(file)?)
             .map_err(|e| invalid(&format!("Damaged entry: {e}")))?;
         let id = p.request.author.id.clone();
@@ -306,6 +319,22 @@ impl Memory {
         }
         let note = p.request.note.clone();
         let path = self.path(&note)?;
+        // A complete change proves the swap happened. Finish its snapshot
+        // once, without replaying the request over any subsequent disk edit.
+        if retry && let Some(change) = self.logged_change(&id, &note, &p.request.author.agent)? {
+            let (before, authors) = self.previous(&note)?;
+            if change["pre"] == shared::hash(&before) {
+                let after = [&p.staged, &p.after]
+                    .into_iter()
+                    .find(|s| change["post"] == shared::hash(s))
+                    .ok_or_else(|| invalid("history_gap"))?;
+                let mut writer = p.request.author;
+                writer.time = change["time"].as_i64();
+                let credits = history::follow(&before, &authors, after, &writer, None);
+                self.snapshot(&note, after, &credits.authors)?;
+            }
+            return self.receipt(file, &note, &id);
+        }
         let log = self.dir.join("journal.jsonl");
         append(
             &log,
@@ -374,15 +403,7 @@ impl Memory {
                     self.record(&note, &merged, &by)?;
                 }
             }
-            append(
-                &log,
-                &json!({"type":"done","id":id,"time":now(),"note":note}),
-                false,
-            )?;
-            let receipts = self.dir.join("receipts");
-            private(&receipts)?;
-            cache(&receipts.join(key(&id)), id.as_bytes())?;
-            return fs::remove_file(file);
+            return self.receipt(file, &note, &id);
         }
         Err(io::Error::new(
             io::ErrorKind::WouldBlock,

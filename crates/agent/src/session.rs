@@ -97,14 +97,6 @@ impl Session {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
-struct Step {
-    author: Author,
-    command: String,
-    cwd: PathBuf,
-    start: i64,
-    overlap: bool,
-}
 // Our own files in a folder. A damaged one is reported once and removed.
 fn files<T: Default + serde::de::DeserializeOwned>(
     m: &Memory,
@@ -129,7 +121,7 @@ fn files<T: Default + serde::de::DeserializeOwned>(
 fn steps(m: &Memory) -> io::Result<Vec<(PathBuf, Step)>> {
     let mut found = files::<Step>(m, "steps")?;
     found.retain(|(path, step)| {
-        let fresh = now().saturating_sub(step.start) <= 900_000;
+        let fresh = step.fresh();
         if !fresh {
             let _ = fs::remove_file(path);
         }

@@ -84,7 +84,19 @@ fn inverse(text: &str, changes: &[Hunk]) -> io::Result<String> {
         }
         lines.splice(start..end, old.split_inclusive('\n'));
     }
-    Ok(lines.concat())
+    // Adjacent hunks may restore the final line ending separately.
+    if lines.iter().rev().skip(1).any(|row| !row.ends_with('\n')) {
+        return Err(invalid("overlap"));
+    }
+    let result = lines.concat();
+    if result
+        .strip_prefix('\u{feff}')
+        .unwrap_or(&result)
+        .contains('\u{feff}')
+    {
+        return Err(invalid("overlap"));
+    }
+    Ok(result)
 }
 // Each following hunk's position is already relative to its preceding hunks.
 fn shift(targets: &mut [Hunk], h: &Hunk) -> io::Result<()> {
@@ -94,6 +106,10 @@ fn shift(targets: &mut [Hunk], h: &Hunk) -> io::Result<()> {
     for t in targets {
         let a = t.at - 1;
         let n = length(&t.after);
+        // A lone signature has no row whose ending could be extended.
+        if t.before == "\u{feff}" || t.after == "\u{feff}" {
+            return Err(invalid("overlap"));
+        }
         // Appending below an unterminated last row changes only its ending.
         if a == start
             && h.before == t.after
@@ -173,13 +189,20 @@ impl Memory {
         }
         Err(invalid("history_gap"))
     }
-    pub(super) fn action_logged(&self, id: &str) -> io::Result<bool> {
-        let mut done = false;
+    pub(super) fn logged_change(
+        &self,
+        id: &str,
+        note: &str,
+        agent: &str,
+    ) -> io::Result<Option<Value>> {
+        let mut change = None;
         self.journal(|v| {
-            done |= v["id"] == id && v["agent"] == "you" && v["type"] == "change";
+            if v["id"] == id && v["note"] == note && v["agent"] == agent && v["type"] == "change" {
+                change = Some(v);
+            }
             Ok(())
         })?;
-        Ok(done)
+        Ok(change)
     }
     pub fn changes(&self, q: &Value) -> io::Result<Value> {
         // A folder's history can be much bigger than all its current notes.
@@ -302,6 +325,17 @@ impl Memory {
     pub(super) fn live(&self, note: &str) -> io::Result<String> {
         fs::read_to_string(self.path(note)?)
     }
+    // A hook can still claim unseen disk edits. Once seen, the checked
+    // swap and the owner record under this lock suffice, even mid-command.
+    fn step_in_progress(&self) -> io::Result<bool> {
+        for entry in fs::read_dir(self.dir.join("steps"))? {
+            let path = entry?.path();
+            if !hidden(&path) && load::<Step>(&path).is_ok_and(|step| step.fresh()) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
     pub(super) fn apply(&mut self, a: Action) -> io::Result<Value> {
         if self.roles.rule(&a.note) {
             return Err(invalid("rule"));
@@ -312,7 +346,7 @@ impl Memory {
         let intent = self.dir.join("action.json");
         if intent.try_exists()?
             || self.waiting()?.iter().any(|x| x.0 == a.note)
-            || fs::read_dir(self.dir.join("steps"))?.next().is_some()
+            || (self.previous(&a.note)?.0 != a.before && self.step_in_progress()?)
         {
             return Err(invalid("busy"));
         }
@@ -357,7 +391,7 @@ impl Memory {
         let path = self.path(&a.note)?;
         let intent = self.dir.join("action.json");
         disk::settle_entry(&path, |bytes| {
-            bytes == a.before.as_bytes() || bytes == a.after.as_bytes()
+            bytes == a.before.as_bytes() || a.after.as_bytes().starts_with(bytes)
         })?;
         let now = fs::read_to_string(path)?;
         if now == a.before {

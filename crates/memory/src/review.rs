@@ -88,13 +88,8 @@ impl Fact {
         ) {
             return None;
         }
-        self.side["author"]["time"].as_i64()
-    }
-    fn date(&self) -> Option<String> {
-        self.side["date"].as_str().map(str::to_owned).or_else(|| {
-            let t = jiff::Timestamp::from_millisecond(self.time()?).ok()?;
-            Some(t.to_zoned(jiff::tz::TimeZone::system()).date().to_string())
-        })
+        let time = self.side["author"]["time"].as_i64()?;
+        (time > 0 && time <= now()).then_some(time)
     }
 }
 fn order(a: &Fact, b: &Fact, hint: Option<&str>) -> (Option<String>, &'static str) {
@@ -104,25 +99,19 @@ fn order(a: &Fact, b: &Fact, hint: Option<&str>) -> (Option<String>, &'static st
         Less => Some("right".into()),
         Equal => None,
     };
-    if let (Some(x), Some(y)) = (a.date(), b.date())
+    if let (Some(x), Some(y)) = (a.side["date"].as_str(), b.side["date"].as_str())
         && x != y
     {
-        return (side(x.cmp(&y)), "date");
-    }
-    if let Some(h) = hint
-        && a.side["date"].is_null()
-        && b.side["date"].is_null()
-    {
-        return (Some(h.into()), "reported");
-    }
-    if let (Some(x), Some(y)) = (a.time(), b.time())
-        && x != y
-        && a.side["date"] == b.side["date"]
-    {
-        return (side(x.cmp(&y)), "written");
+        return (side(x.cmp(y)), "date");
     }
     if let Some(h) = hint {
         return (Some(h.into()), "reported");
+    }
+    if a.side["date"] == b.side["date"]
+        && let (Some(x), Some(y)) = (a.time(), b.time())
+        && x != y
+    {
+        return (side(x.cmp(&y)), "written");
     }
     (None, "unknown")
 }
@@ -186,13 +175,22 @@ fn statement(line: &str) -> &str {
     replaced::dated(replaced::now(line)).1.trim()
 }
 fn key_value(s: &str) -> Option<(String, &str)> {
-    let (k, v) = s.split_once("::")?;
+    let (k, v) = s.split_once(":: ")?;
     let key = normalized(k)
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase();
-    (!key.is_empty() && !v.trim().is_empty() && !key.contains('`')).then_some((key, v.trim()))
+    let name = key.starts_with(char::is_alphabetic)
+        && !k.ends_with(char::is_whitespace)
+        && key.chars().count() <= 48
+        && key.split_whitespace().count() <= 5
+        && key.chars().all(|c| {
+            c.is_alphanumeric()
+                || matches!(c, ' ' | '-' | '_')
+                || unicode_normalization::char::is_combining_mark(c)
+        });
+    (name && !v.trim().is_empty()).then_some((key, v.trim()))
 }
 fn ordinary(doc: &Document, i: usize) -> bool {
     let s = doc.line(i);
@@ -362,10 +360,11 @@ impl Memory {
         }
         let id = pair(&a.reference, &b.reference);
         let list = self.events(&self.peers()?)?;
-        if list
-            .iter()
-            .any(|d| d.event.pair == id && d.event.action == "report")
-            || settled(&list, &id, None)
+        if list.iter().any(|d| {
+            d.event.pair == id
+                && d.event.action == "report"
+                && (target.is_none() || d.event.target.is_some())
+        }) || settled(&list, &id, &content(&a, &b))
         {
             return Ok("Already recorded.\n".into());
         }
@@ -389,6 +388,12 @@ impl Memory {
         Ok("Reported for the owner to review.\n".into())
     }
 }
+// Locations identify the exact edit. Answers follow the words instead.
+fn content(a: &Fact, b: &Fact) -> String {
+    let words = |f: &Fact| digest(json!([f.key, normalized(&f.value)]));
+    let (x, y) = (words(a), words(b));
+    digest(json!(["content", (&x).min(&y), (&x).max(&y)]))
+}
 fn revoked(list: &[Decision], e: &Event) -> bool {
     list.iter().any(|d| {
         d.event.action == "reopen"
@@ -396,12 +401,11 @@ fn revoked(list: &[Decision], e: &Event) -> bool {
             && d.event.pair == e.pair
     })
 }
-fn settled(list: &[Decision], id: &str, values: Option<&str>) -> bool {
+fn settled(list: &[Decision], id: &str, values: &str) -> bool {
     list.iter().any(|d| {
         let e = &d.event;
         matches!(e.action.as_str(), "keep" | "reject")
-            && (e.pair == id
-                || e.action == "keep" && values.is_some() && e.values.as_deref() == values)
+            && (e.pair == id || e.values.as_deref() == Some(values))
             && !revoked(list, e)
     })
 }
@@ -416,43 +420,43 @@ impl Inventory {
         let auto = self.groups.values().flat_map(|refs| {
             refs.iter()
                 .enumerate()
-                .flat_map(|(i, a)| refs[i + 1..].iter().map(move |b| (a, b, None)))
+                .flat_map(|(i, a)| refs[i + 1..].iter().map(move |b| (a, b)))
         });
+        // Keep the original left and right even for reports in reverse order.
         let reports = self
             .list
             .iter()
-            .filter(|d| d.event.action == "report")
-            .map(|d| (&d.event.left, &d.event.right, d.event.target.as_deref()));
-        let reported = self
-            .list
-            .iter()
-            .filter(|d| d.event.action == "report")
-            .map(|d| d.event.pair.as_str())
-            .collect::<HashSet<_>>();
+            .map(|d| &d.event)
+            .filter(|e| e.action == "report");
+        let mut reported = HashMap::new();
+        for e in reports.clone() {
+            let hint = reported.entry(e.pair.as_str()).or_insert(None);
+            if hint.is_none() {
+                *hint = e
+                    .target
+                    .as_deref()
+                    .map(|s| if s == "left" { &e.left } else { &e.right });
+            }
+        }
+        let reports = reports.map(|e| (&e.left, &e.right));
         let mut seen = HashSet::new();
-        auto.chain(reports).filter_map(move |(x, y, hint)| {
+        auto.chain(reports).filter_map(move |(x, y)| {
             let (a, b) = (self.facts.get(x)?, self.facts.get(y)?);
             let (u, v) = (normalized(&a.value), normalized(&b.value));
             if u == v {
                 return None;
             }
             let id = pair(x, y);
-            if reported.contains(id.as_str()) && !seen.insert(id.clone()) {
-                return None;
-            }
-            let values = (a.key.is_some()
-                && a.key == b.key
-                && a.side["project"] == b.side["project"])
-                .then(|| {
-                    digest(json!([
-                        "values",
-                        a.side["project"],
-                        a.key,
-                        (&u).min(&v),
-                        (&u).max(&v)
-                    ]))
-                });
-            if settled(&self.list, &id, values.as_deref()) {
+            let hint = if let Some(newer) = reported.get(id.as_str()) {
+                if !seen.insert(id.clone()) {
+                    return None;
+                }
+                newer.map(|r| if r == x { "left" } else { "right" })
+            } else {
+                None
+            };
+            let values = content(a, b);
+            if settled(&self.list, &id, &values) {
                 return None;
             }
             let (newer, basis) = order(a, b, hint);
@@ -463,7 +467,7 @@ impl Inventory {
                 left: x.clone(),
                 right: y.clone(),
                 pair: id,
-                values,
+                values: Some(values),
                 target: newer,
                 revokes: None,
             };
@@ -521,10 +525,10 @@ impl Memory {
         let data = self.inventory_for_review()?;
         let pairs = data.open().map(|d| {
             let e = d.event;
-            let key = e
-                .values
-                .as_ref()
-                .and_then(|_| data.facts[&e.left].key.as_ref());
+            let key = data.facts[&e.left].key.as_ref().filter(|k| {
+                Some(*k) == data.facts[&e.right].key.as_ref()
+                    && d.left["project"] == d.right["project"]
+            });
             json!({
                 "id":e.id,"source":if key.is_some(){"key"}else{"report"},
                 "project":d.left["project"],"key":key,"left":d.left,
@@ -593,12 +597,19 @@ impl Memory {
         let mut result = json!({"id":new_id,"action":action,"note":null,"change":null});
         match action {
             "update" => {
-                let target = choice["target"].as_str();
-                let side = match (d.event.target.as_deref(), target) {
-                    (Some("left"), None | Some("right")) | (None, Some("right")) => "right",
-                    (Some("right"), None | Some("left")) | (None, Some("left")) => "left",
-                    _ => return Err(invalid("ambiguous")),
+                let suggested = d
+                    .event
+                    .target
+                    .as_deref()
+                    .map(|s| if s == "left" { "right" } else { "left" });
+                let side = match choice.get("target") {
+                    Some(t) if t == "left" => "left",
+                    Some(t) if t == "right" => "right",
+                    Some(_) => return Err(invalid("invalid")),
+                    None => suggested.ok_or_else(|| invalid("ambiguous"))?,
                 };
+                result["target"] = json!(side);
+                result["overridden"] = json!(suggested.is_some_and(|s| s != side));
                 let (old, new) = if side == "left" {
                     (&d.event.left, &d.event.right)
                 } else {
@@ -809,7 +820,7 @@ impl Memory {
                 continue;
             };
             let id = pair(&f.reference, &line.reference);
-            if settled(&events, &id, None)
+            if settled(&events, &id, &content(&f, line))
                 || events.iter().any(|e| e.event.pair == id)
                 || !shown.insert(f.value.clone())
             {

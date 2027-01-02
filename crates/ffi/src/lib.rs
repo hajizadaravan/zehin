@@ -567,6 +567,7 @@ pub extern "C" fn z_note_map_position(n: &ZNote, p: ZPos) -> ZPos {
 }
 
 pub struct ZVault {
+    root: PathBuf,
     inner: Vault,
     buffer: String,
     trash: Vec<Trashed>,
@@ -600,6 +601,7 @@ impl ZVault {
 pub extern "C" fn z_vault_open(root: ZText) -> Option<Box<ZVault>> {
     result(Vault::open(root.path()).map(|inner| {
         Some(Box::new(ZVault {
+            root: root.path().to_owned(),
             inner,
             buffer: String::new(),
             trash: vec![],
@@ -659,7 +661,20 @@ pub extern "C" fn z_vault_new_folder(v: &mut ZVault, dir: ZText, name: ZText) ->
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn z_vault_hide(v: &mut ZVault, path: ZText, yes: bool) -> bool {
-    result(v.inner.hide(path.path(), yes).map(|()| true))
+    result(v.inner.hide(path.path(), yes).map(|()| {
+        let root = v.root.clone();
+        // Republishing a large folder must not block the editor.
+        let _ = std::thread::Builder::new().spawn(move || {
+            if zehin_memory::asked(&root)
+                && let Ok(state) = zehin_memory::state()
+                && let Ok(mut m) = zehin_memory::Memory::open(&state, &root)
+                && let Err(e) = m.refresh_visibility()
+            {
+                zehin_memory::report(&m.dir, &e);
+            }
+        });
+        true
+    }))
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn z_vault_rename(v: &mut ZVault, path: ZText, name: ZText) -> ZText {

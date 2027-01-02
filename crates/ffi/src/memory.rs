@@ -43,7 +43,8 @@ fn call(root: ZText, state: ZText, run: impl FnOnce(&mut Memory) -> io::Result<V
         {
             return Err(invalid("disabled"));
         }
-        let mut memory = Memory::open_within(state, &root, std::time::Duration::from_millis(250))?;
+        let mut memory =
+            Memory::open_recovered(state, &root, std::time::Duration::from_millis(250))?;
         memory.share_existing();
         run(&mut memory)
     };
@@ -177,4 +178,117 @@ fn a_dirty_buffer_and_its_clean_base_are_owned_by_the_worker() {
     z_memory_text_close(Some(current));
     z_memory_text_close(Some(base));
     z_note_close(Some(note));
+}
+
+#[cfg(test)]
+#[test]
+fn owner_actions_finish_a_pending_agent_write_without_the_cli() {
+    use zehin_memory::{Author, Request, key, now, save};
+    for restore in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let path = root.path().join("A.md");
+        let base = "Seats:: 96\n";
+        fs::write(&path, base).unwrap();
+        fs::write(root.path().join("B.md"), "Seats:: 84\n").unwrap();
+        let mut m = Memory::open(state.path(), root.path()).unwrap();
+        save(&state.path().join("memory/active.json"), &root.path()).unwrap();
+        let first = "Seats:: 96\nagent\n";
+        let request = |id: &str| Request {
+            author: Author {
+                id: id.into(),
+                ..Author::named("codex")
+            },
+            note: "A.md".into(),
+            text: id.into(),
+            ..Default::default()
+        };
+        m.write(request("agent")).unwrap();
+        let change = m.changes(&json!({})).unwrap()["items"][0]["id"].clone();
+        let pair = m.conflicts(&json!({})).unwrap()["items"][0]["id"].clone();
+        let after = format!("{first}later\n");
+        let pending = m.dir.join("pending").join(key("later"));
+        save(
+            &pending,
+            &json!({
+                "request":request("later"),"time":now(),"base":first,
+                "after":after,"expected":first,"staged":after
+            }),
+        )
+        .unwrap();
+        drop(m);
+        let r = ZText::new(root.path().to_str().unwrap());
+        let s = ZText::new(state.path().to_str().unwrap());
+        let (answer, expected) = if restore {
+            (
+                z_memory_restore(r, s, ZText::new(change.as_str().unwrap())),
+                "Seats:: 96\nlater\n",
+            )
+        } else {
+            let choice = json!({"action":"update","id":pair,"target":"left"}).to_string();
+            (
+                z_memory_decide(r, s, ZText::new(&choice)),
+                "Seats:: 84\nagent\nlater\n",
+            )
+        };
+        assert!(answer.ok, "{}", answer.text.text());
+        assert!(!pending.exists());
+        assert_eq!(fs::read_to_string(path).unwrap(), expected);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn hiding_in_the_window_republishes_without_another_edit() {
+    use std::{env, process::Command, time::Duration};
+    use zehin_memory::{Author, Request};
+
+    // Give the window its own active folder without changing other tests.
+    if env::var_os("ZEHIN_TEST_HIDE").is_none() {
+        let state = tempfile::tempdir().unwrap();
+        let status = Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "memory::hiding_in_the_window_republishes_without_another_edit",
+            ])
+            .env("ZEHIN_TEST_HIDE", "1")
+            .env("ZEHIN_STATE", state.path())
+            .env_remove("ZEHIN_FOLDER")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let state = zehin_memory::state().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let mut m = Memory::open(&state, root.path()).unwrap();
+    zehin_memory::save(&state.join("memory/active.json"), &root.path()).unwrap();
+    m.write(Request {
+        author: Author {
+            id: "hide".into(),
+            ..Author::named("codex")
+        },
+        note: "Private/A.md".into(),
+        text: "A line".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    drop(m);
+    let file = fs::read_dir(root.path().join(".zehin"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let shared = || fs::read_to_string(&file).unwrap().contains("codex");
+    assert!(shared());
+    let mut vault = z_vault_open(ZText::new(root.path().to_str().unwrap())).unwrap();
+    assert!(z_vault_hide(&mut vault, ZText::new("Private"), true));
+    for _ in 0..200 {
+        if !shared() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("The shared file still contains the hidden credit");
 }

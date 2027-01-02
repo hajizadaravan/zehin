@@ -168,9 +168,11 @@ The rules you have when you turn memory on are accepted, and so are those you wr
 
 This also concerns your own edits in another editor: Zehin cannot tell them from anybody else's. Agents still find them with `zehin find`, marked as outside.
 
+You can put back an agent change or answer a question while another command is running. If the note has edits that a running command may still claim, wait for the command to finish. When Zehin cannot put back a change without joining lines, moving the file signature into the text or disturbing a later edit, it leaves the note alone. Your restore or update appears in the history as yours.
+
 ## When notes disagree
 
-Write `Seats:: 96` in a project note and `Seats:: 84` in another note in the same project. Zehin can compare them without an agent. It ignores Markdown examples in code blocks, properties at the top of the file and crossed-out lines. A dated statement or a dated heading can establish which claim is newer, even if somebody wrote the note about the earlier day last. Where dates leave doubt, you can choose which side to change.
+Write `Seats:: 96` in a project note and `Seats:: 84` in another note in the same project. Zehin can compare them without an agent. It ignores Markdown examples in code blocks, properties at the top of the file and crossed-out lines. Put the name at the start of a line, optionally after a list marker, checkbox or Zehin date. It starts with a letter and can contain letters, numbers, spaces, hyphens and underscores, up to five words and 48 characters. Put a space after `::` and none before it. Zehin treats `std::string` and `Seats :: 96` as ordinary text.
 
 For ordinary sentences, an agent can report a discrepancy. With checks on, a successful `zehin note` can show up to three related passages. After you write new lines in the editor, the next opening page can ask an agent to check them. Turning checks off stops these prompts, suggestions and new agent reports on this computer. Key comparisons and your decisions remain. Zehin starts no model.
 
@@ -180,17 +182,23 @@ Use one-based line numbers relative to the notes folder. If either line contains
 zehin contradict "Projects/Cinema/Plan.md:12" "96 seats" "Daily/2027-01-02.md:4" "84 seats"
 ```
 
+Two different dates in the notes take priority, even when the note about the earlier day was written last. Otherwise Zehin uses the agent's hint if there is one. When the dates are equal or both absent, it can then compare when the lines were written. Missing, nonpositive or future timestamps leave the order unknown. A date on just one side cannot establish the order by itself.
+
 Reporting leaves both notes untouched. The owner has three choices.
 
-* **Update** replaces the older value or selected sentence in place. Check the highlighted text first. Zehin declines an ambiguous edit.
-* **Keep both** accepts that combination of values for this key in this project. Another value can still raise a question.
+* **Update** replaces the older value or selected sentence in place. You can choose either side, even when Zehin suggests the other. If the order is unknown, choose the side to replace. Check the highlighted text first. Zehin declines an ambiguous edit.
+* **Keep both** accepts that combination of values for this key. Another value can still raise a question.
 * **Not a contradiction** dismisses this pair. A changed sentence can raise a new question.
+
+An answer follows the words on both computers. Moving or copying a sentence, renaming a note or project, and adding spaces at the ends leave it answered. A different word or number can bring the question back.
 
 A report disappears from the open list when either sentence disappears. Starting over with a fresh search index leaves decisions in place. An owner can reopen a dismissal or undo an update.
 
 ## Two computers
 
 If you already synchronize the folder, include its hidden `.zehin` directory. Each computer writes a separate `memory-<id>.json` there. It contains fingerprints, writer and model labels, times, reports and answers. It contains no note text, previous versions or accepted rules. Treat these files as private. Fingerprints can show when two passages match.
+
+Hiding a folder in the app starts a background update of this computer's file. Each computer removes the hidden notes' fingerprints, credits, reports and answers from its file on the next write. A folder scan also picks up a marker added by hand or by your synchroniser.
 
 A matching record can supply a writer for display even when it arrives later than the note. Each computer still decides locally what counts as an accepted rule or as safe to put on the opening page. Review outside edits on each computer. A decision can be visible on both while the original wording and the ability to undo remain on the computer with that history.
 
@@ -223,7 +231,7 @@ The calls below run on a worker. Pass absolute root and state directories for th
 | `z_memory_changes` | List of local agent edits and owner actions, newest first. Items include `id, note, project, author, time, hunks, restorable, reason, undoOf`. Each hunk has `line, before, after`. |
 | `z_memory_restore` | Raw change id. Returns `note, change, undoOf, sharedPending`. Restore that new change to undo the operation. |
 | `z_memory_conflicts` | List of open pairs. Items include `id, source, project, key, left, right, newer, basis`. Source is `key` or `report`. Newer is `left`, `right` or null. Basis is `date`, `written`, `reported` or `unknown`. |
-| `z_memory_decide` | JSON with pair `id` and `action` of `update`, `keep` or `reject`. For update pass the side being changed in `target`, required when order is unknown. To reopen a keep or rejection pass the answer id and `reopen`. Returns `id, action, note, change, sharedPending`. |
+| `z_memory_decide` | JSON with pair `id` and `action` of `update`, `keep` or `reject`. For update pass `left` or `right` in `target` to select the side to change. This is required when order is unknown. The update reply includes `target` and `overridden` (true when the owner changed the suggested newer side). To reopen a keep or rejection pass the answer id and `reopen`. Returns `id, action, note, change, sharedPending`. |
 | `z_memory_decisions` | Answers with `id, time, pair, action, target, left, right, change, remote, available, revoked`. Either side can be null on another device. |
 | `z_memory_review` | Pass -1 to read, 0 to turn off or 1 to turn on agent checks. Returns `enabled`. |
 

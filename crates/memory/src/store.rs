@@ -191,7 +191,10 @@ fn inventory(dir: &Path) -> io::Result<HashMap<String, u64>> {
 
 impl Memory {
     pub fn open(state: &Path, folder: &Path) -> io::Result<Self> {
-        let mut m = Self::open_within(state, folder, Duration::from_secs(5))?;
+        Self::open_recovered(state, folder, Duration::from_secs(5))
+    }
+    pub fn open_recovered(state: &Path, folder: &Path, patience: Duration) -> io::Result<Self> {
+        let mut m = Self::open_within(state, folder, patience)?;
         // One entry that cannot be finished must not take reading away.
         if let Err(e) = m.recover() {
             report(&m.dir, &e)
@@ -619,6 +622,17 @@ impl Memory {
         fs::remove_file(self.dir.join("snapshot.json"))
     }
 
+    pub(super) fn snapshot(
+        &mut self,
+        note: &str,
+        text: &str,
+        authors: &[Author],
+    ) -> io::Result<()> {
+        let next = serde_json::to_vec(&(note, text, authors))?;
+        cache(&self.dir.join("snapshot.json"), &next)?;
+        self.publish(note, text, authors)
+    }
+
     pub(super) fn observe(
         &mut self,
         note: &str,
@@ -702,7 +716,7 @@ impl Memory {
                 }
             }
             let action = writer.agent == "you" && id.starts_with("owner:");
-            if !action || !self.action_logged(&id)? {
+            if !action || self.logged_change(&id, note, &writer.agent)?.is_none() {
                 append(
                     &self.dir.join("journal.jsonl"),
                     &json!({
@@ -717,9 +731,7 @@ impl Memory {
                     actions::checkpoint("append");
                 }
             }
-            let next = serde_json::to_vec(&(note, text, &authors))?;
-            cache(&self.dir.join("snapshot.json"), &next)?;
-            self.publish(note, text, &authors)?;
+            self.snapshot(note, text, &authors)?;
             if writer.agent == "you" && writer.id.is_empty() {
                 self.queue_typed(note, text, &authors, Some(time));
             }
@@ -1061,6 +1073,9 @@ impl Memory {
             refresh = true;
             changed = true;
         }
+        if self.dir.join("ready").exists() {
+            self.visibility(&vault)?;
+        }
         if changed {
             self.forget()?;
             self.flush()?;
@@ -1073,6 +1088,10 @@ impl Memory {
                 journal.sync_data()?
             }
         }
+        if !changed && !self.sharing.dirty.is_empty() {
+            self.retry_share();
+        }
+        self.sharing.hidden = None;
         if refresh {
             cache(&file, &serde_json::to_vec(&stamps)?)?;
         }

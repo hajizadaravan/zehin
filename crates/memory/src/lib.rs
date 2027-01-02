@@ -22,6 +22,21 @@ pub use store::{Memory, Observation, alike};
 pub use write::{Proposal, Request, depth, insert, properties};
 use zehin_core::{disk, write_atomic};
 
+/// A pending tool call. Hooks and owner actions use the same expiry.
+#[derive(Default, Serialize, Deserialize)]
+pub struct Step {
+    pub author: Author,
+    pub command: String,
+    pub cwd: PathBuf,
+    pub start: i64,
+    pub overlap: bool,
+}
+impl Step {
+    pub fn fresh(&self) -> bool {
+        !self.author.session.is_empty() && (0..=900_000).contains(&now().saturating_sub(self.start))
+    }
+}
+
 pub fn key(s: &str) -> String {
     format!("{:016x}", disk::key(s.as_bytes()))
 }
