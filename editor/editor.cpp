@@ -865,7 +865,7 @@ QSGNode *Editor::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 }
 void Editor::wheelEvent(QWheelEvent *event)
 {
-    const auto pixels = event->pixelDelta();
+    const auto pixels = fingerPixels(*event);
     const auto angle = event->angleDelta();
     const int duration = pixels.isNull() ? wheelDuration : 0;
     if (!pixels.isNull())

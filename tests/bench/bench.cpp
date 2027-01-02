@@ -215,7 +215,7 @@ int main(int argc, char *argv[])
                 editor->setContentY(editor->contentY() + 24);
             else if (steps++ % 16 == 0)
             {
-                QWheelEvent event({100, 100}, {}, {}, {0, -120}, Qt::NoButton,
+                QWheelEvent event({100, 100}, {}, {0, -15}, {0, -120}, Qt::NoButton,
                                   Qt::NoModifier, Qt::NoScrollPhase, false);
                 QCoreApplication::sendEvent(editor, &event);
             }

@@ -13,9 +13,15 @@ private slots:
     {
         View v(QByteArray("one two three\n").repeated(300), 640, 400);
         auto &e = v.editor;
-        auto turn = [&](int angle, int pixels = 0) {
-            QWheelEvent event({ 80, 140 }, {}, { 0, pixels }, { 0, angle },
+        // Wayland reports 15 pixels with every notch of a mouse wheel.
+        auto turn = [&](int angle) {
+            QWheelEvent event({ 80, 140 }, {}, { 0, angle / 8 }, { 0, angle },
                 Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&e, &event);
+        };
+        auto finger = [&](int pixels, Qt::ScrollPhase phase) {
+            QWheelEvent event({ 80, 140 }, {}, { 0, pixels }, { 0, 12 * pixels }, Qt::NoButton,
+                Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
             QCoreApplication::sendEvent(&e, &event);
         };
         const auto *style = e.style();
@@ -26,8 +32,11 @@ private slots:
         turn(-30);
         QCOMPARE(e.contentY(), 1.75 * notch);
         e.setProperty("wheelDuration", 120);
-        turn(120, -10);
+        finger(-10, Qt::ScrollUpdate);
         QCOMPARE(e.contentY(), 1.75 * notch + 10);
+        // The middle button of a pointing stick.
+        finger(-10, Qt::NoScrollPhase);
+        QCOMPARE(e.contentY(), 1.75 * notch + 20);
         if (QGuiApplication::styleHints()->accessibility()->motionPreference() == Qt::MotionPreference::ReducedMotion)
             return;
         e.setContentY(0);
@@ -73,7 +82,7 @@ private slots:
         e.setProperty("scrollSpeed", 0.5);
         auto sideways = [&](int line) {
             const auto point = e.cursorRect({ size_t(line), 2 }).center();
-            QWheelEvent event(point, {}, {}, { 0, -60 }, Qt::NoButton, Qt::ShiftModifier,
+            QWheelEvent event(point, {}, { 0, -8 }, { 0, -60 }, Qt::NoButton, Qt::ShiftModifier,
                 Qt::NoScrollPhase, false);
             QCoreApplication::sendEvent(&e, &event);
         };

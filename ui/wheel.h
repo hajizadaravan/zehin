@@ -51,7 +51,7 @@ private:
         if (event->type() != QEvent::Wheel)
             return false;
         auto *wheel = static_cast<QWheelEvent *>(event);
-        const auto pixels = wheel->pixelDelta();
+        const auto pixels = fingerPixels(*wheel);
         if (!pixels.isNull()) {
             motion.stop();
             // A touchpad keeps Qt's native flicking and momentum. Only tabs

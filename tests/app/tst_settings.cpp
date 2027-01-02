@@ -87,7 +87,7 @@ class SettingsTest : public QObject
         auto turn = [&](const char *name) {
             auto *item = qobject_cast<QQuickItem *>(win.item(name));
             const auto at = item->mapToScene(QPointF(24, 55));
-            QWheelEvent event(at, win.frame->mapToGlobal(at), {}, {0, -60}, Qt::NoButton,
+            QWheelEvent event(at, win.frame->mapToGlobal(at), {0, -8}, {0, -60}, Qt::NoButton,
                               Qt::NoModifier, Qt::NoScrollPhase, false);
             const auto y = item->property("contentY").toDouble();
             QCoreApplication::sendEvent(win.frame, &event);

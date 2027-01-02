@@ -10,7 +10,17 @@
 #include <QScopedValueRollback>
 #include <QStyleHints>
 #include <QVariantAnimation>
+#include <QWheelEvent>
 #include <functional>
+
+// The pixels a finger moved, or nothing for the wheel of a mouse. On Wayland a
+// wheel reports pixels too, so only the source of the event tells them apart.
+inline QPoint fingerPixels(const QWheelEvent &event)
+{
+    const bool wheel = event.source() == Qt::MouseEventNotSynthesized
+        && event.phase() == Qt::NoScrollPhase && !event.angleDelta().isNull();
+    return wheel ? QPoint() : event.pixelDelta();
+}
 
 // Travel is relative to the last frame. A new notch keeps untravelled distance
 // in the same direction, but a reversal starts at what is on screen.
