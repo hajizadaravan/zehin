@@ -714,6 +714,21 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         return take(&format!("{more}{trouble}{how}"), limit);
     }
     free -= fixed;
+    let check = if compact {
+        String::new()
+    } else {
+        m.review_prompt(free, |name, line| {
+            Page::default()
+                .read(m, name, false)
+                .iter()
+                .any(|l| l == line)
+        })
+        .unwrap_or_else(|e| {
+            report(&m.dir, &e);
+            String::new()
+        })
+    };
+    free -= size(&check);
     // The shortest first: what it does not need goes to the longer ones.
     let mut parts = [
         ("About", about, String::new()),
@@ -734,5 +749,5 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         free -= size(text);
     }
     let [(about, _), (project, _), (sessions, _), (waiting, _)] = parts;
-    format!("{about}{global}{more}{how}{project}{local}{sessions}{waiting}{trouble}")
+    format!("{about}{global}{more}{how}{project}{local}{sessions}{waiting}{trouble}{check}")
 }

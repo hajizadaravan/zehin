@@ -979,3 +979,68 @@ fn a_damaged_list_of_proposals_is_started_again() {
     let kept = fs::read_dir(h.dir().join("damaged")).unwrap().count();
     assert_eq!(kept, 1);
 }
+
+#[test]
+fn related_sentences_are_reported_but_never_decided_by_the_agent() {
+    let h = Home::new();
+    h.put("B.md", "The cinema seats 96 people.\n");
+    h.put("Private/.zehin-hidden", "");
+    h.put("Private/A.md", "The cinema seats 48 people.\n");
+    h.page("a", "startup");
+    let note = h.output(&["note", "The cinema seats 84 people.", "--project", "Film"]);
+    assert!(
+        note.contains("B.md:1") && note.contains("zehin contradict"),
+        "{note}"
+    );
+    assert!(!note.contains("48 people"));
+    let target = "Projects/Film/Film.md:1";
+    let command = ["contradict", "B.md:1", target];
+    assert!(h.output(&command).contains("Reported"));
+    assert!(h.output(&command).contains("Already"));
+    assert!(
+        !h.cmd()
+            .args(["contradict", "Private/A.md:1", target])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let m = zehin_memory::Memory::open(&h.state, &h.root).unwrap();
+    assert_eq!(m.decisions(&json!({})).unwrap()["items"], json!([]));
+    assert_eq!(
+        m.conflicts(&json!({})).unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        fs::read_to_string(h.root.join("B.md")).unwrap(),
+        "The cinema seats 96 people.\n"
+    );
+    m.review(0).unwrap();
+    drop(m);
+    assert!(!h.cmd().args(command).output().unwrap().status.success());
+    assert!(
+        !h.output(&["note", "The cinema seats 72 people."])
+            .contains("B.md:1")
+    );
+}
+#[test]
+fn page_requests_only_new_owner_sentences_once() {
+    let h = Home::new();
+    h.put("Draft.md", "Base.\n");
+    h.page("a", "startup");
+    zehin_memory::save(&h.state.join("memory/active.json"), &h.root).unwrap();
+    let path = h.root.join("Draft.md");
+    let saved = zehin_memory::editor_save(&h.state, &path, Some(b"Base.\n")).unwrap();
+    let body = "Base.\nWe use SQLite now.\n";
+    fs::write(&path, body).unwrap();
+    saved(body.as_bytes());
+    assert!(!h.page("b", "compact").contains("SQLite"));
+    assert!(
+        h.page("b", "startup")
+            .contains("Draft.md:2 We use SQLite now.")
+    );
+    assert!(!h.page("a", "startup").contains("SQLite"));
+}

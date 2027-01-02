@@ -124,6 +124,7 @@ You can use all of them yourself, in any terminal.
 | `zehin find "words" "other words"` | finds the sentence that answers, with its note, line, date and author |
 | `zehin note "The server moved to OVH"` | adds a dated line to the note of the project. `--project "Name"` picks another one, `--knowledge "Subject"` and `--person "Name"` a note there. `--said` marks it as your words, `--from <address>` as somebody else's |
 | `zehin note "We use OVH" --replaces "Hetzner"` | does the same and crosses out the old line, see [below](#when-something-changes) |
+| `zehin contradict A.md:12 B.md:4` | reports a possible contradiction between two lines for you to decide |
 | `zehin note --task "Text"` | adds a task |
 | `zehin done "What was done" --open "What waits for you"` | writes the session into the note of the day, and every `--open` into your tasks. A second call in the same session replaces the first |
 | `zehin rules` | all rules, yours and those of the project |
@@ -151,9 +152,9 @@ The opening page leaves crossed out lines and the old words away, and whoever se
 
 ## Who wrote it
 
-Zehin follows every line from one version of a note to the next, so it knows the author even after the line has moved. What was there before you turned memory on counts as yours, and so does what you type in the app.
+Zehin follows every line from one version of a note to the next, so it knows the author even after the line has moved. What you type in the app is yours. Text already there when you turned memory on has no known writer. It keeps its original protections, so an agent still needs your word to replace it.
 
-If two agents worked at the same moment, or something else changed a note, and the author cannot be told for sure, the line counts as changed outside. Zehin does not guess.
+If two agents worked at the same moment, or something else changed a note, and the author cannot be told for sure, the author can be unknown. Zehin holds back uncertain lines just like outside edits.
 
 **What came from outside does not reach the opening page by itself.** A sentence copied from a website could otherwise give orders in every session. The page says how many lines are held back. Text under a heading from outside is held back with it.
 
@@ -167,9 +168,35 @@ The rules you have when you turn memory on are accepted, and so are those you wr
 
 This also concerns your own edits in another editor: Zehin cannot tell them from anybody else's. Agents still find them with `zehin find`, marked as outside.
 
+## When notes disagree
+
+Write `Seats:: 96` in a project note and `Seats:: 84` in another note in the same project. Zehin can compare them without an agent. It ignores Markdown examples in code blocks, properties at the top of the file and crossed-out lines. A dated statement or a dated heading can establish which claim is newer, even if somebody wrote the note about the earlier day last. Where dates leave doubt, you can choose which side to change.
+
+For ordinary sentences, an agent can report a discrepancy. With checks on, a successful `zehin note` can show up to three related passages. After you write new lines in the editor, the next opening page can ask an agent to check them. Turning checks off stops these prompts, suggestions and new agent reports on this computer. Key comparisons and your decisions remain. Zehin starts no model.
+
+Use one-based line numbers relative to the notes folder. If either line contains more than one sentence, give a few exact words from each. An optional `--newer left` or `--newer right` states which one the agent thinks is more recent.
+
+```
+zehin contradict "Projects/Cinema/Plan.md:12" "96 seats" "Daily/2027-01-02.md:4" "84 seats"
+```
+
+Reporting leaves both notes untouched. The owner has three choices.
+
+* **Update** replaces the older value or selected sentence in place. Check the highlighted text first. Zehin declines an ambiguous edit.
+* **Keep both** accepts that combination of values for this key in this project. Another value can still raise a question.
+* **Not a contradiction** dismisses this pair. A changed sentence can raise a new question.
+
+A report disappears from the open list when either sentence disappears. Starting over with a fresh search index leaves decisions in place. An owner can reopen a dismissal or undo an update.
+
+## Two computers
+
+If you already synchronize the folder, include its hidden `.zehin` directory. Each computer writes a separate `memory-<id>.json` there. It contains fingerprints, writer and model labels, times, reports and answers. It contains no note text, previous versions or accepted rules. Treat these files as private. Fingerprints can show when two passages match.
+
+A matching record can supply a writer for display even when it arrives later than the note. Each computer still decides locally what counts as an accepted rule or as safe to put on the opening page. Review outside edits on each computer. A decision can be visible on both while the original wording and the ability to undo remain on the computer with that history.
+
 ## What is remembered beside the notes
 
-On this computer only, in `~/.local/state/zehin/memory/`: the author of each line, the rules you accepted, every change with the text before and after, the page each session was given, and what it searched for and found. It is there so that you can later see why an agent believed something. It contains old text of your notes, also of hidden ones, so keep it as private as the notes. It does not know which files an agent opened by itself.
+On this computer only, in `~/.local/state/zehin/memory/`: the author of each line, your review queue and decisions, the rules you accepted, every change with the text before and after, the page each session was given, and what it searched for and found. It is there so that you can later see why an agent believed something. It contains old text of your notes, also of hidden ones, so keep it as private as the notes. It does not know which files an agent opened by itself.
 
 ## When something breaks
 
@@ -182,14 +209,29 @@ On this computer only, in `~/.local/state/zehin/memory/`: the author of each lin
 - If you rename or move the notes folder, every command says that it is gone until you name the new place once with `zehin setup --folder`. Its history moves along. A copy gets a history of its own that starts with the same authors and rules.
 - An agent is never stopped by a fault in Zehin. The next page says that something failed, and `zehin status` says what.
 
-## Still to come
+## Window integration
 
-In the app:
+The following operations are available to the window through [zehin.h](../crates/ffi/zehin.h). The controls are still to come. An agent has no command to choose a side, dismiss a report or restore a change.
 
-- **Who wrote it, beside the sentence:** **Opus 5.6 · Claude Code, 14:20**, and a list of everything agents wrote, by agent, model or project. If an agent rewrote your sentence, one button brings the old one back.
-- **A sign at an outdated sentence.** When an agent writes down something new, Zehin answers with old sentences that may be about the same thing. Today the agent can say which one is replaced. Later the app will show both at a doubt, and you choose: update, keep both, or not a contradiction. Lines such as `server:: OVH` are compared without any AI.
+Capture a clean base with `z_note_memory_text` when showing a prepared note. Refresh the base after a clean save or reload. Take a second snapshot after typing. Retain both until the worker finishes, discard stale replies and call `z_memory_text_close` once per snapshot. Only the snapshot call needs the editor thread. Never pass the live note to the worker. For an unresolved outside merge, wait for a clean base.
 
-And for programs without a terminal, such as desktop chat apps: a way to read and write the same notes.
+The calls below run on a worker. Pass absolute root and state directories for the active memory. Names of notes are relative UTF-8 paths with forward slashes. Line indices start at zero. A range includes its first UTF-16 column and excludes the last. Times are Unix milliseconds or null. Copy each ZAnswer before the next call returning one on that thread.
+
+| Function | Input and result |
+|---|---|
+| `z_memory_authors` | Note, base and current snapshots. Null current reads disk. Returns `lines` and `runs` with `first`, `count`, `author`. |
+| `z_memory_changes` | List of local agent edits and owner actions, newest first. Items include `id, note, project, author, time, hunks, restorable, reason, undoOf`. Each hunk has `line, before, after`. |
+| `z_memory_restore` | Raw change id. Returns `note, change, undoOf, sharedPending`. Restore that new change to undo the operation. |
+| `z_memory_conflicts` | List of open pairs. Items include `id, source, project, key, left, right, newer, basis`. Source is `key` or `report`. Newer is `left`, `right` or null. Basis is `date`, `written`, `reported` or `unknown`. |
+| `z_memory_decide` | JSON with pair `id` and `action` of `update`, `keep` or `reject`. For update pass the side being changed in `target`, required when order is unknown. To reopen a keep or rejection pass the answer id and `reopen`. Returns `id, action, note, change, sharedPending`. |
+| `z_memory_decisions` | Answers with `id, time, pair, action, target, left, right, change, remote, available, revoked`. Either side can be null on another device. |
+| `z_memory_review` | Pass -1 to read, 0 to turn off or 1 to turn on agent checks. Returns `enabled`. |
+
+List input is a JSON object. Omit fields for defaults. Filter by `note`, `project`, `agent`, `model` or `session`. Pass `limit` from 1 to 200, default 50. Results contain `items` and `next`. Pass a non-null next as `cursor` with the same filters.
+
+An author has `kind` (you, through, agent, outside or unknown), `agent, model, session, time, remote, unsaved, fromBefore`. Keep a pre-existing unknown line unmarked. A remote session is a fingerprint. A side has `note, line, text, from, to, parts, author, date, heading, previous, next`. Text is the complete line. Parts are differing ranges within that line. A decision on another computer can lack highlights when the old text is unavailable.
+
+Finish saving both involved tabs and collect disk changes before a write. Serialize with the editor's save worker, then check disk again and refresh. A false `ok` returns `code` and `message`. Refresh on `stale` or `changed`, retry `busy` later, and show an explanation for `overlap`, `ambiguous`, `rule`, `history_gap`, `missing`, `disabled`, `damaged`, `invalid` or `io`. For `displaced`, another edit was preserved beside the note. Recheck before taking further action. A true `sharedPending` means the local operation succeeded and publication needs another attempt.
 
 ## Several folders
 
@@ -197,7 +239,6 @@ One folder is the memory. Others can be opened and edited as usual, and agents d
 
 ## Not decided
 
-- **Two computers.** Who wrote a line and which rules you accepted are known on one computer only. On a second one that gets the notes through a synchronised folder, your own new lines count as changed outside, and the rules that are there when you turn memory on are accepted as they are. Use the memory on one computer until sync exists.
 - Whether `Daily` notes written on two computers at once merge cleanly in practice.
 - Whether agents say reliably which sentence is replaced. If not, the question moves to the app.
 - Whether search by meaning is worth a download for large folders.

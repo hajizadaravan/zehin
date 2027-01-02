@@ -15,3 +15,7 @@ serde_json = "1"
 jiff = {version="0.2", default-features=false, features=["std","tz-system","tzdb-zoneinfo"]}
 
 tempfile = "3"
+sha2 = "0.10"
+getrandom = "0.4"
+unicode-segmentation = "1"
+unicode-normalization = "0.1"

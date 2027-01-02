@@ -18,8 +18,9 @@ pub struct Memory {
     pub root: PathBuf,
     pub dir: PathBuf,
     pub roles: Roles,
+    pub(super) sharing: shared::Sharing,
     _lock: File,
-    known: HashMap<String, u64>,
+    pub(super) known: HashMap<String, u64>,
     // Notes that went away, and when. They may come back.
     gone: HashMap<String, (u64, i64)>,
     // Old names whose files go once the lists are saved.
@@ -260,6 +261,7 @@ impl Memory {
             root,
             dir,
             roles,
+            sharing: shared::Sharing::default(),
             _lock: lock,
             known,
             gone: HashMap::new(),
@@ -286,6 +288,7 @@ impl Memory {
                 m.accept(&name, &text)?;
             }
             save(&m.dir.join("root.json"), &m.root)?;
+            cache(&m.dir.join("shared-baseline"), b"")?;
             save(&m.dir.join("ready"), &true)?;
         }
         let snapshot = m.dir.join("snapshot.json");
@@ -298,7 +301,11 @@ impl Memory {
                 }
             }
         }
+        m.recover_action()?;
         m.signed()?;
+        if m.dir.join("publish.json").exists() {
+            m.retry_share();
+        }
         Ok(m)
     }
 
@@ -349,15 +356,18 @@ impl Memory {
         list.sort();
         // One after the other they are the steps of one text. The session
         // that had the lock may have seen any of them.
-        let mut chains: Vec<(String, Vec<String>)> = vec![];
-        for (_, note, old, new) in list.iter().map(|(typed, _)| typed.clone()) {
-            match chains.iter_mut().rev().find(|(n, _)| *n == note) {
-                Some((_, texts)) if texts.last() == Some(&old) => texts.push(new),
-                _ => chains.push((note, vec![old, new])),
+        let mut chains: Vec<(String, Vec<String>, i64)> = vec![];
+        for (time, note, old, new) in list.iter().map(|(typed, _)| typed.clone()) {
+            match chains.iter_mut().rev().find(|(n, _, _)| *n == note) {
+                Some((_, texts, t)) if texts.last() == Some(&old) => {
+                    texts.push(new);
+                    *t = time
+                }
+                _ => chains.push((note, vec![old, new], time)),
             }
         }
-        for (note, texts) in chains {
-            if let Err(e) = self.sign(&note, &texts) {
+        for (note, texts, time) in chains {
+            if let Err(e) = self.sign(&note, &texts, time) {
                 report(&self.dir, &e)
             }
         }
@@ -367,7 +377,7 @@ impl Memory {
         Ok(())
     }
 
-    fn sign(&mut self, note: &str, texts: &[String]) -> io::Result<()> {
+    fn sign(&mut self, note: &str, texts: &[String], time: i64) -> io::Result<()> {
         let (Some(first), Some(last)) = (texts.first(), texts.last()) else {
             return Ok(());
         };
@@ -378,7 +388,7 @@ impl Memory {
         let from = match at {
             Some(0) => first,
             Some(i) => {
-                self.claim(note, first, &texts[i])?;
+                self.claim(note, first, &texts[i], time)?;
                 &texts[i]
             }
             None if seen.is_none() => first,
@@ -389,15 +399,18 @@ impl Memory {
             return Ok(());
         }
         self.before_typing(note, from)?;
-        self.typed(note, from, last)
+        self.typed_at(note, from, last, time)
     }
 
     // The session that had the lock has already seen the new text and could
     // not know who wrote it.
-    fn claim(&mut self, note: &str, old: &str, new: &str) -> io::Result<()> {
+    fn claim(&mut self, note: &str, old: &str, new: &str, time: i64) -> io::Result<()> {
         let (text, mut authors) = self.previous(note)?;
         let before = vec![Author::default(); rows(old).count()];
-        let you = Author::named("you");
+        let you = Author {
+            time: Some(time),
+            ..Author::named("you")
+        };
         for (known, mine) in authors
             .iter_mut()
             .zip(follow(old, &before, new, &you, None).authors)
@@ -407,6 +420,7 @@ impl Memory {
             }
         }
         self.remember(note, &text, &authors)?;
+        self.queue_typed(note, new, &authors, you.time);
         self.trust(note, old, new)?;
         self.flush()
     }
@@ -442,9 +456,16 @@ impl Memory {
     }
 
     pub(super) fn typed(&mut self, note: &str, old: &str, new: &str) -> io::Result<()> {
+        self.typed_at(note, old, new, now())
+    }
+
+    fn typed_at(&mut self, note: &str, old: &str, new: &str, time: i64) -> io::Result<()> {
         let root = self.root.clone();
         let by = Observation {
-            author: Author::named("you"),
+            author: Author {
+                time: Some(time),
+                ..Author::named("you")
+            },
             cwd: &root,
             overlap: None,
         };
@@ -499,11 +520,15 @@ impl Memory {
             &serde_json::to_vec(&self.gone)?,
         )?;
         for note in std::mem::take(&mut self.stale) {
+            self.sharing.dirty.insert(note.clone());
             if !self.known.contains_key(&note) && !self.gone.contains_key(&note) {
                 for dir in ["seen", "who"] {
                     optional(fs::remove_file(self.dir.join(dir).join(key(&note))))?;
                 }
             }
+        }
+        if !self.sharing.batch && !self.sharing.dirty.is_empty() {
+            self.retry_share();
         }
         Ok(())
     }
@@ -526,12 +551,15 @@ impl Memory {
         // lines may be lost, which is not worth a wait on every step.
         cache(&seen, text.as_bytes())?;
         cache(&who, &serde_json::to_vec(&runs)?)?;
+        if self.dir.join("ready").exists() {
+            self.sharing.dirty.insert(note.into());
+        }
         self.known.insert(note.into(), checksum);
         self.gone.remove(note);
         Ok(())
     }
 
-    fn previous(&self, note: &str) -> io::Result<(String, Vec<Author>)> {
+    pub(super) fn previous(&self, note: &str) -> io::Result<(String, Vec<Author>)> {
         let id = key(note);
         let Some(checksum) = self.known.get(note) else {
             return Ok(Default::default());
@@ -612,7 +640,21 @@ impl Memory {
                 (String::new(), vec![], &lost)
             }
         };
-        let Change { authors, hunks } = follow(&before, &authors, text, writer, by.overlap);
+        let time = writer.time.unwrap_or_else(now);
+        let stamp = |a: &Author| Author {
+            time: (a.agent != "old").then_some(time),
+            ..a.clone()
+        };
+        let others = by.overlap.map(|(_, o)| {
+            o.iter()
+                .map(|(s, a)| (s.clone(), stamp(a)))
+                .collect::<Vec<_>>()
+        });
+        let overlap = by
+            .overlap
+            .zip(others.as_ref())
+            .map(|((s, _), o)| (s, o.as_slice()));
+        let Change { authors, hunks } = follow(&before, &authors, text, &stamp(writer), overlap);
         let own = by.author.session.as_str();
         for hunk in &hunks {
             let lines = rows(&hunk.after).zip(authors.iter().skip(hunk.at - 1));
@@ -639,14 +681,48 @@ impl Memory {
             } else {
                 "observed"
             };
-            append(
-                &self.dir.join("journal.jsonl"),
-                &json!({"type":"change","id":id,"time":now(),"session":by.author.session,"agent":by.author.agent,"model":by.author.model,"origin":by.author.origin,"cwd":by.cwd,"note":note,"hunks":hunks,"certainty":certainty}),
-                last,
-            )?;
+            // Only a complete, single-writer operation can be attributed
+            // during overlap. A deletion alone carries no evidence.
+            let mut credited = writer;
+            let mut certainty = certainty;
+            if by.overlap.is_some() && hunks.iter().all(|h| !h.after.is_empty()) {
+                let mut lines = hunks.iter().flat_map(|h| {
+                    rows(&h.after)
+                        .zip(authors.iter().skip(h.at - 1))
+                        .filter(|(line, _)| !line.trim().is_empty())
+                        .map(|(_, a)| a)
+                });
+                if let Some(a) = lines.next()
+                    && !a.session.is_empty()
+                    && a.time == Some(time)
+                    && lines.all(|other| other == a)
+                {
+                    credited = a;
+                    certainty = "observed";
+                }
+            }
+            let action = writer.agent == "you" && id.starts_with("owner:");
+            if !action || !self.action_logged(&id)? {
+                append(
+                    &self.dir.join("journal.jsonl"),
+                    &json!({
+                        "type":"change","id":id,"time":time,"pre":shared::hash(&before),
+                        "post":shared::hash(text),"session":credited.session,"agent":credited.agent,
+                        "model":credited.model,"origin":credited.origin,"cwd":by.cwd,
+                        "note":note,"hunks":hunks,"certainty":certainty
+                    }),
+                    last,
+                )?;
+                if action {
+                    actions::checkpoint("append");
+                }
+            }
             let next = serde_json::to_vec(&(note, text, &authors))?;
             cache(&self.dir.join("snapshot.json"), &next)?;
             self.publish(note, text, &authors)?;
+            if writer.agent == "you" && writer.id.is_empty() {
+                self.queue_typed(note, text, &authors, Some(time));
+            }
         } else {
             self.remember(note, text, &authors)?;
         }
@@ -849,6 +925,7 @@ impl Memory {
 
     fn leave(&mut self, note: &str) -> io::Result<()> {
         if let Some(sum) = self.known.remove(note) {
+            self.sharing.dirty.insert(note.into());
             let before = self.previous_text(note);
             self.event(
                 json!({"type":"gone","id":unique(),"time":now(),"note":note,"before":before}),
@@ -958,6 +1035,7 @@ impl Memory {
             sums.entry(*sum).or_default().push(name.clone())
         }
         let mut faults = vec![];
+        self.sharing.batch = true;
         for name in names {
             match self.look(&name, by, &mut missing, &sums, &mut stamps) {
                 Ok(Some(new)) => {
@@ -969,6 +1047,7 @@ impl Memory {
             }
         }
         // One unreadable note must not hide the others.
+        self.sharing.batch = false;
         if let Some(first) = faults.first() {
             let more = match faults.len() {
                 1 => String::new(),

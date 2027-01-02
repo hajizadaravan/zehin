@@ -24,6 +24,8 @@ pub const HELP: &str = "Usage: zehin [folder | note.md]
                   [--project NAME | --knowledge SUBJECT | --person NAME]
        zehin note --task TEXT [--project NAME]
        zehin note --rule TEXT [--project NAME]
+       zehin contradict NOTE:LINE NOTE:LINE [--newer left|right]
+       zehin contradict NOTE:LINE QUOTE NOTE:LINE QUOTE [--newer left|right]
        zehin done TEXT [--open TEXT]... | done --nothing
        zehin project [NAME] | archive NAME
        zehin page [--agent NAME] | rules | approve | status
@@ -41,6 +43,7 @@ pub fn known(cmd: &str) -> bool {
         cmd,
         "find"
             | "note"
+            | "contradict"
             | "done"
             | "project"
             | "archive"
@@ -188,16 +191,22 @@ fn replaced_line(
         }
     };
     let who = &m.authors(note, old)[at];
-    if !owner && (who.owner() || who.origin == "you") {
+    if !owner && (who.owner() || who.origin == "you" || who.withheld() && who.origin.is_empty()) {
         return Err(invalid(&format!(
-            "This is the owner's own word: “{}”. Nothing is saved. Ask them. If they agree, or already said so, add --said",
+            "Replacing “{}” needs the owner's agreement. Nothing is saved. If they agree, or already said so, add --said",
             show(line.trim())
         )));
     }
     Ok(line.into())
 }
 
-fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<String> {
+fn write(
+    m: &mut Memory,
+    cwd: &Path,
+    cmd: &str,
+    args: &[String],
+    candidates: Option<zehin_core::search::ask::Answer>,
+) -> io::Result<String> {
     let o = options(cmd, args)?;
     let mut s = session::current(m, cwd, o.text)?;
     let mut author = s.author.clone();
@@ -221,7 +230,7 @@ fn write(m: &mut Memory, cwd: &Path, cmd: &str, args: &[String]) -> io::Result<S
     } else if cmd == "done" && !o.nothing {
         out += &done(m, cwd, &mut s, author, &o)?
     } else if !o.nothing {
-        out += &note(m, cwd, &mut s, author, &o)?
+        out += &note(m, cwd, &mut s, author, &o, candidates)?
     }
     s.wrote = true;
     s.nothing = o.nothing;
@@ -253,6 +262,7 @@ fn note(
     s: &mut session::Session,
     mut author: Author,
     o: &Options,
+    candidates: Option<zehin_core::search::ask::Answer>,
 ) -> io::Result<String> {
     let day = today();
     let to_list = o.task && o.place.is_none();
@@ -289,6 +299,7 @@ fn note(
         true => format!("- [ ] {text} ({day})"),
         false => entry(&old, &day, &text, o.task),
     };
+    let saved = (note.clone(), author.id.clone());
     let gone = crossed.first().map(|(line, _)| line.trim().to_owned());
     let request = Request {
         author,
@@ -301,6 +312,18 @@ fn note(
     let mut out = save(m, s, request)?;
     if let Some(line) = gone {
         out += &format!("Crossed out there: {line}\n")
+    }
+    if let Some(answer) = candidates
+        && m.reviewable(&saved.0)
+    {
+        let hits = answer
+            .passages
+            .into_iter()
+            .map(|p| (p.path, p.line, p.sentence));
+        match m.suggestions(&saved.0, &saved.1, hits) {
+            Ok(text) => out += &text,
+            Err(e) => report(&m.dir, &e),
+        }
     }
     Ok(out)
 }
@@ -534,7 +557,21 @@ fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> i
         }
         "archive" if rest.len() == 1 => places::archive(&mut m, &rest[0]),
         "page" => page(&mut m, &cwd, rest),
-        "note" | "done" => write(&mut m, &cwd, cmd, rest),
+        "contradict" => m.contradict(rest),
+        "note" | "done" => {
+            let mut candidates = None;
+            if cmd == "note" && m.review_enabled().unwrap_or(false) {
+                let o = options(cmd, rest)?;
+                if !o.task && !o.rule && o.replaces.is_none() && o.from.is_none() {
+                    let root = m.root.clone();
+                    drop(m);
+                    candidates =
+                        find::ask(&root, &state, &[o.text.chars().take(300).collect()]).ok();
+                    m = Memory::open(&state, &folder)?;
+                }
+            }
+            write(&mut m, &cwd, cmd, rest, candidates)
+        }
         "rules" if rest.is_empty() => Ok(page::rules(&m, &cwd)),
         "status" if rest.is_empty() => session::status(&m),
         _ => Err(invalid(HELP)),

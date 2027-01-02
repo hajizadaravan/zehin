@@ -198,6 +198,7 @@ fn only_the_owners_word_replaces_the_owners_word() {
         error.contains("--said") && error.contains("Price: 240"),
         "{error}"
     );
+    assert!(!error.contains("owner's own word"), "{error}");
     assert_eq!(text(&h, "Projects/Shop/Shop.md"), "- Price: 240\n");
     h.output(&[&args[..], &["--said"]].concat());
     assert!(text(&h, "Projects/Shop/Shop.md").contains("~~Price: 240~~"));

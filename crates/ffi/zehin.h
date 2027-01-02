@@ -62,6 +62,25 @@ ZText z_error(void);
 // Question and answer are JSON. `accept` does it, and answers with the note to
 // show first. Valid until the next call on this thread.
 ZAnswer z_first_day(ZText wish, bool accept);
+// Snapshot a prepared note on its thread. Keep the clean base and the
+// latest editor text alive until the worker returns. Free on either thread.
+typedef struct ZMemoryText ZMemoryText;
+ZMemoryText *z_note_memory_text(const ZNote *);
+void z_memory_text_close(ZMemoryText *);
+
+// Worker only. Absolute root and state, relative Markdown note, zero-based
+// lines and half-open UTF-16 columns. See docs/memory.md for JSON fields.
+// Copy the answer before the next answer on this thread. Null current reads
+// disk. Save and collect both notes before a decision or a restore.
+ZAnswer z_memory_authors(ZText root, ZText state, ZText note,
+                         const ZMemoryText *base, const ZMemoryText *current);
+ZAnswer z_memory_changes(ZText root, ZText state, ZText query);
+ZAnswer z_memory_restore(ZText root, ZText state, ZText change);
+ZAnswer z_memory_conflicts(ZText root, ZText state, ZText query);
+ZAnswer z_memory_decisions(ZText root, ZText state, ZText query);
+ZAnswer z_memory_decide(ZText root, ZText state, ZText choice);
+ZAnswer z_memory_review(ZText root, ZText state, int32_t mode); // -1 read, 0 off, 1 on
+
 bool z_agents_ask(ZText root);
 bool z_agents_need(ZText root, ZText folder); // it holds the rules or the note about the owner
 // Called once, on the thread that failed, right before the program ends.

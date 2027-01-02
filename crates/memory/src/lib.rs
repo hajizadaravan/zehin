@@ -4,8 +4,11 @@
 
 //! A folder's local history. Hold the folder lock from observation through
 //! publication, including the recovery of an interrupted request.
+mod actions;
 pub mod history;
 pub mod replaced;
+mod review;
+mod shared;
 pub mod starter;
 mod store;
 mod write;

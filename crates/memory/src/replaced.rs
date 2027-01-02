@@ -43,7 +43,7 @@ pub fn crossed_out(line: &str) -> Option<String> {
 }
 
 // The day a line begins with, and the rest of it.
-fn dated(line: &str) -> (Option<&str>, &str) {
+pub(super) fn dated(line: &str) -> (Option<&str>, &str) {
     let (_, text) = split(line);
     match text.split_once(" · ") {
         Some((day, rest)) if is_day(day) => (Some(day), rest),

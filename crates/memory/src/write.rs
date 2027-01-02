@@ -329,6 +329,13 @@ impl Memory {
             let current = optional(fs::read_to_string(&path))?;
             let text = current.as_deref().unwrap_or_default();
             let base = p.base.as_deref().unwrap_or_default();
+            if !p.request.crossed.is_empty()
+                && text != p.after
+                && text != base
+                && !p.request.arrived(base, text)
+            {
+                return Err(invalid("The sentence changed during replacement"));
+            }
             if text == p.after {
                 self.record(&note, text, &by)?;
             } else {

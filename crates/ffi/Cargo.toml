@@ -17,3 +17,6 @@ zehin-math = { path = "../math" }
 zehin-memory = { path = "../memory" }
 zehin-agent = { path = "../agent" }
 serde_json = {version="1",features=["raw_value"]}
+
+[dev-dependencies]
+tempfile = "3"

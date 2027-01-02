@@ -18,6 +18,12 @@ pub struct Author {
     pub approved: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub origin: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<i64>,
+    #[serde(skip)]
+    pub remote: bool,
+    #[serde(skip)]
+    pub unsaved: bool,
 }
 
 impl Author {
@@ -70,7 +76,7 @@ pub fn agent_name(id: &str) -> &str {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Hunk {
     pub at: usize,
     pub before: String,
@@ -313,6 +319,14 @@ pub fn follow(
             }
         })
         .collect();
+    // A lone byte order mark has no row, but still needs a reversible edit.
+    if old != new && (old == "\u{feff}" || new == "\u{feff}") {
+        hunks = vec![Hunk {
+            at: 1,
+            before: old.into(),
+            after: new.into(),
+        }];
+    }
     Change { authors, hunks }
 }
 
