@@ -246,6 +246,13 @@ WindowFrame {
             onClosed: destroy()
         }
     }
+    Connections {
+        target: Workspace.memory
+        function onActiveChanged() {
+            if (!Workspace.memory.active && (window.mode === "memory" || window.mode === "agents"))
+                window.showNotes()
+        }
+    }
     Sidebar {
         id: sidebar
         anchors.top: parent.top
@@ -253,8 +260,10 @@ WindowFrame {
         width: Style.sidebar
         x: Style.sidebar * (window.shown - 1)
         visible: window.mode !== "settings" && (window.sidebarVisible || window.hiding)
+        page: window.mode
         onSettings: window.showSettings("general")
         onTrash: window.mode = "trash"
+        onMemory: window.mode = "memory"
         onHideSidebar: Settings.sidebarShown = false
         onChooseFolder: window.chooseFolder()
         held: window.held
@@ -340,7 +349,18 @@ WindowFrame {
         anchors.fill: parent
         // Show the shelf once it can take focus and play its arrival.
         onLoaded: (item as Item).visible = true
-        sourceComponent: window.mode === "trash" ? trash : window.mode === "drafts" ? drafts : null
+        sourceComponent: window.mode === "trash" ? trash
+            : window.mode === "drafts" ? drafts
+            : window.mode === "memory" ? memoryPage : null
+    }
+    Component {
+        id: memoryPage
+        MemoryView {
+            objectName: "memoryView"
+            visible: false
+            lag: window.lag
+            onOpened: window.showNotes()
+        }
     }
     Component {
         id: trash

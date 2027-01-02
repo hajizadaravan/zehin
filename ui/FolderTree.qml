@@ -12,6 +12,7 @@ ListView {
     ScrollWheel { view: tree }
     objectName: "folderTree"
     readonly property bool inNewTab: !Settings.sameTab
+    property bool active: true
     signal selected()
     // The row a menu hangs from.
     property Item held
@@ -56,8 +57,8 @@ ListView {
     // out of the page when the last one cannot be seen.
     property string marked
     function mark() {
-        const path = Workspace.tabs.path
-        const row = rowOf(path)
+        const path = active ? Workspace.tabs.path : ""
+        const row = path ? rowOf(path) : null
         const from = sheet.target
         if (!Window.window?.visible) sheet.rest(row)
         else if (path === marked) {
@@ -70,10 +71,12 @@ ListView {
         else sheet.leave(Qt.rect(width, row.y, 0, row.height), row)
         marked = path
     }
+    onActiveChanged: mark()
     // Its folder may still be about to open.
     function forget() {
-        if (marked === Workspace.tabs.path) return
-        marked = Workspace.tabs.path
+        const target = active ? Workspace.tabs.path : ""
+        if (marked === target) return
+        marked = target
         sheet.rest(null)
     }
     Glide {
@@ -180,7 +183,8 @@ ListView {
         required property int depth
         required property int childCount
         required property bool apart
-        readonly property bool selected: path === Workspace.tabs.path
+        required property bool outdated
+        readonly property bool selected: tree.active && path === Workspace.tabs.path
         // Rows under the edge are uncovered or covered as it passes.
         readonly property bool moving: tree.ahead > 0 && tree.folder >= 0
         readonly property bool below: moving && index > tree.folder + tree.inside
@@ -196,7 +200,7 @@ ListView {
         rightPadding: 12
         Accessible.role: Accessible.TreeItem
         Accessible.expanded: expanded
-        Accessible.description: apart ? qsTr("Hidden from agents") : ""
+        Accessible.description: [apart ? qsTr("Hidden from agents") : "", outdated ? qsTr("Has outdated sentence") : ""].filter(s => s).join(" · ")
         Accessible.selected: selected
         foreground: selected || hovered || tree.held === row ? Style.ink : Style.ink2
         fill: tree.held === row ? Style.link : selected ? sheet.going && sheet.target === row ? Style.clear : Style.page : down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
@@ -218,6 +222,13 @@ ListView {
                 font: row.isFolder ? Style.buttonFont : row.selected ? Style.type(13,600,100) : Style.bodyFont
             }
             Icon { objectName: "apart"; visible: row.apart; name: "hide"; size: Style.smallIcon; color: Style.ink3 }
+            Rectangle {
+                objectName: "outdatedDot"
+                visible: !row.isFolder && row.outdated
+                Layout.preferredWidth: 8
+                Layout.preferredHeight: 8
+                color: Style.hot
+            }
             Label {
                 visible: row.isFolder
                 text: String(row.childCount)

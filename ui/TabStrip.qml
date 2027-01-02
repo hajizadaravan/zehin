@@ -217,9 +217,23 @@ Item {
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 7
-                Icon { anchors.verticalCenter: parent.verticalCenter; name: special.kind === "trash" ? "trash" : special.kind === "drafts" ? "note" : special.kind === "setup" ? "mem" : "gear"; size: Style.smallIcon }
-                Label { anchors.verticalCenter: parent.verticalCenter; text: special.kind === "trash" ? qsTr("Trash") : special.kind === "drafts" ? qsTr("Unsaved text")
-                    : special.kind === "setup" ? qsTr("Second brain") : qsTr("Settings"); font: Style.actionFont }
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: special.kind === "trash" ? "trash"
+                        : special.kind === "drafts" ? "note"
+                        : special.kind === "setup" || special.kind === "memory" ? "mem"
+                        : special.kind === "agents" ? "agent" : "gear"
+                    size: Style.smallIcon
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: special.kind === "trash" ? qsTr("Trash")
+                        : special.kind === "drafts" ? qsTr("Unsaved text")
+                        : special.kind === "setup" ? qsTr("Second brain")
+                        : special.kind === "memory" ? qsTr("Memory")
+                        : special.kind === "agents" ? qsTr("Agents") : qsTr("Settings")
+                    font: Style.actionFont
+                }
                 IconButton { width: 20; height: 20; name: "x"; onPage: true; text: qsTr("Close tab"); size: Style.chevron; onClicked: strip.selected() }
             }
         }

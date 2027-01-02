@@ -986,6 +986,10 @@
         <source>Hidden from agents</source>
         <translation>Agentlərdən gizli</translation>
     </message>
+    <message>
+        <source>Has outdated sentence</source>
+        <translation>Köhnəlmiş cümləsi var</translation>
+    </message>
 </context>
 <context>
     <name>General</name>
@@ -1462,6 +1466,97 @@
     <message>
         <source>Could not complete this memory action. Try again.</source>
         <translation>Bu yaddaş əməliyyatını tamamlamaq olmadı. Yenidən cəhd et.</translation>
+    </message>
+</context>
+<context>
+    <name>MemoryView</name>
+    <message>
+        <source>Memory</source>
+        <translation>Yaddaş</translation>
+    </message>
+    <message>
+        <source>Waiting for decision</source>
+        <translation>Qərar gözləyir</translation>
+    </message>
+    <message>
+        <source>A newer note disagrees with an older one. Nothing changes until you choose.</source>
+        <translation>Yeni qeyd köhnəsi ilə düz gəlmir. Sən seçməyincə mətn dəyişmir.</translation>
+    </message>
+    <message>
+        <source>When two notes disagree, both sentences appear here for you to decide.</source>
+        <translation>İki qeyd bir-biri ilə düz gəlməyəndə qərar verməyin üçün hər iki cümlə burada görünür.</translation>
+    </message>
+    <message>
+        <source>Show more</source>
+        <translation>Daha çox göstər</translation>
+    </message>
+    <message>
+        <source>Decisions made</source>
+        <translation>Verilmiş qərarlar</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>%1 qeydini aç</translation>
+    </message>
+    <message>
+        <source>newer</source>
+        <translation>daha yeni</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>%1 ilə yenilə</translation>
+    </message>
+    <message>
+        <source>Update “%1”</source>
+        <translation>“%1” qeydini yenilə</translation>
+    </message>
+    <message>
+        <source>Update “%1” to %2</source>
+        <translation>“%1” qeydini %2 ilə yenilə</translation>
+    </message>
+    <message>
+        <source>Keep both</source>
+        <translation>İkisi də qalsın</translation>
+    </message>
+    <message>
+        <source>Not a contradiction</source>
+        <translation>Ziddiyyət deyil</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>yeniləndi</translation>
+    </message>
+    <message>
+        <source>Kept both (reopened)</source>
+        <translation>ikisi də qaldı (yenidən açıldı)</translation>
+    </message>
+    <message>
+        <source>Kept both</source>
+        <translation>ikisi də qaldı</translation>
+    </message>
+    <message>
+        <source>Dismissed (reopened)</source>
+        <translation>ziddiyyət deyil (yenidən açıldı)</translation>
+    </message>
+    <message>
+        <source>Reopened</source>
+        <translation>yenidən açıldı</translation>
+    </message>
+    <message>
+        <source>From another computer</source>
+        <translation>Başqa kompüterdən</translation>
+    </message>
+    <message>
+        <source>Text no longer available</source>
+        <translation>Mətn artıq əlçatan deyil</translation>
+    </message>
+    <message>
+        <source>Reopen</source>
+        <translation>Yenidən aç</translation>
+    </message>
+    <message>
+        <source>%1 → %2</source>
+        <translation>%1 → %2</translation>
     </message>
 </context>
 <context>
@@ -2049,6 +2144,14 @@
         <translation>Yeni qeyd</translation>
     </message>
     <message>
+        <source>Memory</source>
+        <translation>Yaddaş</translation>
+    </message>
+    <message>
+        <source>Memory (%1)</source>
+        <translation>Yaddaş (%1)</translation>
+    </message>
+    <message>
         <source>Folders</source>
         <translation>Qovluqlar</translation>
     </message>
@@ -2190,12 +2293,20 @@
         <translation>Saxlanmamış mətn</translation>
     </message>
     <message>
+        <source>Memory</source>
+        <translation>Yaddaş</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Ayarlar</translation>
     </message>
     <message>
         <source>Second brain</source>
         <translation>İkinci beyin</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agentlər</translation>
     </message>
     <message>
         <source>New note</source>

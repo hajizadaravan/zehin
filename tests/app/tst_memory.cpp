@@ -290,6 +290,73 @@ class MemoryWindowTest : public QObject
         QVERIFY(notes.read("Projects/Cinema/Plan.md").contains("Seats:: 90"));
         QVERIFY(!win.workspace->memory()->error().isEmpty());
     }
+
+    void memorySidebarBadgeTreeDotsPageButtonsAndReopen()
+    {
+        Folder notes;
+        notes.write("Projects/Cinema/Plan.md", "## 2026-01-01\nSeats:: 96\nHold:: 15 min\n");
+        notes.write("Projects/Cinema/Today.md", "## 2027-01-02\nSeats:: 84\nHold:: 10 min\n");
+        notes.write("Projects/Cinema/Clean.md", "No contradictions here.\n");
+        runZehin({"setup", "--folder", notes.file(""), "--apply"});
+
+        Window win;
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), 2);
+
+        // Sidebar Memory entry with yellow count badge and folder tree yellow squares.
+        auto *memNav = seek(win.frame->contentItem(), "memoryNav");
+        auto *badge = seek(win.frame->contentItem(), "memoryBadge");
+        QVERIFY(memNav && memNav->isVisible());
+        QVERIFY(badge && badge->isVisible());
+        win.workspace->tree()->reveal("Projects/Cinema/Plan.md");
+        const int planIdx = win.workspace->tree()->indexOf("Projects/Cinema/Plan.md");
+        const int cleanIdx = win.workspace->tree()->indexOf("Projects/Cinema/Clean.md");
+        QVERIFY(planIdx >= 0 && cleanIdx >= 0);
+        QCOMPARE(win.workspace->tree()->data(win.workspace->tree()->index(planIdx), TreeModel::Outdated).toBool(), true);
+        QCOMPARE(win.workspace->tree()->data(win.workspace->tree()->index(cleanIdx), TreeModel::Outdated).toBool(), false);
+
+        // Open the Memory page from the sidebar.
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          memNav->mapToScene(memNav->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.frame->property("mode").toString(), QString("memory"));
+        auto *memView = qobject_cast<QQuickItem *>(win.item("memoryView"));
+        QVERIFY(memView && memView->isVisible());
+        QTRY_VERIFY(seek(memView, "memoryPair-0") && seek(memView, "memoryBand-0"));
+        QVERIFY(seek(memView, "memoryBand-0")->isVisible());
+
+        // Click Keep both on pair 0 -> moves into Decisions made, with a Reopen button.
+        auto *keep0 = seek(memView, "memoryKeep-0");
+        QVERIFY(keep0 && keep0->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          keep0->mapToScene(keep0->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), 1);
+        QTRY_COMPARE(win.workspace->memory()->decisions().size(), 1);
+        QTRY_VERIFY(seek(memView, "reopenDecision-0") && seek(memView, "reopenDecision-0")->isVisible());
+
+        // Reopen the kept decision -> returns to open conflicts (count back to 2).
+        auto *reopen0 = seek(memView, "reopenDecision-0");
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          reopen0->mapToScene(reopen0->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), 2);
+
+        // Resolve both remaining pairs (one via Reject, one via Update) -> empty state sentence appears.
+        auto *reject0 = seek(memView, "memoryReject-0");
+        QVERIFY(reject0 && reject0->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          reject0->mapToScene(reject0->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), 1);
+
+        auto *update0 = seek(memView, "memoryUpdate-0");
+        QVERIFY(update0 && update0->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          update0->mapToScene(update0->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), 0);
+        QVERIFY(!badge->isVisible());
+        QCOMPARE(win.workspace->tree()->data(win.workspace->tree()->index(planIdx), TreeModel::Outdated).toBool(), false);
+        auto *summary = seek(memView, "memorySummary");
+        QVERIFY(summary && summary->property("text").toString().contains("When two notes disagree"));
+    }
 };
 
 QTEST_MAIN(MemoryWindowTest)

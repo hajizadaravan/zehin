@@ -11,9 +11,11 @@ Item {
     id: side
     signal settings()
     signal trash()
+    signal memory()
     signal hideSidebar()
     signal chooseFolder()
     signal selected()
+    property string page: "notes"
     property Item held
     // The logo stands still while the sidebar slides, so it is drawn elsewhere.
     property bool moving
@@ -130,9 +132,70 @@ Item {
             onClicked: Workspace.newNote()
         }
     }
+    Column {
+        id: memoryNavGroup
+        visible: Workspace.memory.active && !side.searching
+        anchors.top: filterBar.bottom
+        anchors.topMargin: 10
+        anchors.left: parent.left
+        anchors.leftMargin: 8
+        anchors.right: parent.right
+        spacing: 2
+
+        Pressable {
+            id: memoryEntry
+            objectName: "memoryNav"
+            readonly property bool selected: side.page === "memory"
+            width: parent.width
+            height: Style.row
+            leftPadding: 8
+            rightPadding: 12
+            text: qsTr("Memory")
+            Accessible.name: Workspace.memory.conflictCount > 0
+                ? qsTr("Memory (%1)").arg(Workspace.memory.conflictCount)
+                : qsTr("Memory")
+            Accessible.selected: selected
+            foreground: selected || hovered ? Style.ink : Style.ink2
+            fill: selected ? Style.page : down ? Style.ground3 : hovered ? Style.ground2 : Style.clear
+            background: Rectangle {
+                color: memoryEntry.fill
+                topLeftRadius: Style.radius
+                bottomLeftRadius: Style.radius
+            }
+            onClicked: side.memory()
+            contentItem: RowLayout {
+                spacing: 10
+                Icon {
+                    name: "mem"
+                    color: memoryEntry.selected || memoryEntry.hovered ? Style.ink : Style.ink2
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: memoryEntry.text
+                    color: memoryEntry.foreground
+                    font: memoryEntry.selected ? Style.type(13, 600, 100) : Style.mediumFont
+                }
+                Rectangle {
+                    objectName: "memoryBadge"
+                    visible: Workspace.memory.conflictCount > 0
+                    Layout.preferredWidth: Math.max(18, memCount.implicitWidth + 10)
+                    Layout.preferredHeight: 17
+                    radius: Style.smallRadius
+                    color: Style.hot
+                    Label {
+                        id: memCount
+                        anchors.centerIn: parent
+                        text: String(Workspace.memory.conflictCount)
+                        font: Style.type(11, 640, 100)
+                        color: Style.hotInk
+                    }
+                }
+            }
+        }
+    }
     RowLayout {
         id: tools
-        anchors.top: filterBar.bottom
+        anchors.top: memoryNavGroup.visible ? memoryNavGroup.bottom : filterBar.bottom
         anchors.topMargin: 14
         anchors.left: parent.left
         anchors.right: parent.right
@@ -192,6 +255,7 @@ Item {
     FolderTree {
         id: tree
         visible: !side.searching
+        active: side.page === "notes"
         anchors.top: tools.bottom
         anchors.topMargin: 4
         anchors.left: parent.left

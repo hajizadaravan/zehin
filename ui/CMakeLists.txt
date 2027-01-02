@@ -18,6 +18,7 @@ qt_add_qml_module(zehin_ui
         ShelfView.qml
         TrashView.qml
         DraftsView.qml
+        MemoryView.qml
         Sidebar.qml
         FolderTree.qml
         Hits.qml
