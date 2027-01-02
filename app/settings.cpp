@@ -330,6 +330,12 @@ QString Settings::version() const
     return ZEHIN_VERSION;
 }
 
+QString Settings::nameOf(const QString &version)
+{
+    const auto name = version.section('.', 0, 1);
+    return version.endsWith("-alpha") ? name + " Alpha" : version.endsWith("-beta") ? name + " Beta" : name;
+}
+
 void Settings::showSource()
 {
     if (!QDesktopServices::openUrl(QUrl(QStringLiteral(ZEHIN_SOURCE))))

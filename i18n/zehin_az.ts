@@ -72,12 +72,12 @@
         <translation>Versiya %1</translation>
     </message>
     <message>
-        <source>Alpha release. Keep a backup of your notes.</source>
-        <translation>Alfa sınaq versiyasıdır. Qeydlərinin ehtiyat nüsxəsini saxla.</translation>
+        <source>Keep a backup of your notes.</source>
+        <translation>Qeydlərinin ehtiyat nüsxəsini saxla.</translation>
     </message>
     <message>
-        <source>A Markdown notebook for Linux and Windows</source>
-        <translation>Linux və Windows üçün Markdown qeyd dəftəri</translation>
+        <source>Zehin %1</source>
+        <translation>Zehin %1</translation>
     </message>
     <message>
         <source>Source code</source>

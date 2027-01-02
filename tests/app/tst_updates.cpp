@@ -142,6 +142,9 @@ class UpdatesTest : public QObject
         QCOMPARE(latest(rows, "0.1.2701.70")->version, "0.1.2701.98");
         QVERIFY(latest(rows, "0.1.2701.100-alpha")->version.isEmpty());
         QVERIFY(latest(rows, "0.1.2702.101-alpha")->version.isEmpty());
+        // The build number starts over with the month.
+        QCOMPARE(latest(feed({"0.1.2702.1-alpha"}), "0.1.2701.93-alpha")->version, "0.1.2702.1-alpha");
+        QVERIFY(latest(rows, "0.1.2702.1-alpha")->version.isEmpty());
         QVERIFY(latest(feed({}), "0.1.2701.70-alpha")->version.isEmpty());
         QVERIFY(!latest("not xml", "0.1.2701.70-alpha"));
         QVERIFY(!latest(rows.chopped(1), "0.1.2701.70-alpha"));

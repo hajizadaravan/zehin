@@ -355,6 +355,13 @@ class SettingsTest : public QObject
         QCOMPARE(item->property(property.toUtf8()), expected);
     }
 
+    void theShortNameStandsBesideTheWholeNumber()
+    {
+        QCOMPARE(Settings::nameOf("0.1.2701.93-alpha"), "0.1 Alpha");
+        QCOMPARE(Settings::nameOf("0.3.2703.18-beta"), "0.3 Beta");
+        QCOMPARE(Settings::nameOf("1.0.2704.2"), "1.0");
+    }
+
     void everyTextIsTranslated()
     {
 #ifndef ZEHIN_TRANSLATED

@@ -28,9 +28,8 @@ QtObject {
     readonly property bool busy: Updates.state === Updates.Checking || Updates.state === Updates.Downloading
                                  || Updates.state === Updates.Installing
     readonly property var rows: [
-        {group:qsTr("Zehin"),key:"version",label:qsTr("Version %1").arg(Settings.version),
-         hint:Settings.version.endsWith("-alpha") ? qsTr("Alpha release. Keep a backup of your notes.")
-              : qsTr("A Markdown notebook for Linux and Windows"),kind:"action",action:qsTr("Source code")},
+        {group:qsTr("Zehin"),key:"version",label:qsTr("Zehin %1").arg(Settings.versionName),
+         hint:qsTr("Version %1").arg(Settings.version) + (Settings.version.endsWith("-alpha") ? ". " + qsTr("Keep a backup of your notes.") : ""),kind:"action",action:qsTr("Source code")},
         {key:"license",label:qsTr("Mozilla Public License 2.0"),kind:"action",action:qsTr("Read license")},
         {group:qsTr("Updates"),key:"updates",label:qsTr("Zehin updates"),keywords:qsTr("Check for updates"),hint:updateHint,kind:"action",
          disabled:busy,action:Updates.replaced ? qsTr("Restart Zehin") : busy ? qsTr("Please wait…")

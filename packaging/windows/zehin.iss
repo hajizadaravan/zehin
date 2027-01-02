@@ -2,6 +2,10 @@
 ; License, v. 2.0. If a copy of the MPL was not distributed with this
 ; file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+; The name people see, 0.1 for 0.1.2701.93-alpha. The whole number stands beside it.
+#define Rest Copy(AppVersion, Pos(".", AppVersion) + 1)
+#define ShortName Copy(AppVersion, 1, Pos(".", AppVersion) + Pos(".", Rest) - 1)
+
 [Setup]
 AppId=Zehin
 AppName=Zehin
@@ -47,10 +51,10 @@ Name: "az"; MessagesFile: "Azerbaijani.isl"
 en.SelectTasksLabel2=Choose how you want to open Zehin.
 az.SelectTasksLabel2=Zehin-i necə açmaq istədiyinizi seçin.
 #if Pos("-alpha", AppVersion) > 0
-en.WelcomeLabel1=Welcome to Zehin Alpha
-az.WelcomeLabel1=Zehin Alpha-ya xoş gəlmisiniz
-en.WelcomeLabel2=This is a test version of Zehin. Keep a backup of your notes while you try it.%n%nSetup will install Zehin {#AppVersion} for your Windows account.
-az.WelcomeLabel2=Bu, Zehin-in sınaq versiyasıdır. Sınaq müddətində qeydlərinizin ehtiyat nüsxəsini saxlayın.%n%nZehin {#AppVersion} yalnız sizin Windows hesabınız üçün quraşdırılacaq.
+en.WelcomeLabel1=Welcome to Zehin {#ShortName} Alpha
+az.WelcomeLabel1=Zehin {#ShortName} Alpha-ya xoş gəlmisiniz
+en.WelcomeLabel2=This is a test version of Zehin. Keep a backup of your notes while you try it.%n%nSetup will install version {#AppVersion} for your Windows account.
+az.WelcomeLabel2=Bu, Zehin-in sınaq versiyasıdır. Sınaq müddətində qeydlərinizin ehtiyat nüsxəsini saxlayın.%n%n{#AppVersion} versiyası yalnız sizin Windows hesabınız üçün quraşdırılacaq.
 #endif
 
 [CustomMessages]

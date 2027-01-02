@@ -52,6 +52,7 @@ class Settings : public QObject
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY changed)
     Q_PROPERTY(QVariantList commands READ commands NOTIFY changed)
     Q_PROPERTY(QString version READ version CONSTANT)
+    Q_PROPERTY(QString versionName READ versionName CONSTANT)
     Q_PROPERTY(QString licenses READ licenses CONSTANT)
   public:
     explicit Settings(QObject *parent);
@@ -62,6 +63,9 @@ class Settings : public QObject
 
     QVariantList commands() const;
     QString version() const;
+    // What people call it: 0.1 Alpha for 0.1.2701.93-alpha.
+    static QString nameOf(const QString &version);
+    QString versionName() const { return nameOf(version()); }
     static bool automaticUpdatesAllowed();
     QString licenses() const;
     bool mathFaces() const;
