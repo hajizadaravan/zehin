@@ -22,7 +22,7 @@ WindowFrame {
         if (mode !== "notes") view.editor.note = null
     }
     readonly property bool confirmDeletion: Settings.askBeforeDeleting
-    property bool side: true
+    readonly property bool side: Settings.sidebarShown
     // The list of notes slides out when it is hidden. Settings leave at once.
     property bool hidden: false
     readonly property bool hiding: sliding && hidden
@@ -252,7 +252,7 @@ WindowFrame {
         visible: window.mode !== "settings" && (window.sidebarVisible || window.hiding)
         onSettings: window.showSettings("general")
         onTrash: window.mode = "trash"
-        onHideSidebar: window.side = false
+        onHideSidebar: Settings.sidebarShown = false
         onChooseFolder: window.chooseFolder()
         held: window.held
         moving: window.sliding
@@ -270,7 +270,7 @@ WindowFrame {
         name: "logo"
         size: Style.logo
         foreground: window.hiding ? Style.clear : Style.ink
-        onClicked: window.hasFolder ? window.side = true : window.chooseFolder()
+        onClicked: window.hasFolder ? Settings.sidebarShown = true : window.chooseFolder()
     }
     // The logo stays while the rest of the sidebar slides away under it.
     Rectangle {
@@ -569,7 +569,7 @@ WindowFrame {
         Workspace.tabs.current = (Workspace.tabs.current + 1) % Workspace.tabs.count
         window.showNotes()
     } }
-    Command { keys: Settings.shortcuts.sidebar; onActivated: window.side = !window.side }
+    Command { keys: Settings.shortcuts.sidebar; onActivated: Settings.sidebarShown = !window.side }
     Command { keys: Settings.shortcuts.theme; onActivated: window.toggleTheme() }
     Command { keys: Settings.shortcuts.reading; enabled: window.writing; onActivated: window.reading = !window.reading }
     Command { keys: Settings.shortcuts.back; onActivated: { Workspace.tabs.back(); window.showNotes() } }
@@ -577,7 +577,7 @@ WindowFrame {
     Command { keys: Settings.shortcuts.openFolder; onActivated: window.chooseFolder() }
     Command { keys: Settings.shortcuts.filter; enabled: window.hasFolder; onActivated: {
         window.showNotes()
-        window.side = true
+        Settings.sidebarShown = true
         sidebar.focusSearch()
     } }
     Command { keys: Settings.shortcuts.quickOpen; enabled: window.hasFolder; onActivated: goTo.opened ? goTo.close() : goTo.open() }

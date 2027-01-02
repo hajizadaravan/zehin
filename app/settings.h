@@ -23,6 +23,7 @@ class Settings : public QObject
     Q_PROPERTY(QString theme MEMBER theme NOTIFY changed)
     Q_PROPERTY(QString palette MEMBER palette NOTIFY changed)
     Q_PROPERTY(int density MEMBER density NOTIFY changed)
+    Q_PROPERTY(bool sidebarShown MEMBER sidebarShown NOTIFY changed)
     Q_PROPERTY(int sidebarWidth MEMBER sidebarWidth NOTIFY changed)
     Q_PROPERTY(bool toolbar MEMBER toolbar NOTIFY changed)
     Q_PROPERTY(bool statusBar MEMBER statusBar NOTIFY changed)
@@ -94,6 +95,7 @@ class Settings : public QObject
     QString theme = "system";
     QString palette = "ink";
     int density = 30;
+    bool sidebarShown = true;
     int sidebarWidth = 236;
     bool toolbar = true;
     bool statusBar = true;

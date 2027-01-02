@@ -69,6 +69,7 @@ class Motion : public QObject
     {
         auto *frame = win.frame;
         auto *tabs = win.workspace->tabs();
+        auto *preferences = win.workspace->settings();
         auto *tree = win.workspace->tree();
         const auto item = [frame](const char *name) { return seek(frame->contentItem(), name); };
         const auto click = [frame](QQuickItem *on, QPointF at, Qt::MouseButton button = Qt::LeftButton) {
@@ -93,8 +94,8 @@ class Motion : public QObject
             click(setting, {setting->width() - fromRight, setting->height() / 2});
         };
         return {
-            {"hide the sidebar", [=] { frame->setProperty("side", false); }},
-            {"show the sidebar", [=] { frame->setProperty("side", true); }},
+            {"hide the sidebar", [=] { preferences->setProperty("sidebarShown", false); }},
+            {"show the sidebar", [=] { preferences->setProperty("sidebarShown", true); }},
             {"another tab", [=] { tabs->setCurrent(2); }},
             {"open a note", [=] { tabs->open("Site/Box.md"); }},
             {"open a callout", [=, &win] { click(win.editor, {side(), line(2)}); }},

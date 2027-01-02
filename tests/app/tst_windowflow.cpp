@@ -12,6 +12,23 @@ class WindowFlow : public QObject
     Q_OBJECT
   private slots:
 
+    void sidebarSurvivesRestart()
+    {
+        Folder f;
+        f.write("Ə.md", "Hello");
+        for (int start = 0; start < 3; ++start)
+        {
+            const bool shown = start != 1;
+            Window win;
+            QVERIFY(win.workspace->openFolder(f.url()));
+            QCOMPARE(win.frame->property("sidebarVisible"), shown);
+            if (start == 2)
+                break;
+            QTest::keyClick(win.frame, Qt::Key_Period, Qt::ControlModifier);
+            QTRY_COMPARE(win.frame->property("sidebarVisible"), !shown);
+        }
+    }
+
     void writeMoveReopenAndRestore()
     {
         Folder f;
