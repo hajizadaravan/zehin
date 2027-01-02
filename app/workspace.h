@@ -64,9 +64,9 @@ class Workspace : public QObject
 
     QuickOpen *quickOpen() { return &chooser; }
 
-    QString folder() const { return root; }
+    QString folder() const { return vault ? root : QString(); }
 
-    QString folderName() const { return QDir(root).dirName(); }
+    QString folderName() const { return root.isEmpty() ? QString() : QDir(root).dirName(); }
     // Without it the folder dialog would begin inside the program's own folder.
     QUrl documents() const;
 
@@ -77,6 +77,7 @@ class Workspace : public QObject
     bool forwarded() const { return sent; }
 
     bool resume();
+    bool openPath(const QString &path);
     Q_INVOKABLE bool finish();
     Q_INVOKABLE bool openFolder(QUrl url);
     Q_INVOKABLE bool openRecent(QString path);

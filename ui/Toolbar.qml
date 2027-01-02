@@ -123,6 +123,7 @@ Rectangle {
         Pressable {
             id: incoming
             objectName: "linksButton"
+            visible: !!Workspace.folder
             leftPadding: 5
             rightPadding: count.visible ? 7 : 5
             text: bar.linksShown ? qsTr("Hide links to this note") : qsTr("Links to this note")
@@ -159,6 +160,7 @@ Rectangle {
         IconButton {
             id: dots
             objectName: "noteActions"
+            visible: !!Workspace.folder
             name: "dots"
             onPage: true
             held: bar.held === dots

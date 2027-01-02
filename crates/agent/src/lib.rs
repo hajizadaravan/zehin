@@ -18,7 +18,7 @@ use std::{
 };
 use zehin_memory::*;
 
-pub const HELP: &str = "Usage: zehin [folder]
+pub const HELP: &str = "Usage: zehin [folder | note.md]
        zehin find PHRASE [PHRASE ...]
        zehin note TEXT [--said | --from URL] [--replaces OLD WORDS]
                   [--project NAME | --knowledge SUBJECT | --person NAME]

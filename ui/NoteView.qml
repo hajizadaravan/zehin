@@ -184,7 +184,7 @@ Item {
                     wrapMode: TextEdit.Wrap
                     font: Style.type(30,640,body.style.headingWidth)
                     color: Style.ink
-                    readOnly: view.reading
+                    readOnly: view.reading || !Workspace.folder
                     Accessible.name: qsTr("Note title")
                     selectByMouse: true
                     selectionColor: Style.selection

@@ -108,8 +108,6 @@ void Workspace::saveSession(bool wait)
 
 bool Workspace::finish()
 {
-    if (!vault)
-        return true;
     const bool ok = pages.flush();
     saveSession(true);
     return ok;
@@ -127,11 +125,21 @@ bool Workspace::openRecent(QString path)
 
 bool Workspace::openFolder(QUrl url)
 {
-    sent = false;
-    const QString path = QFileInfo(url.toLocalFile()).canonicalFilePath();
-    if (!url.isLocalFile() || path.isEmpty() || !QFileInfo(path).isDir())
+    if (!url.isLocalFile() || !QFileInfo(url.toLocalFile()).isDir())
         return fail(tr("This folder is not reachable."));
-    if (path == root)
+    return openPath(url.toLocalFile());
+}
+
+bool Workspace::openPath(const QString &argument)
+{
+    sent = false;
+    const QString path = QFileInfo(argument).canonicalFilePath();
+    const QFileInfo item(path);
+    // Only an explicit file argument in a fresh window can open a single note.
+    const bool single = root.isEmpty() && item.isFile() && path.endsWith(".md", Qt::CaseInsensitive);
+    if (path.isEmpty() || (!single && !item.isDir()))
+        return fail(tr("This folder is not reachable."));
+    if (vault && path == root)
     {
         refresh();
         return true;
@@ -157,8 +165,8 @@ bool Workspace::openFolder(QUrl url)
         }
         return fail(tr("Could not lock this folder. It may already be open."));
     }
-    decltype(vault) opened(z_vault_open(view(path.toUtf8())), z_vault_close);
-    if (!opened)
+    decltype(vault) opened(single ? nullptr : z_vault_open(view(path.toUtf8())), z_vault_close);
+    if (!single && !opened)
         return fail(explain(copyText(z_error())));
     if (!finish())
         return false;
@@ -167,18 +175,38 @@ bool Workspace::openFolder(QUrl url)
     QLocalServer::removeServer(address);
     if (!listener->listen(address))
         return fail(listener->errorString());
-    connect(listener.get(), &QLocalServer::newConnection, this, [this] {
+    connect(listener.get(), &QLocalServer::newConnection, this, [this, path] {
         while (auto *client = server->nextPendingConnection())
         {
             client->deleteLater();
-            emit activated(root);
+            // The last tab may have been closed since this window opened.
+            if (!vault)
+                pages.open(QFileInfo(path).fileName());
+            emit activated(path);
         }
     });
     server = std::move(listener);
     lock = std::move(guard);
     watcher.reset();
-    root = path;
     unavailable = false;
+    if (single)
+    {
+        // Tabs need a base for relative paths, but the directory is never a
+        // vault. Poll just the tab, including after an atomic replacement.
+        root = item.absolutePath();
+        pages.reset(root, {});
+        if (!pages.open(item.fileName()))
+        {
+            server.reset();
+            lock.reset();
+            root.clear();
+            return false;
+        }
+        poll.start();
+        emit folderChanged();
+        return true;
+    }
+    root = path;
     watch();
     lastTrash.clear();
     sessionFile = storage + key + ".json";
@@ -210,7 +238,15 @@ bool Workspace::openFolder(QUrl url)
 void Workspace::refresh()
 {
     if (!vault)
+    {
+        if (unavailable && QFileInfo(root).isDir())
+        {
+            unavailable = false;
+            emit bannerChanged();
+        }
+        checkOpenNotes();
         return;
+    }
     found.refresh();
     const int status = z_vault_refresh(vault.get());
     if (status == ZError || !QFileInfo(root).isDir())
@@ -423,12 +459,12 @@ bool Workspace::hide(QString folder, bool yes)
 
 bool Workspace::agentsAsk() const
 {
-    return z_agents_ask(view(root.toUtf8()));
+    return vault && z_agents_ask(view(root.toUtf8()));
 }
 
 bool Workspace::agentsNeed(QString folder) const
 {
-    return z_agents_need(view(root.toUtf8()), view(folder.toUtf8()));
+    return vault && z_agents_need(view(root.toUtf8()), view(folder.toUtf8()));
 }
 
 void Workspace::filesChanged(const QStringList &paths)
@@ -593,7 +629,7 @@ QVariantMap Workspace::banner() const
                        tr("Close"));
     if (note->readOnly())
         return message("encoding", tr("This file is not in UTF-8, so it can only be read here."),
-                       tr("Save a copy in UTF-8"));
+                       vault ? tr("Save a copy in UTF-8") : QString());
     return offer ? found : QVariantMap();
 }
 

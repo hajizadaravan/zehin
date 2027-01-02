@@ -284,6 +284,7 @@ private slots:
         View v("x\n![](zal.png)\n![](./img/ə "
                "ı.png)\n![[other.png]]\n![](absent.png)\n![](http://example.com/a.png)");
         QDir root(v.dir.path());
+        v.editor.setProperty("vaultRoot", root.path());
         QVERIFY(root.mkdir("img"));
         QImage sample(1400, 180, QImage::Format_RGB32);
         sample.fill(Qt::red);

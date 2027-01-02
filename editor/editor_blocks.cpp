@@ -42,7 +42,7 @@ QString findImage(const QString &base, const QString &root, const QString &name,
     auto path = QDir(base).filePath(name);
     if (QFileInfo(path).isFile())
         return path;
-    if (wiki) {
+    if (wiki && !root.isEmpty()) {
         path = QDir(root).filePath(name);
         if (QFileInfo(path).isFile())
             return path;
@@ -91,7 +91,7 @@ void Editor::prepareImage(LineLayout &l)
             refresh();
         });
         QString base = QFileInfo(doc->path()).absolutePath();
-        QString root = vaultRoot.isEmpty() ? base : vaultRoot;
+        QString root = vaultRoot;
         watcher->setFuture(QtConcurrent::run([base, root, name, wiki, width] {
             Picture result;
             result.worker = !QThread::isMainThread();

@@ -35,9 +35,10 @@ WindowFrame {
     onSourceChanged: if (source) reading = false
     onReadingChanged: if (reading) source = false
     readonly property bool hasFolder: Workspace.folder !== ""
+    readonly property bool hasNotes: hasFolder || Workspace.tabs.count > 0
     readonly property bool writing: mode === "notes" && Workspace.tabs.note !== null
     sidebarVisible: mode === "settings" || (hasFolder && side)
-    statusVisible: hasFolder && Settings.statusBar
+    statusVisible: hasNotes && Settings.statusBar
     windowButtons: Settings.titleButtons === "system" ? Desktop.windowButtons : Settings.titleButtons
     Binding { target: Updates; property: "automatic"; value: Settings.automaticUpdates }
     Connections {
@@ -197,7 +198,7 @@ WindowFrame {
         showNotes()
     }
     onActiveChanged: {
-        if (hasFolder) {
+        if (hasNotes) {
             if (active) Workspace.refresh()
             else Workspace.finish()
         }
@@ -288,7 +289,7 @@ WindowFrame {
     TabStrip {
         parent: window.headerItem
         anchors.fill: parent
-        visible: window.hasFolder || window.mode === "settings"
+        visible: window.hasNotes || window.mode === "settings"
         page: window.mode
         onSelected: window.showNotes()
     }
@@ -296,7 +297,7 @@ WindowFrame {
     Loader {
         parent: window.pageItem
         anchors.centerIn: parent
-        active: window.visible && !window.hasFolder
+        active: window.visible && !window.hasNotes
         visible: window.mode === "notes"
         sourceComponent: Welcome {
             objectName: "welcome"
@@ -569,7 +570,7 @@ WindowFrame {
         Workspace.tabs.current = (Workspace.tabs.current + 1) % Workspace.tabs.count
         window.showNotes()
     } }
-    Command { keys: Settings.shortcuts.sidebar; onActivated: Settings.sidebarShown = !window.side }
+    Command { keys: Settings.shortcuts.sidebar; enabled: window.hasFolder; onActivated: Settings.sidebarShown = !window.side }
     Command { keys: Settings.shortcuts.theme; onActivated: window.toggleTheme() }
     Command { keys: Settings.shortcuts.reading; enabled: window.writing; onActivated: window.reading = !window.reading }
     Command { keys: Settings.shortcuts.back; onActivated: { Workspace.tabs.back(); window.showNotes() } }
@@ -582,5 +583,5 @@ WindowFrame {
     } }
     Command { keys: Settings.shortcuts.quickOpen; enabled: window.hasFolder; onActivated: goTo.opened ? goTo.close() : goTo.open() }
     Command { keys: Settings.shortcuts.daily; enabled: window.hasFolder; onActivated: if (Workspace.openDaily()) window.showNotes() }
-    Command { keys: Settings.shortcuts.links; enabled: window.writing; onActivated: window.linked = !window.linked }
+    Command { keys: Settings.shortcuts.links; enabled: window.hasFolder && window.writing; onActivated: window.linked = !window.linked }
 }

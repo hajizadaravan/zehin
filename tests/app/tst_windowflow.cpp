@@ -29,6 +29,37 @@ class WindowFlow : public QObject
         }
     }
 
+    void standaloneNote()
+    {
+        Folder f;
+        f.write("Other.md", "other");
+        f.write("Şəki.md", "First\r\nSecond  \r\n");
+        Window win;
+        auto *w = win.workspace;
+        const auto recent = w->recent();
+        QVERIFY(w->openPath(f.file("Şəki.md")));
+        QCOMPARE(w->recent(), recent);
+        QVERIFY(w->folder().isEmpty());
+        QCOMPARE(w->tree()->rowCount(), 0);
+        QCOMPARE(w->tabs()->rowCount(), 1);
+        QCOMPARE(win.editor->note()->line(0), "First");
+        QVERIFY(!win.frame->property("sidebarVisible").toBool());
+        QVERIFY(win.item("noteTitle")->property("readOnly").toBool());
+        QVERIFY(!win.item("noteActions")->property("visible").toBool());
+        QVERIFY(!w->agentsAsk());
+        win.type("Yeni ");
+        f.write("Şəki.md", "First\r\nSon  \r\n");
+        w->refresh();
+        QTRY_COMPARE(win.editor->note()->line(1), "Son  ");
+        win.type("Ə ");
+        QVERIFY(w->finish());
+        QCOMPARE(f.read("Şəki.md"), "Yeni Ə First\r\nSon  \r\n");
+        QVERIFY(!QFileInfo::exists(f.file(".zehin")));
+        QCOMPARE(w->recent(), recent);
+        QVERIFY(w->openFolder(f.url()));
+        QVERIFY(w->tree()->contains("Other.md"));
+    }
+
     void writeMoveReopenAndRestore()
     {
         Folder f;

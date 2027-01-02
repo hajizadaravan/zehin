@@ -232,19 +232,33 @@ class SessionTest : public QObject
     }
 #endif
 
+    void secondStartRaisesTheFirst_data()
+    {
+        QTest::addColumn<bool>("single");
+        QTest::newRow("folder") << false;
+        QTest::newRow("note") << true;
+    }
+
     void secondStartRaisesTheFirst()
     {
+        QFETCH(bool, single);
         Folder f;
+        f.write("Şəki.md", "First");
+        const QString path = single ? f.file("Şəki.md") : f.root.path();
         Workspace w;
-        QVERIFY(w.openFolder(f.url()));
+        QVERIFY(w.openPath(path));
+        if (single)
+            QVERIFY(w.tabs()->close(0));
         QSignalSpy spy(&w, &Workspace::activated);
         QProcess second;
-        second.start(ZEHIN_APP, {f.root.path()});
+        second.start(ZEHIN_APP, {path});
         QVERIFY(second.waitForStarted());
         QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 1, 4000);
         QTRY_COMPARE(second.state(), QProcess::NotRunning);
         QCOMPARE(second.exitCode(), 0);
-        QCOMPARE(spy.first().first().toString(), f.root.path());
+        QCOMPARE(spy.first().first().toString(), QFileInfo(path).canonicalFilePath());
+        if (single)
+            QCOMPARE(w.tabs()->path(), "Şəki.md");
     }
 };
 QTEST_MAIN(SessionTest)

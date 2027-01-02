@@ -6,6 +6,8 @@ Open a folder. It can be empty, full of Markdown files, or one you already use w
 
 From a terminal, `zehin <folder>` opens that folder, and `zehin` alone the one you used last.
 
+To edit a single Markdown file, run `zehin path/to/note.md`. It opens in its own window with the usual autosave, crash recovery and checks for outside changes. Zehin does not scan its folder, add it to recent folders or enable agent memory. Open the folder explicitly to search other notes, see incoming links or rename the file.
+
 ## Writing
 
 Type Markdown and it takes its finished look as you go. The signs come back on the line where the cursor is, so you can edit them. The Markdown button in the status bar shows the whole note as plain text.

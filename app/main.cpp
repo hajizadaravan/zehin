@@ -32,7 +32,7 @@ int main(int argc, char *argv[])
         return code;
     else if (first.startsWith("-"))
     {
-        std::fputs("Usage: zehin [folder] or zehin --help\n", stderr);
+        std::fputs("Usage: zehin [folder | note.md] or zehin --help\n", stderr);
         return 2;
     }
     returnLargeBlocks();
@@ -58,7 +58,7 @@ int main(int argc, char *argv[])
             return 1;
         auto *workspace = engine.singletonInstance<Workspace *>("Zehin.App", "Workspace");
         if (app.arguments().size() > 1)
-            workspace->openRecent(QFileInfo(app.arguments().at(1)).absoluteFilePath());
+            workspace->openPath(app.arguments().at(1));
         else
             workspace->resume();
         if (workspace->forwarded())
@@ -77,6 +77,8 @@ int main(int argc, char *argv[])
         result = app.exec();
         successor = engine.singletonInstance<Updates *>("Zehin.App", "Updates")->successor();
         folder = workspace->folder();
+        if (folder.isEmpty() && workspace->tabs()->note())
+            folder = workspace->tabs()->note()->path();
     }
     // Only now is the folder free for the new version.
     if (!successor.isEmpty())
