@@ -204,15 +204,16 @@ class MemoryWindowTest : public QObject
         // Undo from the toast brings back 96 and the open contradiction.
         win.workspace->acceptOffer();
         QTRY_VERIFY(win.editor->note()->line(2).contains("96"));
-        QTRY_VERIFY(win.workspace->memory()->noteConflicts().size() >= 1);
 
         // Re-find Seats conflict and test "Keep both" + Undo.
-        const auto afterUndo = win.workspace->memory()->noteConflicts();
-        seatsIdx = -1;
-        for (int i = 0; i < afterUndo.size(); ++i)
-            if (afterUndo[i].toMap()["key"].toString() == "seats")
-                seatsIdx = i;
-        QVERIFY(seatsIdx >= 0);
+        const auto findSeats = [&] {
+            const auto open = win.workspace->memory()->noteConflicts();
+            for (int i = 0; i < open.size(); ++i)
+                if (open[i].toMap()["key"].toString() == "seats")
+                    return i;
+            return -1;
+        };
+        QTRY_VERIFY((seatsIdx = findSeats()) >= 0);
         auto *keepBtn = seek(panel, QString("conflictKeep-%1").arg(seatsIdx));
         QVERIFY(keepBtn && keepBtn->isVisible());
         const int beforeCount = win.workspace->memory()->conflictCount();
@@ -546,24 +547,17 @@ class MemoryWindowTest : public QObject
         edited.replace("Claude added a second cinema line.", "Owner rewrote this same line.");
         notes.write("Projects/Cinema/Cinema.md", edited.toUtf8());
 
-        // The line was put back and came in again, so the newest entry with it is the one to put back.
-        int targetIdx = -1;
-        QTRY_VERIFY(!win.workspace->memory()->busy());
-        for (int i = 0; i < changes->rowCount(); ++i) {
-            const auto hunks = changes->at(i)["hunks"].toList();
-            for (const auto &hv : hunks) {
-                if (hv.toMap()["after"].toString().contains("Claude added a second cinema line.")
-                    && changes->at(i)["restorable"].toBool()) {
-                    targetIdx = i;
-                    break;
-                }
-                if (hv.toMap()["after"].toString().contains("Claude added a second cinema line."))
-                    QVERIFY(changes->at(i)["reason"].toString().contains("brought in again"));
-            }
-            if (targetIdx >= 0)
-                break;
-        }
-        QVERIFY(targetIdx >= 0);
+        // The line was put back and came in again: the newest entry with it is the one to put back.
+        const auto wrote = [&](int i) {
+            return changes->at(i)["hunks"].toList().value(0).toMap()["after"].toString()
+                .contains("Claude added a second cinema line.");
+        };
+        QTRY_VERIFY(!changes->at(0)["undoOf"].toString().isEmpty() && wrote(0));
+        QVERIFY(changes->at(0)["restorable"].toBool());
+        QCOMPARE(changes->at(1)["reason"].toString(), QString("This change has been put back."));
+        QVERIFY(wrote(2) && !changes->at(2)["restorable"].toBool());
+        QVERIFY(changes->at(2)["reason"].toString().contains("brought in again"));
+        const int targetIdx = 0;
         QVERIFY(QMetaObject::invokeMethod(agentsView, "selectRow", Q_ARG(int, targetIdx)));
         QTest::qWait(30);
         QVERIFY(putBackBtn->isVisible());
@@ -752,6 +746,10 @@ class MemoryWindowTest : public QObject
         QTRY_VERIFY(win.workspace->memory()->active());
         QTRY_VERIFY(win.workspace->memory()->conflictCount() >= 1);
 
+        // What the pages read from the disk is there before they are looked at.
+        win.frame->setProperty("mode", "agents");
+        QTRY_VERIFY(win.workspace->memory()->changes()->rowCount() > 0 && !win.workspace->memory()->busy());
+        QTest::qWait(200);
         for (auto mode : { "memory", "agents", "notes" }) {
             win.frame->setProperty("mode", mode);
             QTest::qWait(80);
