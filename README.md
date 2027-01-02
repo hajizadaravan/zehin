@@ -5,7 +5,39 @@
   </picture>
 </h1>
 
-A notes app for Linux and Windows. You type Markdown and look at a finished page, and what ends up on the disk is an ordinary `.md` file in a folder you chose.
+A notes app for Linux and Windows. What you write is saved as plain Markdown files in a folder you chose. If you want, Claude Code, Codex, OpenCode and your other agents keep their memory in the same notes, where you can read it and correct it.
+
+**[Download the alpha](https://github.com/hajizadaravan/zehin/releases)** · [Install](#install-the-alpha) · [How the memory works](docs/memory.md) · [All measurements](docs/measurements.md)
+
+<p>
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="docs/pictures/shared-still-night.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/shared-still-day.webp">
+  <source media="(max-width: 600px) and (prefers-color-scheme:dark)" srcset="docs/pictures/shared-phone-night.webp">
+  <source media="(max-width: 600px)" srcset="docs/pictures/shared-phone-day.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/shared-night.webp">
+  <img alt="Two windows. In a terminal, a person tells an agent that there are no refunds after 18:00. In Zehin the old rule is crossed out and the new one appears under it. The person changes 18:00 to 17:00 in the note. Another agent, in the folder of another project, is asked for the refund line of a poster and answers: no refunds after 17:00 on the day." src="docs/pictures/shared-day.webp" width="100%">
+</picture>
+</p>
+
+An agent is told a new rule, and the old one is crossed out. You correct the hour by hand. Another agent, in another project, answers with your correction.
+
+<sub>Zehin, both agents (Pi and OpenCode), the commands and the files are real. What the language model says is scripted, so that the film comes out the same every time.</sub>
+
+You can use one half and never touch the other:
+
+| The notes app | The memory |
+|---|---|
+| Opens an Obsidian folder as it is | Eight agents, from any project, with one command: `zehin` |
+| Written in Rust and Qt Quick, with no browser inside | No model to download, no server, nothing running in the background |
+| Works offline and has no account | Off until you turn it on |
+
+The name is Azerbaijani for “mind”.
+
+> [!IMPORTANT]
+> This is a test release. Keep a backup of your notes while you try it. There is no sync and no phone app yet.
+
+## You write on the finished page
 
 <p>
 <picture>
@@ -39,32 +71,7 @@ Doors open at **18:30**. Bring the keys.
 
 </details>
 
-It opens an Obsidian folder as it is, works offline and has no account. It is written in Rust and Qt Quick, with no browser inside. The name is Azerbaijani for “mind”.
-
-> [!IMPORTANT]
-> **[Download Zehin Alpha for Windows or Linux](https://github.com/hajizadaravan/zehin/releases).** This is a test release. Keep a backup of your notes while you try it. The memory for agents works from the terminal so far, and sync is [still to come](docs/roadmap.md).
-
-## Install the alpha
-
-**Windows x64** · Run `zehin-windows-x86_64.exe` and open Zehin from the Start menu. Setup installs for your account and includes Qt. Windows may show an unknown publisher warning because the installer has no Authenticode certificate.
-
-**Any Linux with Flatpak** · Download `zehin-linux-x86_64.flatpak`, for example for Ubuntu or Fedora, and run this in the download folder. Flatpak fetches Qt from Flathub. To update, install the newer file the same way.
-
-```sh
-flatpak install --user zehin-linux-x86_64.flatpak
-```
-
-**Arch Linux x86-64** · `zehin-linux-x86_64` uses your system libraries: Qt 6.12, OpenSSL 4 and glibc 2.39 or newer. Run these commands in the download folder.
-
-```sh
-sudo pacman -S --needed qt6-declarative qt6-svg openssl
-install -Dm755 zehin-linux-x86_64 ~/.local/bin/zehin
-~/.local/bin/zehin
-```
-
-You can also [build it from source](#build-it).
-
-Open **Settings → About → Check for updates** to look for a new release. **Automatic updates** is off by default. When you turn it on, Zehin checks once a day and installs signed updates by itself. You keep writing and restart when it suits you. [How updates work](docs/using.md#updates).
+The Markdown signs are there only while the cursor is beside them. There are five palettes and three fonts, every shortcut can be moved to other keys, and day or night can follow your system. The pictures on this page do that too: switch GitHub between light and dark and look again.
 
 ## Try to lose a sentence
 
@@ -81,7 +88,18 @@ A terminal changes the note while somebody is writing in it. Then it kills Zehin
 </picture>
 </p>
 
-The new time and the new task are both in the note, and the half-written word is back. Other ways to lose text, and what happens:
+The new time and the new task are both in the note, and the half-written word is back. We did the same to three other apps that keep notes as files, five times each:
+
+| | Killed while you type: characters lost at the end | The note changes on the disk while you type |
+|---|---|---|
+| **Zehin** | **none** | both changes stay |
+| Obsidian | 0 to 17 | both changes stay |
+| Zettlr | 5 to 40 | once both stayed, four times it asked which one to keep |
+| QOwnNotes | 14 to 83 | four times it overwrote the other change, once it asked |
+
+Here is [exactly what was done](docs/measurements.md#note-apps).
+
+Other ways to lose text, and what Zehin does:
 
 <details>
 <summary><b>Two programs change the same words</b></summary>
@@ -121,74 +139,71 @@ It is in the trash, at the bottom left, until you empty it.
 
 Lines you did not touch stay exactly as they were, down to the spaces at the end.
 
-## Settings that show what they change
+## Quick to open, light to keep open
 
 <p>
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="docs/pictures/settings-still-night.webp">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/settings-still-day.webp">
-  <source media="(max-width: 600px) and (prefers-color-scheme:dark)" srcset="docs/pictures/settings-phone-night.webp">
-  <source media="(max-width: 600px)" srcset="docs/pictures/settings-phone-day.webp">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/settings-night.webp">
-  <img alt="The settings of Zehin. A grey strip leads from the setting under the pointer to the part of a sample note that it changes. The font, the text size, the width of headings and the colours change one after another." src="docs/pictures/settings-day.webp" width="100%">
+  <source media="(max-width: 600px) and (prefers-color-scheme:dark)" srcset="docs/pictures/apps-phone-night.svg">
+  <source media="(max-width: 600px)" srcset="docs/pictures/apps-phone-day.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/apps-night.svg">
+  <img alt="From the start until the note is on the screen: Zehin 0.66 s, Obsidian 0.98 s, QOwnNotes 3.89 s, Zettlr 7.49 s. Memory: Zehin 127 MiB, QOwnNotes 172 MiB, Obsidian 481 MiB, Zettlr 778 MiB." src="docs/pictures/apps-day.svg" width="100%">
 </picture>
 </p>
 
-A strip leads from the setting under the pointer to the thing it changes. There are five palettes, three fonts, and every shortcut can be moved to other keys. Day or night can follow your system. The pictures on this page do that too: switch GitHub between light and dark and look again.
+All four apps opened the same folder, with 861 notes and one of 10,000 lines. The start bars fill in real time: you see them for as long as you would wait. Obsidian can do much more than Zehin today, and some of that memory goes into it. [How we measured](docs/measurements.md#start-and-memory).
 
-## Light
+## One memory for all your agents
+
+You tell an agent something once, and it is an ordinary sentence in your notes. The next one finds it there, from any project. So do you, and if it is wrong, you change it like any other sentence.
+
+- **The notes are the memory.** There is no second store with things an agent knows and you cannot see.
+- **A session starts with one page:** your rules, this project, what is still open. Everything else is looked up when it is needed.
+- **Old decisions are crossed out, not deleted.** Whoever searches for the old words gets the new line. Only your word replaces your word.
+- **Who said it stays visible.** What came from outside does not reach that page by itself, and a rule an agent proposes waits for your yes.
+- **Folders can be hidden from agents.** Zehin then does not tell them about anything in there. It is not a lock: an agent that opens the file itself can still read it.
+
+To try it, choose **Set up a second brain** in the app:
 
 <p>
 <picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme:dark)" srcset="docs/pictures/light-phone-night.svg">
-  <source media="(max-width: 600px)" srcset="docs/pictures/light-phone-day.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/light-night.svg">
-  <img alt="Zehin used 139 MiB of RAM and showed the note in 321 ms. Obsidian used 490 MiB and showed it in 528 ms." src="docs/pictures/light-day.svg" width="100%">
+  <source media="(max-width: 600px) and (prefers-color-scheme:dark)" srcset="docs/pictures/setup-phone-night.webp">
+  <source media="(max-width: 600px)" srcset="docs/pictures/setup-phone-day.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/setup-night.webp">
+  <img alt="A page of Zehin that asks which agents may use these notes. It lists Claude Code, Codex, OpenCode, Antigravity, Copilot, Cursor, Grok and Pi, each with a switch. Beside the chosen one stands what it gets when a session begins, what happens while it works and before it stops, and to which files lines are added." src="docs/pictures/setup-day.webp" width="100%">
 </picture>
 </p>
 
-Both apps opened the same 10,000-line note in a folder with 900 other notes. The launch bars fill in real time. Obsidian has more features today, so the gap may narrow as Zehin grows.
+It shows every line it would add to the settings of your agents, and changes nothing before you press the last button. `zehin setup --folder ~/Notes` does the same in a terminal. After that, the agents you chose can read the notes in that folder, and what they read goes to the company behind them, as in any other session.
 
-<details>
-<summary>How we measured launch time and memory</summary>
+Claude Code, Codex, GitHub Copilot CLI and Antigravity have been tried in real sessions. OpenCode, Pi and Grok have been tried with scripted answers in place of a model, and Cursor not yet. [Which agents, and how it works](docs/memory.md).
 
-On 1 January 2027 we tested Zehin 0.1.2701.69-alpha and Obsidian 1.15.1 on one Linux computer with a GeForce RTX 3070 Ti and a 1920×1080 virtual display at 60 Hz. Both apps used live preview. Obsidian had its default core plugins and no community plugins.
+## Does it find the right note?
 
-After one warm-up each, we opened the apps five times in mixed order. A script timed each launch until the first words appeared on screen. Six seconds after launch, it added up the proportional set size (PSS) of all the app’s processes. If two processes share a page of memory, PSS counts half for each.
+<p>
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme:dark)" srcset="docs/pictures/recall-phone-night.svg">
+  <source media="(max-width: 600px)" srcset="docs/pictures/recall-phone-day.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/recall-night.svg">
+  <img alt="How often the right note is named first, and among the first five. Avenox Beyin: 55% and 81%, getting ready 1.7 s, one search 0.5 s. qmd: 43% and 80%, getting ready 21 s, one search 2.9 s. Zehin: 61% and 79%, getting ready 1.3 s, one search 0.1 s. MemPalace: 54% and 78%, getting ready 3.1 min, one search 0.1 s. Basic Memory: 54% and 78%, getting ready 2.3 min, one search 0.1 s. Counting words: 41% and 63%, getting ready none, one search 0.03 s." src="docs/pictures/recall-day.svg" width="100%">
+</picture>
+</p>
 
-| Five runs each | Zehin | Obsidian |
-| --- | ---: | ---: |
-| Launch, median | 321 ms | 528 ms |
-| Launch, fastest to slowest | 316–332 ms | 479–575 ms |
-| RAM, median | 139 MiB | 490 MiB |
-| RAM, lowest to highest | 138–139 MiB | 484–513 MiB |
+We made 861 notes out of the conversations in [LongMemEval](https://github.com/xiaowu0162/LongMemEval), a public test, and asked everyone the same 470 questions, word for word.
 
-</details>
+- **Zehin names the right note first more often than the others.**
+- **Among the first five, the memory tools are equal.** The few points between them are no more than chance.
+- **Avenox Beyin and Basic Memory are better when one answer is spread over several notes.** They bring all of them together for 57 and 55 questions in a hundred, Zehin for 50.
+- **What it takes differs most.** Zehin and Avenox Beyin read 108 of the notes in less than two seconds, qmd in 21, Basic Memory and MemPalace in two to three minutes. Zehin needs no model, starts anew for every search and answers in a tenth of a second. Basic Memory and MemPalace are as quick while they stay loaded.
 
-### Reopening tabs
+These notes are conversations in English, so with your own it may come out differently. Here are [the method, the versions and all results](docs/measurements.md#finding-the-right-note), and [the scripts to repeat it](tests/versus/README.md).
 
-When you reopen a folder, Zehin keeps a copy of the text in each tab and parses the Markdown as you visit the tabs. With eight 10,000-line notes open, the selected note appeared in **327 ms**, down from 686 ms in 0.1.2701.68-alpha. Memory use fell from 175.4 to **139.5 MiB**.
+## When something else fits you better
 
-| Folder | Open tabs | First text | RAM |
-| --- | --- | ---: | ---: |
-| 908 notes | 1 × 100 lines | 283 ms | 110.5 MiB |
-| 908 notes | 1 × 10,000 lines | 309 ms | 120.2 MiB |
-| 908 notes | 8 × 10,000 lines | 327 ms | 139.5 MiB |
-| 10,000 notes | 1 × 10,000 lines | 320 ms | 125.0 MiB |
-
-These are medians from a separate test of Zehin on a 200 Hz virtual display. We ran each case five times and measured RAM 1.85 seconds after launch.
-
-On a 200 Hz monitor, Zehin dropped no frames in three [scrolling tests](tests/bench/bench.cpp) with a 10,000-line note. The median time to the next frame was 1.7 ms after typing a letter and 4.4 ms after resizing the window.
-
-The Linux executable alone took **10.5 MB** on disk with debug symbols stripped. Qt and your notes take additional space.
-
-## A memory you share with your agents
-
-You tell Claude Code, Codex, OpenCode or another agent something once, and it goes into your notes as an ordinary sentence. The next agent can read it there, from any project. So can you, and you can correct it. This works today: choose **Set up a second brain** in the app, or run `zehin setup --folder <your notes>`. Both show what would be added to your agents' settings before anything is.
-
-When something new contradicts an old note, Zehin will point at the old sentence and leave the decision to you. It will also show which agent and model wrote what. Both are still to come.
-
-If you do not use AI, leave all of this off. It is off until you turn it on. [How the memory works](docs/memory.md).
+- **[Obsidian](https://obsidian.md)**, if you need your notes on a phone or a Mac, sync, plugins, a graph or a canvas. Zehin has none of these today. Your folder stays the same, so you can try one and go back to the other.
+- **[Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)**, if you want a memory like this on a Mac, with a shortcut that captures links and videos and your tasks in the browser. Its guides and messages are in Turkish.
+- **[qmd](https://github.com/tobi/qmd)**, if you search by meaning more than by words. For the 30 questions of our test that share few words with their note, qmd had the right one among the first five 16 times and Zehin 5 times. It downloads 2.3 GB of models and wants a graphics card.
+- **[Basic Memory](https://github.com/basicmachines-co/basic-memory)**, if your agent has no terminal, such as Claude Desktop, or if a team shares the notes.
+- **[MemPalace](https://github.com/MemPalace/mempalace)**, if you want whole conversations kept word for word, not notes you would read yourself.
 
 ## What works, and what does not yet
 
@@ -201,6 +216,30 @@ If you do not use AI, leave all of this off. It is off until you turn it on. [Ho
 | Right-to-left text, English and Azerbaijani interface | Testing with real input methods and screen readers |
 | A memory your agents share, in your own notes | |
 | Signed updates for Windows x64 and Linux x86-64 | |
+
+## Install the alpha
+
+**Windows x64** · Run `zehin-windows-x86_64.exe` and open Zehin from the Start menu. Setup installs for your account and includes Qt. Windows may show an unknown publisher warning because the installer has no Authenticode certificate.
+
+**Any Linux with Flatpak** · Download `zehin-linux-x86_64.flatpak`, for example for Ubuntu or Fedora, and run this in the download folder. Flatpak fetches Qt from Flathub. To update, install the newer file the same way.
+
+```sh
+flatpak install --user zehin-linux-x86_64.flatpak
+```
+
+**Arch Linux x86-64** · `zehin-linux-x86_64` uses your system libraries: Qt 6.12, OpenSSL 4 and glibc 2.39 or newer. Run these commands in the download folder.
+
+```sh
+sudo pacman -S --needed qt6-declarative qt6-svg openssl
+install -Dm755 zehin-linux-x86_64 ~/.local/bin/zehin
+~/.local/bin/zehin
+```
+
+You can also [build it from source](#build-it).
+
+### Updates
+
+Open **Settings → About → Check for updates** to look for a new release. **Automatic updates** is off by default. When you turn it on, Zehin checks once a day and installs signed updates by itself. You keep writing and restart when it suits you. [How updates work](docs/using.md#updates).
 
 ## Build it
 
@@ -231,6 +270,8 @@ Without Qt Linguist it still builds, in English only.
 ## More
 
 - [Using Zehin](docs/using.md): what you can type, the keys, where everything is kept
+- [The memory](docs/memory.md): what agents get, what they may change, what is kept where
+- [Measurements](docs/measurements.md): every number on this page, and how to get it again
 - [How it works inside](docs/architecture.md)
 - [What comes next](docs/roadmap.md)
 - [Why Rust and Qt Quick](docs/research.md): six ways to build it, measured with the same note
