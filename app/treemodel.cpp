@@ -21,7 +21,7 @@ QVariant TreeModel::data(const QModelIndex &index, int role) const
     case Path:
         return e.path;
     case Name:
-        return e.name;
+        return e.path.sliced(e.path.lastIndexOf('/') + 1).chopped(e.folder ? 0 : 3);
     case Depth:
         return e.depth;
     case IsFolder:
@@ -40,13 +40,6 @@ QVariant TreeModel::data(const QModelIndex &index, int role) const
 QString TreeModel::fold(const QString &s) const
 {
     return vault ? copyText(z_vault_fold(vault, view(s.toUtf8()))) : QString();
-}
-
-const QString &TreeModel::searchKey(const Entry &e) const
-{
-    if (e.key.isNull())
-        e.key = fold(e.name);
-    return e.key;
 }
 
 void TreeModel::load(ZVault *v, const QStringList &folders)
@@ -70,10 +63,12 @@ void TreeModel::load(ZVault *v, const QStringList &folders)
     for (int i = 0; i < count; ++i)
     {
         auto e = z_vault_entry(v, i);
-        const QString path = relativePath(e.path), name = copyText(e.name);
+        const QString path = relativePath(e.path);
+        const auto key = fold(e.is_dir ? path : path.chopped(3));
         ancestors.resize(e.depth);
         int parent = ancestors.isEmpty() ? -1 : ancestors.last();
-        all.append({path, name, {}, int(e.depth), parent, 0, e.is_dir, e.hidden});
+        all.append({path, key, int(key.lastIndexOf('/') + 1), int(e.depth), parent, 0,
+                    e.is_dir, e.hidden});
         lookup.insert(path, i);
         if (parent >= 0)
             ++all[parent].children;
@@ -102,7 +97,7 @@ QVector<int> TreeModel::listed() const
         for (int i = int(all.size()) - 1; i >= 0; --i)
         {
             const auto &e = all[i];
-            if (matches[i] || searchKey(e).contains(key))
+            if (matches[i] || QStringView(e.key).sliced(e.title).contains(key))
             {
                 matches[i] = true;
                 if (e.parent >= 0)

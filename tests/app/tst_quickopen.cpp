@@ -25,6 +25,19 @@ class QuickOpenTest : public QObject
     }
 
   private slots:
+    void quickOpenSharesPathsWithTheTree()
+    {
+        Folder f;
+        f.write("Görüş.md");
+        Workspace w(false);
+        QVERIFY(w.openFolder(f.url()));
+        auto *q = w.quickOpen();
+        q->setQuery("gorus");
+        const auto path = q->index(0).data(QuickOpen::Path).toString();
+        QCOMPARE(path, "Görüş.md");
+        QVERIFY(path.isSharedWith(w.tree()->pathAt(0)));
+    }
+
     void ranking()
     {
         Folder f;

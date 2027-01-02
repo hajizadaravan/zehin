@@ -16,3 +16,12 @@ inline void returnLargeBlocks()
     mallopt(M_MMAP_THRESHOLD, 256 * 1024);
 #endif
 }
+
+// The initial scan temporarily holds every name, stamp and link target.
+// Give the free pages in the worker's arena back while the index is idle.
+inline void releaseScanMemory()
+{
+#ifdef __GLIBC__
+    malloc_trim(0);
+#endif
+}

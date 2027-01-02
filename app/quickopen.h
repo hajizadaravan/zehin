@@ -46,20 +46,12 @@ class QuickOpen : public QAbstractListModel
 
   private:
     friend class Workspace;
-    struct Entry
-    {
-        QString path, key;
-        int title;
-        int age = 0;
-    };
     struct Row
     {
         QString path, title, folder;
         QVariantList marks, folderMarks;
         bool isNew = false;
     };
-    QList<Entry> notes;
-    QHash<QString, int> positions;
     QList<Row> rows;
     QStringList recent;
     void load();

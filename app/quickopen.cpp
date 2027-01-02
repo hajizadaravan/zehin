@@ -77,23 +77,8 @@ QString QuickOpen::fold(const QString &text) const
 
 void QuickOpen::load()
 {
-    positions.clear();
-    notes.clear();
-    auto *vault = workspace->vault.get();
-    const int count = int(z_vault_count(vault));
-    notes.reserve(count);
-    positions.reserve(count);
-    for (int i = 0; i < count; ++i)
-    {
-        const auto entry = z_vault_entry(vault, i);
-        if (entry.is_dir)
-            continue;
-        const auto path = relativePath(entry.path);
-        const auto key = fold(path.chopped(3));
-        positions.insert(path, int(notes.size()));
-        notes.append({path, key, int(key.lastIndexOf('/') + 1), limit + 1});
-    }
-    recent.removeIf([this](const auto &path) { return !positions.contains(path); });
+    auto *tree = workspace->tree();
+    recent.removeIf([tree](const auto &path) { return !tree->contains(path) || tree->isFolder(path); });
     recent = recent.mid(0, limit + 1);
     update();
 }
@@ -101,12 +86,12 @@ void QuickOpen::load()
 void QuickOpen::remember()
 {
     const auto path = workspace->tabs()->path();
-    if (positions.contains(path))
+    if (workspace->tree()->contains(path))
     {
         recent.removeAll(path);
         recent.prepend(path);
         if (recent.size() > limit + 1)
-            notes[positions.value(recent.takeLast())].age = limit + 1;
+            recent.removeLast();
     }
     update();
 }
@@ -182,8 +167,12 @@ void QuickOpen::update()
     {
         const auto query = fold(target);
         const auto parts = QString(query).replace('/', ' ').simplified().split(' ', Qt::SkipEmptyParts);
+        const auto *tree = workspace->tree();
+        const auto &notes = tree->all;
+        QList<int> ages(notes.size(), limit + 1);
         for (int i = 0; i < recent.size(); ++i)
-            notes[positions.value(recent.at(i))].age = i;
+            if (const auto row = tree->lookup.value(recent.at(i), -1); row >= 0)
+                ages[row] = i;
         struct Hit
         {
             int rank, age, index;
@@ -195,6 +184,8 @@ void QuickOpen::update()
         for (int i = 0; i < notes.size() && !parts.isEmpty(); ++i)
         {
             const auto &note = notes.at(i);
+            if (note.folder)
+                continue;
             const auto key = QStringView(note.key);
             const auto title = key.sliced(note.title);
             int rank = 2;
@@ -220,7 +211,7 @@ void QuickOpen::update()
                 }
             }
             if (rank >= 0)
-                hits.append({rank, note.age, i});
+                hits.append({rank, ages.at(i), i});
         }
         const int count = qMin(limit, int(hits.size()));
         std::partial_sort(hits.begin(), hits.begin() + count, hits.end());

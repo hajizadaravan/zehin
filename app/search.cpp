@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "search.h"
+#include "memory.h"
 #include "vault.h"
 #include <QFutureWatcher>
 #include <QTimer>
@@ -198,12 +199,17 @@ class SearchWorker : public QObject
         auto query = search.words;
         auto target = links.path();
         job.setFuture(QtConcurrent::run(searchPool(), [index = index, cancel = cancel, closed = closed,
-                                                       refresh, query, target, words = needSearch,
-                                                       path = needLinks, expanded = search.expanded,
+                                                       refresh, first = search.loading, query, target,
+                                                       words = needSearch, path = needLinks,
+                                                       expanded = search.expanded,
                                                        previous = search.rows, incoming = links.rows] {
             Reply r;
             if (refresh)
+            {
                 z_index_refresh(index.get(), stopped, closed.get());
+                if (first)
+                    releaseScanMemory();
+            }
             if (*cancel)
                 return r;
             if (words)

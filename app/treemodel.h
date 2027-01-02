@@ -68,11 +68,12 @@ class TreeModel : public QAbstractListModel
     void loaded(); // The entries changed, not just the visible rows.
 
   private:
+    friend class QuickOpen;
     struct Entry
     {
-        QString path, name;
-        mutable QString key;
-        int depth, parent, children;
+        // The filter uses the title, quick open uses the entire folded path.
+        QString path, key;
+        int title, depth, parent, children;
         bool folder, hidden;
     };
 
@@ -84,7 +85,6 @@ class TreeModel : public QAbstractListModel
     ZVault *vault = nullptr;
     QString query;
     QString fold(const QString &) const;
-    const QString &searchKey(const Entry &) const;
     QVector<int> listed() const;
     void unfold();
 };
