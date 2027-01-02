@@ -54,6 +54,8 @@ private:
 struct FormulaImage {
     QImage image;
     double baseline = 0;
+    // Clear space at the left and right, for strokes that reach past the formula.
+    double edge = 0;
 };
 
 class FormulaCache {

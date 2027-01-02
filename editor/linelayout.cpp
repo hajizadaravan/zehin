@@ -86,7 +86,7 @@ void TextPart::shape(QString string, const QFont &font, double width, double spa
         for (int k = first; k < next; ++k) {
             auto &slot = formulas[k];
             const double x = qMin(row.cursorToX(slot.at), row.cursorToX(slot.at, QTextLine::Trailing));
-            slot.box.moveTo(x, height + above - slot.picture.baseline);
+            slot.box.moveTo(x - slot.edge, height + above - slot.picture.baseline);
         }
         height += above + below;
     }
@@ -127,9 +127,13 @@ Shown::Shown(const QString &source, const QList<ZSpan> &spans, int from, int to,
                 // A single nonbreaking space gives Qt an indivisible advance.
                 // Its two cursor stops bracket the entire source range.
                 const auto size = image.image.deviceIndependentSize();
-                const double advance = qMin(width, size.width());
+                // The picture's clear edge lies outside the text, so a full stop
+                // or a bracket stands as close as it does to a word.
+                const bool fits = size.width() <= width;
+                const double edge = fits ? image.edge : 0;
+                const double advance = fits ? size.width() - 2 * edge : width;
                 const int at = int(text.size());
-                formulas.append({ at, first, end, image, { 0, 0, advance, size.height() } });
+                formulas.append({ at, first, end, image, { 0, 0, advance + 2 * edge, size.height() }, edge });
                 const QChar space(0xa0);
                 f.setFontLetterSpacingType(QFont::AbsoluteSpacing);
                 f.setFontLetterSpacing(advance - QFontMetricsF(font).horizontalAdvance(space));

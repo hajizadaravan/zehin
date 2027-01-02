@@ -14,6 +14,7 @@ struct FormulaSlot {
     int at, from, to;
     FormulaImage picture;
     QRectF box;
+    double edge = 0;
     double scroll = 0;
     double overflow() const { return qMax(0., picture.image.deviceIndependentSize().width() - box.width()); }
 };

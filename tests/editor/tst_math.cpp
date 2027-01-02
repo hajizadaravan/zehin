@@ -96,6 +96,17 @@ private slots:
         QVERIFY(!v.frame().isNull());
     }
 
+    void closeToText()
+    {
+        View v("x\n($x$).\n");
+        const auto &l = v.editor.layout(1);
+        const auto &f = l.formulas.first();
+        const auto row = l.text->lineAt(0);
+        QVERIFY(f.edge > 0);
+        QVERIFY(qAbs(row.cursorToX(f.at) - f.box.left() - f.edge) < .1);
+        QVERIFY(qAbs(row.cursorToX(f.at + 1) - f.box.right() + f.edge) < .1);
+    }
+
     void facesAndScaling()
     {
         FormulaCache cache;

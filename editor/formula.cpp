@@ -216,9 +216,10 @@ FormulaImage FormulaCache::get(const QString &source, bool display, const QFont 
             result.image = QImage(w, h, QImage::Format_ARGB32_Premultiplied);
             result.image.setDevicePixelRatio(ratio);
             result.image.fill(Qt::transparent);
-            result.baseline = 2 / ratio + f->above * em;
+            result.edge = 2 / ratio;
+            result.baseline = result.edge + f->above * em;
             QPainter painter(&result.image);
-            f->draw(painter, { 2 / ratio, result.baseline }, em, ink);
+            f->draw(painter, { result.edge, result.baseline }, em, ink);
         }
     }
     const auto bytes = 256 + key.size() + result.image.sizeInBytes();
