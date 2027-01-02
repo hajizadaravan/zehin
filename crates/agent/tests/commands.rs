@@ -64,7 +64,8 @@ fn dated_notes_projects_and_session_entry() {
 #[test]
 fn rules_are_whole_pins_survive_compaction_and_agent_edits_wait() {
     let h = Home::new();
-    h.put(".zehin/memory.json", r#"{"page":1000,"first":["Keep"]}"#);
+    // Small, but with room for a long path to the program.
+    h.put(".zehin/memory.json", r#"{"page":1300,"first":["Keep"]}"#);
     let mut lines = (0..300)
         .map(|i| format!("Only whole rules {i} əçğ"))
         .collect::<Vec<_>>();
@@ -75,7 +76,7 @@ fn rules_are_whole_pins_survive_compaction_and_agent_edits_wait() {
     h.put("Rules.md", &lines.join("\r\n"));
     for source in ["startup", "compact"] {
         let page = h.page("a", source);
-        assert!(page.chars().count() <= 1000);
+        assert!(page.chars().count() <= 1300);
         assert!(page.contains("## Keep\nLast required"));
         for i in [0, 150, 299] {
             assert!(page.contains(&lines[i]))
