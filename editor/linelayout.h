@@ -52,6 +52,13 @@ struct Shown {
     void compose(const QString &composition, int at);
 };
 
+struct LineConflict {
+    int from = 0;
+    int to = 0;
+    QList<QPair<int, int>> parts;
+    bool active = false;
+};
+
 struct LineLayout : TextPart {
     quint64 revision = 0;
     int line = 0;
@@ -94,7 +101,7 @@ struct LineLayout : TextPart {
     int sourceColumn(int col) const;
     enum Box { NoBox, OpenBox, ShutBox };
     void build(Note &note, int line, const EditorStyle &style, double width, bool show, Box box,
-        const QString &composition = { }, int at = 0);
+        const QString &composition = { }, int at = 0, const QList<LineConflict> &conflicts = { });
     // Keeps the line without any room for it.
     void hide(Note &note, int line, const EditorStyle &style);
     TextPart &chunk(int index, const EditorStyle &style);

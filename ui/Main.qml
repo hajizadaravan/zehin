@@ -427,20 +427,31 @@ WindowFrame {
         onFileActions: place => window.filesMenu(Workspace.tabs.path,place,-1)
         onToggleReading: window.reading = !window.reading
         anchors.rightMargin: links.visible && !links.alone ? links.width : 0
-        linksShown: links.visible
-        onToggleLinks: window.linked = !window.linked
+        linksShown: links.visible && !links.showingOutdated
+        outdatedShown: links.visible && links.showingOutdated
+        showConflictLeadOut: links.visible && links.showingOutdated && !links.alone
+        onToggleLinks: {
+            if (window.linked && !links.showingOutdated) window.linked = false
+            else { links.tab = "links"; window.linked = true }
+        }
+        onToggleOutdated: {
+            if (window.linked && links.showingOutdated) window.linked = false
+            else { links.openOutdated(); window.linked = true }
+        }
     }
     LinksPanel {
         id: links
         objectName: "linksPanel"
         parent: window.pageItem
+        editor: view.editor
         // The page may be made after it. Alone, the panel covers the note.
         z: 1
+        readonly property int desiredWidth: showingOutdated ? Math.min(392, Math.max(Style.linksPanel, Math.round(parent.width * 0.34))) : Style.linksPanel
         // In a narrow window there is room for one of them.
-        readonly property bool alone: parent.width < 2 * width
+        alone: parent.width < 2 * desiredWidth
         anchors.right: parent.right
         y: view.y
-        width: Style.linksPanel
+        width: Math.min(desiredWidth, parent.width)
         height: view.height
         visible: window.linked && view.visible
         onOpened: {

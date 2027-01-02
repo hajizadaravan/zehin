@@ -524,6 +524,21 @@ QSGNode *Editor::paintBlock(QSGNode *root, const LineLayout &l, int i)
             }
         }
     }
+    if (conflictLead && !conflictMarks.isEmpty() && !l.hideText) {
+        for (const auto &m : std::as_const(conflictMarks)) {
+            if (m.line != i)
+                continue;
+            const auto box = conflictRowRect(l, i, m);
+            if (box.isEmpty())
+                continue;
+            const double fromX = box.right() - left();
+            const double toX = width() - left();
+            if (toX > fromX) {
+                const QColor bg = (!activeConflict.isEmpty() && m.id == activeConflict) ? look->hot2 : look->hot;
+                rect({ fromX, box.top() - y(i), toX - fromX, box.height() }, bg);
+            }
+        }
+    }
     auto kind = l.block.kind;
     if (l.boxed)
         paintBox(l, rect, image);
@@ -868,4 +883,110 @@ void Editor::clearHoveredAuthor()
     hoveredMarkLine = -1;
     hoveredMarkBox = {};
     emit hoveredAuthorChanged();
+}
+
+QList<LineConflict> Editor::conflictsForLine(int line) const
+{
+    QList<LineConflict> list;
+    for (const auto &m : conflictMarks) {
+        if (m.line == line)
+            list.append({ m.from, m.to, m.parts, !activeConflict.isEmpty() && m.id == activeConflict });
+    }
+    return list;
+}
+
+QRectF Editor::conflictRowRect(const LineLayout &l, int line, const ConflictMark &m) const
+{
+    if (!l.text || l.text->lineCount() == 0)
+        return {};
+    const int size = int(l.text->text().size());
+    const int a = qBound(0, l.toScreen(m.from), size);
+    const int b = qBound(a, l.toScreen(m.to), size);
+    if (b <= a)
+        return {};
+    const auto row = l.text->lineForTextPosition(a);
+    if (!row.isValid())
+        return {};
+    const int rowEnd = qMin(b, row.textStart() + row.textLength());
+    const double x0 = row.cursorToX(a);
+    const double x1 = row.cursorToX(rowEnd);
+    const double rLeft = qMin(x0, x1);
+    const double rRight = qMax(x0, x1);
+    return QRectF(left() + l.origin.x() + rLeft, y(line) + l.origin.y() + row.y(),
+        qMax(1., rRight - rLeft), row.height());
+}
+
+void Editor::setConflicts(const QList<ConflictMark> &marks)
+{
+    if (conflictMarks == marks)
+        return;
+    QSet<int> dirtyLines;
+    for (const auto &m : std::as_const(conflictMarks))
+        dirtyLines.insert(m.line);
+    for (const auto &m : marks)
+        dirtyLines.insert(m.line);
+    conflictMarks = marks;
+    for (int line : dirtyLines)
+        cache.erase(line);
+    refresh();
+}
+
+void Editor::clearConflicts()
+{
+    if (conflictMarks.isEmpty())
+        return;
+    setConflicts({});
+}
+
+void Editor::setActiveConflictId(const QString &id)
+{
+    if (activeConflict == id)
+        return;
+    activeConflict = id;
+    for (const auto &m : std::as_const(conflictMarks))
+        cache.erase(m.line);
+    emit activeConflictIdChanged();
+    refresh();
+}
+
+void Editor::setShowConflictLeadOut(bool on)
+{
+    if (conflictLead == on)
+        return;
+    conflictLead = on;
+    for (const auto &m : std::as_const(conflictMarks))
+        if (const auto it = cache.find(m.line); it != cache.end())
+            it->second.revision = ++revision;
+    emit showConflictLeadOutChanged();
+    update();
+}
+
+void Editor::updateConflictAnchors()
+{
+    QVariantList next;
+    if (doc && !conflictMarks.isEmpty()) {
+        const int first = firstVisibleLine();
+        for (const auto &m : std::as_const(conflictMarks)) {
+            if (m.line < first || (lastVisible >= 0 && m.line > lastVisible) || hidden(m.line))
+                continue;
+            const auto it = cache.find(m.line);
+            if (it == cache.end())
+                continue;
+            const auto box = conflictRowRect(it->second, m.line, m);
+            if (box.isEmpty() || box.bottom() <= 0 || box.top() >= height())
+                continue;
+            next.append(QVariantMap{
+                { QStringLiteral("id"), m.id },
+                { QStringLiteral("line"), m.line },
+                { QStringLiteral("top"), box.top() },
+                { QStringLiteral("bottom"), box.bottom() },
+                { QStringLiteral("right"), box.right() },
+                { QStringLiteral("active"), !activeConflict.isEmpty() && m.id == activeConflict },
+            });
+        }
+    }
+    if (anchors != next) {
+        anchors = next;
+        emit conflictAnchorsChanged();
+    }
 }

@@ -149,6 +149,147 @@ class MemoryWindowTest : public QObject
         for (int i = 0; i < win.editor->note()->lineCount(); ++i)
             QVERIFY(!win.editor->lineAuthor(i)["marked"].toBool());
     }
+
+    void outdatedPanelButtonsUndoUnknownOrderAndBand()
+    {
+        Folder notes;
+        notes.write("Projects/Cinema/Plan.md", "# Plan\n## 2026-01-01\nSeats:: 96\nHold:: 15 min\n");
+        notes.write("Projects/Cinema/Today.md", "# Today\n## 2027-01-02\nSeats:: 84\n");
+        notes.write("Projects/Cinema/RulesNote.md", "# Extra\nHold:: 10 min\n");
+        notes.write("Projects/Cinema/ProseA.md", "Doors open at 18:00.\n");
+        notes.write("Projects/Cinema/ProseB.md", "Doors open at 19:00.\n");
+        runZehin({"setup", "--folder", notes.file(""), "--apply"});
+        runZehin({"contradict", "Projects/Cinema/ProseA.md:1", "Projects/Cinema/ProseB.md:1"},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-s2"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
+
+        Window win;
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+        QVERIFY(win.workspace->tabs()->open("Projects/Cinema/Plan.md"));
+        QTRY_VERIFY(win.workspace->memory()->noteConflicts().size() >= 1);
+
+        // Open the Outdated tab via the toolbar button.
+        auto *outdatedBtn = seek(win.frame->contentItem(), "outdatedButton");
+        QVERIFY(outdatedBtn && outdatedBtn->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          outdatedBtn->mapToScene(outdatedBtn->boundingRect().center()).toPoint());
+        auto *panel = qobject_cast<QQuickItem *>(win.item("linksPanel"));
+        QTRY_VERIFY(panel->isVisible());
+        QCOMPARE(panel->property("showingOutdated").toBool(), true);
+        QVERIFY(win.editor->conflictAnchors().size() >= 1);
+        QTRY_VERIFY(seek(panel, "outdatedBand-0") && seek(panel, "outdatedBand-0")->isVisible());
+
+        // Find the Seats conflict card: primary button says "Update to 84".
+        int seatsIdx = -1;
+        const auto list = win.workspace->memory()->noteConflicts();
+        for (int i = 0; i < list.size(); ++i)
+            if (list[i].toMap()["key"].toString() == "seats")
+                seatsIdx = i;
+        QVERIFY(seatsIdx >= 0);
+
+        auto *updateBtn = seek(panel, QString("conflictUpdate-%1").arg(seatsIdx));
+        QVERIFY(updateBtn && updateBtn->isVisible());
+        QCOMPARE(updateBtn->property("text").toString(), QString("Update to 84"));
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          updateBtn->mapToScene(updateBtn->boundingRect().center()).toPoint());
+        QTRY_VERIFY(win.editor->note()->line(2).contains("84"));
+        QTRY_VERIFY(win.workspace->memory()->canUndo());
+
+        // Undo from the toast brings back 96 and the open contradiction.
+        win.workspace->acceptOffer();
+        QTRY_VERIFY(win.editor->note()->line(2).contains("96"));
+        QTRY_VERIFY(win.workspace->memory()->noteConflicts().size() >= 1);
+
+        // Re-find Seats conflict and test "Keep both" + Undo.
+        const auto afterUndo = win.workspace->memory()->noteConflicts();
+        seatsIdx = -1;
+        for (int i = 0; i < afterUndo.size(); ++i)
+            if (afterUndo[i].toMap()["key"].toString() == "seats")
+                seatsIdx = i;
+        QVERIFY(seatsIdx >= 0);
+        auto *keepBtn = seek(panel, QString("conflictKeep-%1").arg(seatsIdx));
+        QVERIFY(keepBtn && keepBtn->isVisible());
+        const int beforeCount = win.workspace->memory()->conflictCount();
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          keepBtn->mapToScene(keepBtn->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), beforeCount - 1);
+        win.workspace->acceptOffer();
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), beforeCount);
+
+        // Test "Not a contradiction" + Undo.
+        auto *rejectBtn = seek(panel, "conflictReject-0");
+        QVERIFY(rejectBtn && rejectBtn->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          rejectBtn->mapToScene(rejectBtn->boundingRect().center()).toPoint());
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), beforeCount - 1);
+        win.workspace->acceptOffer();
+        QTRY_COMPARE(win.workspace->memory()->conflictCount(), beforeCount);
+
+        // Unknown order (ProseA vs ProseB): no primary choice, owner chooses which side changes.
+        QVERIFY(win.workspace->tabs()->open("Projects/Cinema/ProseA.md"));
+        QTRY_COMPARE(win.workspace->memory()->noteConflicts().size(), 1);
+        QCOMPARE(win.workspace->memory()->noteConflicts().first().toMap()["orderKnown"].toBool(), false);
+        QVERIFY(QMetaObject::invokeMethod(panel, "openOutdated"));
+        QTest::qWait(40);
+        auto *primary = seek(panel, "conflictUpdate-0");
+        auto *hereBtn = seek(panel, "conflictUpdateHere-0");
+        auto *otherBtn = seek(panel, "conflictUpdateOther-0");
+        QVERIFY(primary && !primary->isVisible());
+        QVERIFY(hereBtn && hereBtn->isVisible());
+        QVERIFY(otherBtn && otherBtn->isVisible());
+        QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                          hereBtn->mapToScene(hereBtn->boundingRect().center()).toPoint());
+        QTRY_VERIFY(win.editor->note()->line(0).contains("19:00"));
+    }
+
+    void typingWhileAnswerIsOnItsWayAndOutsideChangeBeforeWrite()
+    {
+        Folder notes;
+        notes.write("Projects/Cinema/Plan.md", "## 2026-01-01\nSeats:: 96\nNotes line\n");
+        notes.write("Projects/Cinema/Today.md", "## 2027-01-02\nSeats:: 84\n");
+        runZehin({"setup", "--folder", notes.file(""), "--apply"});
+
+        Window win;
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+        QVERIFY(win.workspace->tabs()->open("Projects/Cinema/Plan.md"));
+        QTRY_COMPARE(win.workspace->memory()->noteConflicts().size(), 1);
+
+        // 1. Type while a memory write is in flight: neither the typed text nor the update is lost.
+        const auto pair = win.workspace->memory()->noteConflicts().first().toMap();
+        win.workspace->memory()->setTestWorkerDelay(120);
+        win.workspace->memory()->decide(pair["id"].toString(), "update", pair["older"].toString(),
+                                        {"Projects/Cinema/Plan.md", "Projects/Cinema/Today.md"});
+        QTRY_VERIFY(win.workspace->memory()->busy());
+        QTest::qWait(30);
+        win.editor->setCursor(2, 10);
+        win.type(" kept safely");
+        QTRY_VERIFY(!win.workspace->memory()->busy());
+        win.workspace->memory()->setTestWorkerDelay(0);
+        QTRY_VERIFY(win.editor->note()->line(1).contains("84"));
+        QTRY_VERIFY(win.editor->note()->line(2).contains("kept safely"));
+        QVERIFY(win.workspace->finish());
+        const auto savedText = notes.read("Projects/Cinema/Plan.md");
+        QVERIFY(savedText.contains("Seats:: 84"));
+        QVERIFY(savedText.contains("kept safely"));
+
+        // Undo so Seats:: 96 is open again, then test an outside disk change right before a write.
+        win.workspace->memory()->undoLastAction();
+        QTRY_VERIFY(win.editor->note()->line(1).contains("96"));
+        QTRY_COMPARE(win.workspace->memory()->noteConflicts().size(), 1);
+        const auto pair2 = win.workspace->memory()->noteConflicts().first().toMap();
+
+        // Outside edit changes 96 -> 90 on disk before clicking Update.
+        notes.write("Projects/Cinema/Plan.md", "## 2026-01-01\nSeats:: 90\nNotes line kept safely\n");
+        win.workspace->memory()->decide(pair2["id"].toString(), "update", pair2["older"].toString(),
+                                        {"Projects/Cinema/Plan.md", "Projects/Cinema/Today.md"});
+        QTRY_VERIFY(!win.workspace->memory()->busy());
+        // Outside change must be noticed and preserved, never overwritten by stale pair!
+        QTRY_VERIFY(win.editor->note()->line(1).contains("90"));
+        QVERIFY(notes.read("Projects/Cinema/Plan.md").contains("Seats:: 90"));
+        QVERIFY(!win.workspace->memory()->error().isEmpty());
+    }
 };
 
 QTEST_MAIN(MemoryWindowTest)

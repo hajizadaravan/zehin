@@ -151,7 +151,8 @@ class Workspace : public QObject
     {
         Restore,
         Undo,
-        Create
+        Create,
+        UndoMemory
     };
 
     Offer offer = Offer::Restore;

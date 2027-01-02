@@ -8,7 +8,7 @@ QHash<int, QByteArray> TreeModel::roleNames() const
 {
     return {{Path, "path"},         {Name, "name"},         {Depth, "depth"},
             {IsFolder, "isFolder"}, {Expanded, "expanded"}, {Children, "childCount"},
-            {Hidden, "apart"}};
+            {Hidden, "apart"},      {Outdated, "outdated"}};
 }
 
 QVariant TreeModel::data(const QModelIndex &index, int role) const
@@ -32,6 +32,8 @@ QVariant TreeModel::data(const QModelIndex &index, int role) const
         return e.children;
     case Hidden:
         return e.folder && e.hidden;
+    case Outdated:
+        return !e.folder && outdated.contains(e.path);
     default:
         return {};
     }
@@ -245,4 +247,13 @@ bool TreeModel::isHidden(const QString &path) const
 {
     const int index = lookup.value(path, -1);
     return index >= 0 && all[index].hidden;
+}
+
+void TreeModel::setOutdated(const QSet<QString> &paths)
+{
+    if (outdated == paths)
+        return;
+    outdated = paths;
+    if (rowCount() > 0)
+        emit dataChanged(index(0), index(rowCount() - 1), {Outdated});
 }

@@ -45,6 +45,7 @@ qt_add_qml_module(zehin_ui
         controls/ScrollWheel.qml
         controls/Label.qml
         controls/Marked.qml
+        controls/ConflictText.qml
         controls/Logo.qml
         controls/Fold.qml
         controls/Glide.qml

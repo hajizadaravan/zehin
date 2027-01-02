@@ -25,7 +25,8 @@ class TreeModel : public QAbstractListModel
         IsFolder,
         Expanded,
         Children,
-        Hidden
+        Hidden,
+        Outdated
     };
 
     int rowCount(const QModelIndex &parent = {}) const override
@@ -57,6 +58,7 @@ class TreeModel : public QAbstractListModel
     Q_INVOKABLE int indexOf(const QString &path) const;
     Q_INVOKABLE bool isFolder(const QString &path) const;
     Q_INVOKABLE bool isHidden(const QString &path) const;
+    void setOutdated(const QSet<QString> &paths);
 
     QString find(const QString &name, const QString &from, bool rootFirst) const;
 
@@ -81,7 +83,7 @@ class TreeModel : public QAbstractListModel
     QVector<int> visible;
     QHash<QString, int> lookup;
     QStringList dirs, apart;
-    QSet<QString> open, collapsed;
+    QSet<QString> open, collapsed, outdated;
     ZVault *vault = nullptr;
     QString query;
     QString fold(const QString &) const;

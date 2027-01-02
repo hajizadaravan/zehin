@@ -47,7 +47,25 @@ class Editor : public QQuickItem
     Q_PROPERTY(int hoveredAuthorLine READ hoveredAuthorLine NOTIFY hoveredAuthorChanged)
     Q_PROPERTY(QString cursorAuthorText READ cursorAuthorText NOTIFY cursorAuthorChanged)
     Q_PROPERTY(QRectF cursorAuthorRect READ cursorAuthorRect NOTIFY cursorAuthorChanged)
+    Q_PROPERTY(QString activeConflictId READ activeConflictId WRITE setActiveConflictId NOTIFY activeConflictIdChanged)
+    Q_PROPERTY(bool showConflictLeadOut READ showConflictLeadOut WRITE setShowConflictLeadOut NOTIFY showConflictLeadOutChanged)
+    Q_PROPERTY(QVariantList conflictAnchors READ conflictAnchors NOTIFY conflictAnchorsChanged)
 public:
+    struct ConflictMark {
+        QString id;
+        int line = 0;
+        int from = 0;
+        int to = 0;
+        QList<QPair<int, int>> parts;
+        bool operator==(const ConflictMark &) const = default;
+    };
+    QString activeConflictId() const { return activeConflict; }
+    void setActiveConflictId(const QString &id);
+    bool showConflictLeadOut() const { return conflictLead; }
+    void setShowConflictLeadOut(bool on);
+    void setConflicts(const QList<ConflictMark> &marks);
+    void clearConflicts();
+    QVariantList conflictAnchors() const { return anchors; }
     struct LineAuthor {
         enum Kind : uint8_t { None, You, Through, Agent, Outside, Unknown };
         Kind kind = None;
@@ -157,6 +175,9 @@ signals:
     void hoveredAuthorChanged();
     void cursorAuthorChanged();
     void inspectAuthor();
+    void activeConflictIdChanged();
+    void showConflictLeadOutChanged();
+    void conflictAnchorsChanged();
 
 protected:
     void keyPressEvent(QKeyEvent *) override;
@@ -321,6 +342,13 @@ private:
     void updateAuthorFocus();
     void clearHoveredAuthor();
     void invalidateAuthorLines(int first, int last);
+    QList<ConflictMark> conflictMarks;
+    QString activeConflict;
+    bool conflictLead = false;
+    QVariantList anchors;
+    QList<LineConflict> conflictsForLine(int line) const;
+    QRectF conflictRowRect(const LineLayout &l, int line, const ConflictMark &m) const;
+    void updateConflictAnchors();
     Note *doc = nullptr;
     EditorStyle defaults;
     EditorStyle *look = &defaults;

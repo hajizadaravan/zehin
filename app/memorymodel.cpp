@@ -6,10 +6,15 @@
 #include "tabs.h"
 #include "text.h"
 #include "treemodel.h"
+#include "vault.h"
+#include <QDate>
+#include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QThread>
 #include <QThreadPool>
 #include <QtConcurrentRun>
@@ -64,6 +69,212 @@ QJsonObject parseAnswer(const ZAnswer &answer, bool *ok, QString *code, QString 
     }
     return obj;
 }
+
+QString formatShortDate(const QString &isoDate, qint64 timeMs)
+{
+    const QLocale locale;
+    const auto today = QDate::currentDate();
+    if (!isoDate.isEmpty()) {
+        const auto date = QDate::fromString(isoDate, Qt::ISODate);
+        if (date.isValid()) {
+            if (date == today)
+                return MemoryController::tr("Today");
+            if (date == today.addDays(-1))
+                return MemoryController::tr("Yesterday");
+            if (date.year() == today.year())
+                return locale.toString(date, QStringLiteral("d MMM"));
+            return locale.toString(date, QLocale::ShortFormat);
+        }
+        return isoDate;
+    }
+    if (timeMs > 0) {
+        const auto dt = QDateTime::fromMSecsSinceEpoch(timeMs);
+        const auto clock = locale.toString(dt.time(), QLocale::ShortFormat);
+        if (dt.date() == today)
+            return MemoryController::tr("Today %1").arg(clock);
+        if (dt.date() == today.addDays(-1))
+            return MemoryController::tr("Yesterday %1").arg(clock);
+        if (dt.date().year() == today.year())
+            return locale.toString(dt.date(), QStringLiteral("d MMM"));
+        return locale.toString(dt.date(), QLocale::ShortFormat);
+    }
+    return {};
+}
+
+QVariantMap parseSide(const QJsonObject &o, const QString &source)
+{
+    if (o.isEmpty())
+        return {};
+    const auto note = o[QStringLiteral("note")].toString();
+    const auto text = o[QStringLiteral("text")].toString();
+    const int from = o[QStringLiteral("from")].toInt();
+    const int to = o[QStringLiteral("to")].toInt();
+    const auto authorObj = o[QStringLiteral("author")].toObject();
+    const auto author = parseAuthor(authorObj);
+    QVariantList flatParts;
+    int partCount = 0;
+    int firstP0 = 0, firstP1 = 0;
+    for (const auto &pv : o[QStringLiteral("parts")].toArray()) {
+        const auto arr = pv.toArray();
+        if (arr.size() >= 2) {
+            const int p0 = arr[0].toInt();
+            const int p1 = arr[1].toInt();
+            if (p1 > p0) {
+                if (partCount == 0) {
+                    firstP0 = p0;
+                    firstP1 = p1;
+                }
+                flatParts.append(p0);
+                flatParts.append(p1);
+                ++partCount;
+            }
+        }
+    }
+    const auto value = (to > from && to <= text.size()) ? text.mid(from, to - from).trimmed() : QString();
+    QString shortVal;
+    if (source == QStringLiteral("key")) {
+        if (!value.isEmpty() && value.size() <= 24 && !value.contains('\n'))
+            shortVal = value;
+    } else if (partCount == 1 && firstP1 <= text.size()) {
+        const auto diff = text.mid(firstP0, firstP1 - firstP0).trimmed();
+        if (!diff.isEmpty() && diff.size() <= 20 && !diff.contains('\n'))
+            shortVal = diff;
+    } else if (!value.isEmpty() && value.size() <= 20 && !value.contains('\n')) {
+        shortVal = value;
+    }
+    const QString authorLabel = (author.kind == Editor::LineAuthor::Agent
+        || author.kind == Editor::LineAuthor::Through
+        || author.kind == Editor::LineAuthor::Outside
+        || (author.kind == Editor::LineAuthor::Unknown && !author.fromBefore))
+        ? Editor::formatAuthor(author)
+        : QString();
+    return {
+        { QStringLiteral("note"), note },
+        { QStringLiteral("title"), QFileInfo(note).completeBaseName() },
+        { QStringLiteral("folder"), parentOf(note) },
+        { QStringLiteral("line"), o[QStringLiteral("line")].toInt() },
+        { QStringLiteral("text"), text },
+        { QStringLiteral("from"), from },
+        { QStringLiteral("to"), to },
+        { QStringLiteral("parts"), flatParts },
+        { QStringLiteral("value"), value },
+        { QStringLiteral("shortValue"), shortVal },
+        { QStringLiteral("date"), o[QStringLiteral("date")].toString() },
+        { QStringLiteral("when"), formatShortDate(o[QStringLiteral("date")].toString(), author.time) },
+        { QStringLiteral("heading"), o[QStringLiteral("heading")].toString() },
+        { QStringLiteral("previous"), o[QStringLiteral("previous")].toString() },
+        { QStringLiteral("next"), o[QStringLiteral("next")].toString() },
+        { QStringLiteral("authorLabel"), authorLabel },
+        { QStringLiteral("authorKind"), authorObj[QStringLiteral("kind")].toString() },
+        { QStringLiteral("remote"), author.remote },
+    };
+}
+
+QVariantMap parseConflict(const QJsonObject &o)
+{
+    const auto source = o[QStringLiteral("source")].toString();
+    const auto key = o[QStringLiteral("key")].toString();
+    const auto newer = o[QStringLiteral("newer")].toString();
+    const auto basis = o[QStringLiteral("basis")].toString();
+    const auto left = parseSide(o[QStringLiteral("left")].toObject(), source);
+    const auto right = parseSide(o[QStringLiteral("right")].toObject(), source);
+    const bool orderKnown = newer == QStringLiteral("left") || newer == QStringLiteral("right");
+    const QString olderSide = newer == QStringLiteral("left")
+        ? QStringLiteral("right")
+        : newer == QStringLiteral("right") ? QStringLiteral("left") : QString();
+    const auto &newerMap = newer == QStringLiteral("left") ? left : right;
+    const QString updateVal = orderKnown ? newerMap[QStringLiteral("shortValue")].toString() : QString();
+    QString heading;
+    if (!key.isEmpty()) {
+        QString cap = key;
+        if (!cap.isEmpty())
+            cap[0] = cap[0].toUpper();
+        const auto lVal = left[QStringLiteral("shortValue")].toString();
+        const auto rVal = right[QStringLiteral("shortValue")].toString();
+        const auto firstVal = newer == QStringLiteral("left") ? rVal : lVal;
+        const auto secondVal = newer == QStringLiteral("left") ? lVal : rVal;
+        if (!firstVal.isEmpty() && !secondVal.isEmpty())
+            heading = MemoryController::tr("%1: %2, or %3?").arg(cap, firstVal, secondVal);
+        else
+            heading = cap;
+    } else {
+        const auto lt = left[QStringLiteral("title")].toString();
+        const auto rt = right[QStringLiteral("title")].toString();
+        heading = lt == rt ? lt : MemoryController::tr("%1 and %2").arg(lt, rt);
+    }
+    return {
+        { QStringLiteral("id"), o[QStringLiteral("id")].toString() },
+        { QStringLiteral("source"), source },
+        { QStringLiteral("project"), o[QStringLiteral("project")].toString() },
+        { QStringLiteral("key"), key },
+        { QStringLiteral("heading"), heading },
+        { QStringLiteral("left"), left },
+        { QStringLiteral("right"), right },
+        { QStringLiteral("newer"), newer },
+        { QStringLiteral("older"), olderSide },
+        { QStringLiteral("orderKnown"), orderKnown },
+        { QStringLiteral("basis"), basis },
+        { QStringLiteral("updateValue"), updateVal },
+    };
+}
+
+QVariantMap parseDecision(const QJsonObject &o)
+{
+    const qint64 timeMs = o[QStringLiteral("time")].toInteger();
+    const auto action = o[QStringLiteral("action")].toString();
+    const auto target = o[QStringLiteral("target")].toString();
+    const auto left = parseSide(o[QStringLiteral("left")].toObject(), QStringLiteral("report"));
+    const auto right = parseSide(o[QStringLiteral("right")].toObject(), QStringLiteral("report"));
+    const bool remote = o[QStringLiteral("remote")].toBool();
+    const bool available = o[QStringLiteral("available")].toBool();
+    const bool revoked = o[QStringLiteral("revoked")].toBool();
+    const bool canReopen = (action == QStringLiteral("keep") || action == QStringLiteral("reject")) && !revoked;
+    QString oldVal, newVal, notePath, noteTitle;
+    if (action == QStringLiteral("update")) {
+        const auto &changedSide = target == QStringLiteral("right") ? right : left;
+        const auto &keptSide = target == QStringLiteral("right") ? left : right;
+        oldVal = changedSide[QStringLiteral("shortValue")].toString();
+        if (oldVal.isEmpty())
+            oldVal = changedSide[QStringLiteral("value")].toString().left(60);
+        newVal = keptSide[QStringLiteral("shortValue")].toString();
+        if (newVal.isEmpty())
+            newVal = keptSide[QStringLiteral("value")].toString().left(60);
+        notePath = changedSide[QStringLiteral("note")].toString();
+        noteTitle = changedSide[QStringLiteral("title")].toString();
+    } else {
+        oldVal = left[QStringLiteral("shortValue")].toString();
+        if (oldVal.isEmpty())
+            oldVal = left[QStringLiteral("value")].toString().left(60);
+        newVal = right[QStringLiteral("shortValue")].toString();
+        if (newVal.isEmpty())
+            newVal = right[QStringLiteral("value")].toString().left(60);
+        notePath = left[QStringLiteral("note")].toString();
+        noteTitle = left[QStringLiteral("title")].toString();
+        if (notePath.isEmpty()) {
+            notePath = right[QStringLiteral("note")].toString();
+            noteTitle = right[QStringLiteral("title")].toString();
+        }
+    }
+    return {
+        { QStringLiteral("id"), o[QStringLiteral("id")].toString() },
+        { QStringLiteral("time"), timeMs },
+        { QStringLiteral("when"), formatShortDate({}, timeMs) },
+        { QStringLiteral("pair"), o[QStringLiteral("pair")].toString() },
+        { QStringLiteral("action"), action },
+        { QStringLiteral("target"), target },
+        { QStringLiteral("left"), left },
+        { QStringLiteral("right"), right },
+        { QStringLiteral("change"), o[QStringLiteral("change")].toString() },
+        { QStringLiteral("remote"), remote },
+        { QStringLiteral("available"), available },
+        { QStringLiteral("revoked"), revoked },
+        { QStringLiteral("canReopen"), canReopen },
+        { QStringLiteral("oldValue"), oldVal },
+        { QStringLiteral("newValue"), newVal },
+        { QStringLiteral("note"), notePath },
+        { QStringLiteral("noteTitle"), noteTitle },
+    };
+}
 } // namespace
 
 MemoryController::MemoryController(QObject *parent) : QObject(parent)
@@ -76,15 +287,31 @@ MemoryController::MemoryController(QObject *parent) : QObject(parent)
     connect(&reviewJob, &QFutureWatcher<ReviewReply>::finished, this, [this] {
         handleReview(reviewJob.result());
     });
+    connect(&conflictsJob, &QFutureWatcher<ListReply>::finished, this, [this] {
+        handleConflicts(conflictsJob.result());
+    });
+    connect(&decisionsJob, &QFutureWatcher<ListReply>::finished, this, [this] {
+        handleDecisions(decisionsJob.result());
+    });
+    connect(&writeJob, &QFutureWatcher<WriteReply>::finished, this, [this] {
+        handleWrite(writeJob.result());
+    });
 }
 
 MemoryController::~MemoryController()
 {
     authorTimer.stop();
+    resumePausedNotes();
     if (authorJob.isRunning())
         authorJob.waitForFinished();
     if (reviewJob.isRunning())
         reviewJob.waitForFinished();
+    if (conflictsJob.isRunning())
+        conflictsJob.waitForFinished();
+    if (decisionsJob.isRunning())
+        decisionsJob.waitForFinished();
+    if (writeJob.isRunning())
+        writeJob.waitForFinished();
 }
 
 QString MemoryController::stateDir() const
@@ -108,16 +335,58 @@ Editor *MemoryController::currentEditor() const
     return tabs ? tabs->attachedEditor() : nullptr;
 }
 
+Note *MemoryController::openNoteFor(const QString &relPath) const
+{
+    if (!tabs || root.isEmpty() || relPath.isEmpty())
+        return nullptr;
+    const QDir dir(root);
+    for (auto *note : tabs->notes()) {
+        if (dir.relativeFilePath(note->path()) == relPath)
+            return note;
+    }
+    return nullptr;
+}
+
 void MemoryController::setActive(bool on)
 {
     if (enabled == on)
         return;
     enabled = on;
     if (!enabled) {
-        if (auto *ed = currentEditor())
+        if (auto *ed = currentEditor()) {
             ed->clearAuthors();
+            ed->clearConflicts();
+        }
+        if (tree)
+            tree->setOutdated({});
+        if (!conflictList.isEmpty() || !conflictsCursor.isEmpty()) {
+            conflictList.clear();
+            conflictsCursor.clear();
+            emit conflictsChanged();
+        }
+        if (!currentNoteConflicts.isEmpty()) {
+            currentNoteConflicts.clear();
+            emit noteConflictsChanged();
+        }
+        if (!decisionList.isEmpty() || !decisionsCursor.isEmpty()) {
+            decisionList.clear();
+            decisionsCursor.clear();
+            emit decisionsChanged();
+        }
+        lastUndo = {};
+        emit undoChanged();
     }
     emit activeChanged();
+}
+
+void MemoryController::setActiveConflictId(const QString &id)
+{
+    if (activeConflict == id)
+        return;
+    activeConflict = id;
+    if (auto *ed = currentEditor())
+        ed->setActiveConflictId(id);
+    emit activeConflictIdChanged();
 }
 
 void MemoryController::open(const QString &folder, const QString &stateStorage, Tabs *pages, TreeModel *files)
@@ -126,6 +395,14 @@ void MemoryController::open(const QString &folder, const QString &stateStorage, 
     ++authorTicket;
     authorTimer.stop();
     authorQueued = false;
+    conflictsQueued = false;
+    decisionsQueued = false;
+    resumePausedNotes();
+    settleGuard.reset();
+    if (writing) {
+        writing = false;
+        emit busyChanged();
+    }
     root = folder;
     storage = stateStorage;
     if (tabs != pages) {
@@ -140,12 +417,30 @@ void MemoryController::open(const QString &folder, const QString &stateStorage, 
     tree = files;
     tracks.clear();
     problem.clear();
+    lastUndo = {};
+    emit undoChanged();
     emit errorChanged();
+    conflictList.clear();
+    conflictsCursor.clear();
+    currentNoteConflicts.clear();
+    decisionList.clear();
+    decisionsCursor.clear();
+    if (tree)
+        tree->setOutdated({});
+    emit conflictsChanged();
+    emit noteConflictsChanged();
+    emit decisionsChanged();
     const bool asked = !root.isEmpty() && z_agents_ask(view(root.toUtf8()));
     setActive(asked);
     if (asked) {
-        loadReview();
-        onCurrentChanged();
+        QTimer::singleShot(0, this, [this, gen = folderGeneration] {
+            if (gen != folderGeneration || !enabled)
+                return;
+            loadReview();
+            refreshConflicts();
+            refreshDecisions();
+            onCurrentChanged();
+        });
     }
 }
 
@@ -155,6 +450,14 @@ void MemoryController::close()
     ++authorTicket;
     authorTimer.stop();
     authorQueued = false;
+    conflictsQueued = false;
+    decisionsQueued = false;
+    resumePausedNotes();
+    settleGuard.reset();
+    if (writing) {
+        writing = false;
+        emit busyChanged();
+    }
     root.clear();
     tracks.clear();
     problem.clear();
@@ -174,6 +477,8 @@ void MemoryController::refresh()
     if (!enabled)
         setActive(true);
     loadReview();
+    refreshConflicts();
+    refreshDecisions();
     scheduleAuthors(true);
 }
 
@@ -201,8 +506,11 @@ void MemoryController::observe(Note *note)
         auto &track = tracks[note];
         if (enabled && !note->dirty() && !note->readOnly())
             track.base = note->memoryText();
-        if (note == currentNote() && enabled)
-            scheduleAuthors(true);
+        if (enabled) {
+            if (note == currentNote())
+                scheduleAuthors(true);
+            refreshConflicts();
+        }
     });
 }
 
@@ -213,14 +521,18 @@ void MemoryController::onCurrentChanged()
     auto *ed = currentEditor();
     auto *note = currentNote();
     if (!enabled || !note || !ed || root.isEmpty()) {
-        if (ed)
+        if (ed) {
             ed->clearAuthors();
+            ed->clearConflicts();
+        }
+        rebuildNoteConflicts();
         return;
     }
     observe(note);
     auto &track = tracks[note];
     if (!track.base && !note->dirty() && !note->readOnly())
         track.base = note->memoryText();
+    rebuildNoteConflicts();
     scheduleAuthors(true);
 }
 
@@ -333,7 +645,6 @@ void MemoryController::setReviewEnabled(bool on)
 void MemoryController::dispatchReview(int mode)
 {
     if (reviewJob.isRunning()) {
-        // A write supersedes a pending read.
         if (mode >= 0 || pendingReviewMode < 0)
             pendingReviewMode = mode;
         return;
@@ -378,6 +689,543 @@ void MemoryController::handleReview(const ReviewReply &reply)
     }
     if (queued >= -1 && enabled && !root.isEmpty())
         dispatchReview(queued);
+}
+
+void MemoryController::refreshConflicts()
+{
+    if (!enabled || root.isEmpty())
+        return;
+    if (conflictsJob.isRunning()) {
+        conflictsQueued = true;
+        return;
+    }
+    dispatchConflicts({}, false);
+}
+
+void MemoryController::loadMoreConflicts()
+{
+    if (!enabled || root.isEmpty() || conflictsCursor.isEmpty() || conflictsJob.isRunning())
+        return;
+    dispatchConflicts(conflictsCursor, true);
+}
+
+void MemoryController::dispatchConflicts(const QString &cursor, bool append)
+{
+    const QString folder = root;
+    const QString state = stateDir();
+    const quint64 gen = folderGeneration;
+    conflictsQueued = false;
+    conflictsJob.setFuture(QtConcurrent::run(
+        memoryPool(), [folder, state, gen, cursor, append]() -> ListReply {
+            ListReply reply;
+            reply.generation = gen;
+            reply.append = append;
+            QJsonObject q{ { QStringLiteral("limit"), 200 } };
+            if (!cursor.isEmpty())
+                q[QStringLiteral("cursor")] = cursor;
+            const auto qUtf8 = QJsonDocument(q).toJson(QJsonDocument::Compact);
+            const auto rUtf8 = folder.toUtf8();
+            const auto sUtf8 = state.toUtf8();
+            const auto ans = z_memory_conflicts(view(rUtf8), view(sUtf8), view(qUtf8));
+            const auto obj = parseAnswer(ans, &reply.ok, &reply.code, &reply.message);
+            if (!reply.ok) {
+                reply.disabled = reply.code == QStringLiteral("disabled");
+                return reply;
+            }
+            reply.nextCursor = obj[QStringLiteral("next")].toString();
+            for (const auto &v : obj[QStringLiteral("items")].toArray())
+                reply.items.append(parseConflict(v.toObject()));
+            return reply;
+        }));
+}
+
+void MemoryController::handleConflicts(const ListReply &reply)
+{
+    if (reply.generation != folderGeneration)
+        return;
+    if (reply.disabled) {
+        setActive(false);
+        return;
+    }
+    if (reply.ok) {
+        if (reply.append)
+            conflictList.append(reply.items);
+        else
+            conflictList = reply.items;
+        conflictsCursor = reply.nextCursor;
+        QSet<QString> outdated;
+        for (const auto &v : std::as_const(conflictList)) {
+            const auto m = v.toMap();
+            const auto lNote = m[QStringLiteral("left")].toMap()[QStringLiteral("note")].toString();
+            const auto rNote = m[QStringLiteral("right")].toMap()[QStringLiteral("note")].toString();
+            if (!lNote.isEmpty())
+                outdated.insert(lNote);
+            if (!rNote.isEmpty())
+                outdated.insert(rNote);
+        }
+        if (tree)
+            tree->setOutdated(outdated);
+        emit conflictsChanged();
+        rebuildNoteConflicts();
+    } else if (reply.code == QStringLiteral("stale") && reply.append) {
+        refreshConflicts();
+    }
+    if (conflictsQueued && enabled) {
+        conflictsQueued = false;
+        dispatchConflicts({}, false);
+    }
+}
+
+void MemoryController::refreshDecisions()
+{
+    if (!enabled || root.isEmpty())
+        return;
+    if (decisionsJob.isRunning()) {
+        decisionsQueued = true;
+        return;
+    }
+    dispatchDecisions({}, false);
+}
+
+void MemoryController::loadMoreDecisions()
+{
+    if (!enabled || root.isEmpty() || decisionsCursor.isEmpty() || decisionsJob.isRunning())
+        return;
+    dispatchDecisions(decisionsCursor, true);
+}
+
+void MemoryController::dispatchDecisions(const QString &cursor, bool append)
+{
+    const QString folder = root;
+    const QString state = stateDir();
+    const quint64 gen = folderGeneration;
+    decisionsQueued = false;
+    decisionsJob.setFuture(QtConcurrent::run(
+        memoryPool(), [folder, state, gen, cursor, append]() -> ListReply {
+            ListReply reply;
+            reply.generation = gen;
+            reply.append = append;
+            QJsonObject q{ { QStringLiteral("limit"), 50 } };
+            if (!cursor.isEmpty())
+                q[QStringLiteral("cursor")] = cursor;
+            const auto qUtf8 = QJsonDocument(q).toJson(QJsonDocument::Compact);
+            const auto rUtf8 = folder.toUtf8();
+            const auto sUtf8 = state.toUtf8();
+            const auto ans = z_memory_decisions(view(rUtf8), view(sUtf8), view(qUtf8));
+            const auto obj = parseAnswer(ans, &reply.ok, &reply.code, &reply.message);
+            if (!reply.ok) {
+                reply.disabled = reply.code == QStringLiteral("disabled");
+                return reply;
+            }
+            reply.nextCursor = obj[QStringLiteral("next")].toString();
+            for (const auto &v : obj[QStringLiteral("items")].toArray())
+                reply.items.append(parseDecision(v.toObject()));
+            return reply;
+        }));
+}
+
+void MemoryController::handleDecisions(const ListReply &reply)
+{
+    if (reply.generation != folderGeneration)
+        return;
+    if (reply.disabled) {
+        setActive(false);
+        return;
+    }
+    if (reply.ok) {
+        if (reply.append)
+            decisionList.append(reply.items);
+        else
+            decisionList = reply.items;
+        decisionsCursor = reply.nextCursor;
+        emit decisionsChanged();
+    } else if (reply.code == QStringLiteral("stale") && reply.append) {
+        refreshDecisions();
+    }
+    if (decisionsQueued && enabled) {
+        decisionsQueued = false;
+        dispatchDecisions({}, false);
+    }
+}
+
+void MemoryController::rebuildNoteConflicts()
+{
+    const auto path = currentPath();
+    QVariantList items;
+    if (enabled && !path.isEmpty()) {
+        for (const auto &v : std::as_const(conflictList)) {
+            const auto c = v.toMap();
+            const auto left = c[QStringLiteral("left")].toMap();
+            const auto right = c[QStringLiteral("right")].toMap();
+            const bool isLeft = left[QStringLiteral("note")].toString() == path;
+            const bool isRight = right[QStringLiteral("note")].toString() == path;
+            if (!isLeft && !isRight)
+                continue;
+            const QString thisKey = isLeft ? QStringLiteral("left") : QStringLiteral("right");
+            const QString otherKey = isLeft ? QStringLiteral("right") : QStringLiteral("left");
+            const auto &thisSide = isLeft ? left : right;
+            const auto &otherSide = isLeft ? right : left;
+            const bool orderKnown = c[QStringLiteral("orderKnown")].toBool();
+            const QString olderKey = c[QStringLiteral("older")].toString();
+            QVariantMap entry = c;
+            entry[QStringLiteral("thisSideKey")] = thisKey;
+            entry[QStringLiteral("otherSideKey")] = otherKey;
+            entry[QStringLiteral("thisSide")] = thisSide;
+            entry[QStringLiteral("otherSide")] = otherSide;
+            entry[QStringLiteral("thisIsOlder")] = orderKnown && olderKey == thisKey;
+            entry[QStringLiteral("thisShort")] = thisSide[QStringLiteral("shortValue")];
+            entry[QStringLiteral("otherShort")] = otherSide[QStringLiteral("shortValue")];
+            items.append(entry);
+        }
+    }
+    if (currentNoteConflicts != items) {
+        currentNoteConflicts = items;
+        emit noteConflictsChanged();
+    }
+    syncEditorConflicts();
+}
+
+void MemoryController::syncEditorConflicts()
+{
+    auto *ed = currentEditor();
+    if (!ed)
+        return;
+    if (!enabled || currentNoteConflicts.isEmpty()) {
+        ed->clearConflicts();
+        return;
+    }
+    QList<Editor::ConflictMark> marks;
+    for (const auto &v : std::as_const(currentNoteConflicts)) {
+        const auto entry = v.toMap();
+        const auto side = entry[QStringLiteral("thisSide")].toMap();
+        Editor::ConflictMark mark;
+        mark.id = entry[QStringLiteral("id")].toString();
+        mark.line = side[QStringLiteral("line")].toInt();
+        mark.from = side[QStringLiteral("from")].toInt();
+        mark.to = side[QStringLiteral("to")].toInt();
+        const auto flat = side[QStringLiteral("parts")].toList();
+        for (int i = 0; i + 1 < flat.size(); i += 2)
+            mark.parts.append({ flat[i].toInt(), flat[i + 1].toInt() });
+        marks.append(mark);
+    }
+    ed->setConflicts(marks);
+    ed->setActiveConflictId(activeConflict);
+}
+
+void MemoryController::decide(const QString &id, const QString &action,
+                              const QString &target, const QStringList &involvedNotes)
+{
+    QStringList notes = involvedNotes;
+    if (notes.isEmpty()) {
+        for (const auto &v : std::as_const(conflictList)) {
+            const auto c = v.toMap();
+            if (c[QStringLiteral("id")].toString() == id) {
+                const auto l = c[QStringLiteral("left")].toMap()[QStringLiteral("note")].toString();
+                const auto r = c[QStringLiteral("right")].toMap()[QStringLiteral("note")].toString();
+                if (!l.isEmpty())
+                    notes.append(l);
+                if (!r.isEmpty() && !notes.contains(r))
+                    notes.append(r);
+                break;
+            }
+        }
+    }
+    PendingWrite req;
+    req.kind = PendingWrite::Decide;
+    req.id = id;
+    req.action = action;
+    req.target = target;
+    req.notes = notes;
+    beginWrite(req);
+}
+
+void MemoryController::reopenDecision(const QString &id)
+{
+    PendingWrite req;
+    req.kind = PendingWrite::Decide;
+    req.id = id;
+    req.action = QStringLiteral("reopen");
+    beginWrite(req);
+}
+
+void MemoryController::restoreChange(const QString &id, const QString &note)
+{
+    PendingWrite req;
+    req.kind = PendingWrite::Restore;
+    req.id = id;
+    if (!note.isEmpty())
+        req.notes.append(note);
+    beginWrite(req);
+}
+
+void MemoryController::undoLastAction()
+{
+    if (lastUndo.kind == UndoAction::None)
+        return;
+    const auto action = lastUndo;
+    PendingWrite req;
+    req.isUndo = true;
+    req.id = action.id;
+    if (action.kind == UndoAction::Restore) {
+        req.kind = PendingWrite::Restore;
+        if (!action.note.isEmpty())
+            req.notes.append(action.note);
+    } else {
+        req.kind = PendingWrite::Decide;
+        req.action = QStringLiteral("reopen");
+    }
+    beginWrite(req);
+}
+
+void MemoryController::beginWrite(PendingWrite req)
+{
+    if (!enabled || root.isEmpty()) {
+        fail(QStringLiteral("disabled"), {});
+        emit writeFinished(false, QStringLiteral("disabled"), req.id);
+        return;
+    }
+    if (writing) {
+        fail(QStringLiteral("busy"), {});
+        emit writeFinished(false, QStringLiteral("busy"), req.id);
+        return;
+    }
+    writing = true;
+    emit busyChanged();
+    activeWrite = std::move(req);
+    settleError = false;
+    settleErrorText.clear();
+    pausedNotes.clear();
+    settleGuard = std::make_unique<QObject>();
+
+    for (const auto &rel : std::as_const(activeWrite.notes)) {
+        auto *note = openNoteFor(rel);
+        if (!note || pausedNotes.contains(note))
+            continue;
+        if (note->readOnly()) {
+            abortSettle(tr("This note is read-only and cannot be updated."));
+            return;
+        }
+        if (note->absent()) {
+            abortSettle(tr("This note was deleted or moved outside the app. Save or close it first."));
+            return;
+        }
+        pausedNotes.append(note);
+        note->setAutosavePaused(true);
+        connect(note, &Note::conflict, settleGuard.get(), [this](const QString &) {
+            settleError = true;
+            settleErrorText = tr("This note was changed in two places at once. Check the conflict copy first.");
+        });
+        connect(note, &Note::textRemoved, settleGuard.get(), [this](const QString &) {
+            settleError = true;
+            settleErrorText = tr("Another program removed text from this note. Check the banner first.");
+        });
+        connect(note, &Note::missing, settleGuard.get(), [this] {
+            settleError = true;
+            settleErrorText = tr("This note was deleted or moved outside the app.");
+        });
+        connect(note, &Note::saveFailed, settleGuard.get(), [this](const QString &reason) {
+            settleError = true;
+            settleErrorText = reason.isEmpty() ? explainError(QStringLiteral("io")) : reason;
+        });
+        connect(note, &Note::settled, settleGuard.get(), [this] { checkSettleProgress(); });
+    }
+
+    if (pausedNotes.isEmpty()) {
+        settleGuard.reset();
+        dispatchWrite(activeWrite);
+        return;
+    }
+
+    // Save unsaved text first and check disk for outside changes on every involved open note.
+    for (const auto &ptr : std::as_const(pausedNotes)) {
+        if (!ptr)
+            continue;
+        if (ptr->saving())
+            continue;
+        if (ptr->dirty())
+            ptr->save();
+        else
+            ptr->checkDisk();
+    }
+    checkSettleProgress();
+}
+
+void MemoryController::checkSettleProgress()
+{
+    if (!writing || !settleGuard)
+        return;
+    for (const auto &ptr : std::as_const(pausedNotes)) {
+        if (ptr && ptr->saving())
+            return;
+    }
+    if (settleError) {
+        abortSettle(settleErrorText);
+        return;
+    }
+    bool anyDirty = false;
+    for (const auto &ptr : std::as_const(pausedNotes)) {
+        if (!ptr)
+            continue;
+        if (ptr->absent()) {
+            abortSettle(tr("This note was deleted or moved outside the app."));
+            return;
+        }
+        if (ptr->dirty())
+            anyDirty = true;
+    }
+    if (anyDirty) {
+        if (activeWrite.settleAttempts < 2) {
+            ++activeWrite.settleAttempts;
+            for (const auto &ptr : std::as_const(pausedNotes))
+                if (ptr && ptr->dirty() && !ptr->saving())
+                    ptr->save();
+            return;
+        }
+        abortSettle(tr("Finish typing in the note, then try again."));
+        return;
+    }
+    settleGuard.reset();
+    dispatchWrite(activeWrite);
+}
+
+void MemoryController::abortSettle(const QString &reason)
+{
+    settleGuard.reset();
+    resumePausedNotes();
+    const auto id = activeWrite.id;
+    writing = false;
+    emit busyChanged();
+    problem = reason;
+    emit errorChanged();
+    emit toast(reason, {});
+    refreshConflicts();
+    refreshDecisions();
+    emit writeFinished(false, QStringLiteral("changed"), id);
+}
+
+void MemoryController::resumePausedNotes()
+{
+    const auto list = std::exchange(pausedNotes, {});
+    for (const auto &ptr : list)
+        if (ptr)
+            ptr->setAutosavePaused(false);
+}
+
+void MemoryController::dispatchWrite(const PendingWrite &req)
+{
+    const QString folder = root;
+    const QString state = stateDir();
+    const quint64 gen = folderGeneration;
+    const int delay = testDelayMs;
+    writeJob.setFuture(QtConcurrent::run(memoryPool(), [folder, state, gen, req, delay]() -> WriteReply {
+        if (delay > 0)
+            QThread::msleep(static_cast<unsigned long>(delay));
+        WriteReply reply;
+        reply.generation = gen;
+        reply.request = req;
+        const auto rUtf8 = folder.toUtf8();
+        const auto sUtf8 = state.toUtf8();
+        ZAnswer ans{};
+        if (req.kind == PendingWrite::Restore) {
+            const auto idUtf8 = req.id.toUtf8();
+            ans = z_memory_restore(view(rUtf8), view(sUtf8), view(idUtf8));
+        } else {
+            QJsonObject choice{ { QStringLiteral("id"), req.id }, { QStringLiteral("action"), req.action } };
+            if (!req.target.isEmpty())
+                choice[QStringLiteral("target")] = req.target;
+            const auto cUtf8 = QJsonDocument(choice).toJson(QJsonDocument::Compact);
+            ans = z_memory_decide(view(rUtf8), view(sUtf8), view(cUtf8));
+        }
+        const auto obj = parseAnswer(ans, &reply.ok, &reply.code, &reply.message);
+        if (!reply.ok) {
+            reply.disabled = reply.code == QStringLiteral("disabled");
+            return reply;
+        }
+        reply.decisionId = obj[QStringLiteral("id")].toString();
+        reply.action = obj[QStringLiteral("action")].toString();
+        reply.note = obj[QStringLiteral("note")].toString();
+        reply.change = obj[QStringLiteral("change")].toString();
+        reply.sharedPending = obj[QStringLiteral("sharedPending")].toBool();
+        return reply;
+    }));
+}
+
+void MemoryController::handleWrite(const WriteReply &reply)
+{
+    // Reconcile open notes BEFORE clearing paused state so any text the owner
+    // typed while the worker ran merges cleanly with the disk write.
+    QSet<QString> toCheck;
+    for (const auto &n : reply.request.notes)
+        toCheck.insert(n);
+    if (!reply.note.isEmpty())
+        toCheck.insert(reply.note);
+
+    resumePausedNotes();
+    if (reply.generation == folderGeneration) {
+        for (const auto &rel : std::as_const(toCheck)) {
+            if (auto *note = openNoteFor(rel)) {
+                if (note->dirty())
+                    note->save();
+                else
+                    note->checkDisk();
+            }
+        }
+    }
+
+    writing = false;
+    emit busyChanged();
+
+    if (reply.generation != folderGeneration)
+        return;
+    if (reply.disabled) {
+        setActive(false);
+        return;
+    }
+
+    emit diskModified();
+    refreshConflicts();
+    refreshDecisions();
+    scheduleAuthors(true);
+
+    if (!reply.ok) {
+        fail(reply.code, reply.message);
+        emit writeFinished(false, reply.code, reply.request.id);
+        return;
+    }
+
+    problem.clear();
+    emit errorChanged();
+
+    const QString noteTitle = reply.note.isEmpty() ? QString() : QFileInfo(reply.note).completeBaseName();
+    if (reply.request.isUndo) {
+        lastUndo = {};
+        emit undoChanged();
+        emit toast(tr("Undone."), {});
+    } else if (reply.request.kind == PendingWrite::Restore) {
+        lastUndo = { UndoAction::Restore, reply.change, reply.note };
+        emit undoChanged();
+        emit toast(noteTitle.isEmpty() ? tr("Change put back.") : tr("Put back change in “%1”.").arg(noteTitle),
+                   reply.change.isEmpty() ? QString() : tr("Undo"));
+    } else if (reply.action == QStringLiteral("update")) {
+        lastUndo = { UndoAction::Restore, reply.change, reply.note };
+        emit undoChanged();
+        emit toast(noteTitle.isEmpty() ? tr("Updated.") : tr("Updated “%1”.").arg(noteTitle),
+                   reply.change.isEmpty() ? QString() : tr("Undo"));
+    } else if (reply.action == QStringLiteral("keep")) {
+        lastUndo = { UndoAction::Reopen, reply.decisionId, {} };
+        emit undoChanged();
+        emit toast(tr("Kept both."), reply.decisionId.isEmpty() ? QString() : tr("Undo"));
+    } else if (reply.action == QStringLiteral("reject")) {
+        lastUndo = { UndoAction::Reopen, reply.decisionId, {} };
+        emit undoChanged();
+        emit toast(tr("Marked as not a contradiction."), reply.decisionId.isEmpty() ? QString() : tr("Undo"));
+    } else if (reply.action == QStringLiteral("reopen")) {
+        lastUndo = {};
+        emit undoChanged();
+        emit toast(tr("Reopened."), {});
+    }
+
+    emit writeFinished(true, {}, reply.request.id);
 }
 
 void MemoryController::fail(const QString &code, const QString &message)

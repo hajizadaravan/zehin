@@ -59,6 +59,11 @@ void Editor::setNote(Note *n)
     if (doc)
         doc->prepareForEditing();
     lineAuthors.clear();
+    conflictMarks.clear();
+    if (!anchors.isEmpty()) {
+        anchors.clear();
+        emit conflictAnchorsChanged();
+    }
     clearHoveredAuthor();
     horizontal.clear();
     folds.clear();
@@ -208,6 +213,11 @@ void Editor::geometryChange(const QRectF &now, const QRectF &before)
                     l.revision = ++revision;
             }
         }
+        if (conflictLead && !conflictMarks.isEmpty()) {
+            for (const auto &m : std::as_const(conflictMarks))
+                if (const auto it = cache.find(m.line); it != cache.end())
+                    it->second.revision = ++revision;
+        }
     }
     // A centred column often moves without breaking a single extra word.
     // Keep the glyphs as long as their original unwrapped line still fits.
@@ -346,6 +356,21 @@ void Editor::documentChanged(ZChange c)
         }
         lineAuthors.insert(first, int(c.added), replacement);
     }
+    if (!conflictMarks.isEmpty()) {
+        bool touched = false;
+        for (int idx = int(conflictMarks.size()) - 1; idx >= 0; --idx) {
+            auto &m = conflictMarks[idx];
+            if (size_t(m.line) >= c.first && size_t(m.line) < c.first + c.removed) {
+                conflictMarks.removeAt(idx);
+                touched = true;
+            } else if (size_t(m.line) >= c.first + c.removed) {
+                m.line = m.line - int(c.removed) + int(c.added);
+                touched = true;
+            }
+        }
+        if (touched)
+            cache.clear();
+    }
     clearHoveredAuthor();
     heights.splice(int(c.first), int(c.removed), std::vector<double>(c.added, estimate()));
     tables.clear();
@@ -463,7 +488,7 @@ LineLayout &Editor::layout(int i)
                 sourceView      ? LineLayout::NoBox
                     : closed(b) ? LineLayout::ShutBox
                                 : LineLayout::OpenBox,
-                writing ? composition : QString(), int(caret.col));
+                writing ? composition : QString(), int(caret.col), conflictsForLine(i));
             prepareBlock(l, i);
         }
         l.revision = ++revision;
@@ -643,6 +668,7 @@ void Editor::updatePolish()
     if (int(caret.line) >= first && int(caret.line) <= lastVisible)
         caretBox = cursorRect(caret);
     updateAuthorFocus();
+    updateConflictAnchors();
     if (knownHeight != contentHeight()) {
         knownHeight = contentHeight();
         emit contentHeightChanged();

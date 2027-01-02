@@ -16,7 +16,9 @@ Rectangle {
     signal fileActions(Item place)
     signal toggleReading()
     signal toggleLinks()
+    signal toggleOutdated()
     property bool linksShown
+    property bool outdatedShown
     // The left edge of the page while the sidebar slides.
     property real lag
     color: lag > 0 ? Style.clear : Style.page
@@ -120,6 +122,42 @@ Rectangle {
             onClicked: { bar.editor.redo(); bar.editor.forceActiveFocus() }
         }
         Item { Layout.fillWidth: true }
+        Pressable {
+            id: outdated
+            objectName: "outdatedButton"
+            visible: Workspace.memory.active && Workspace.memory.noteConflicts.length > 0
+            leftPadding: 7
+            rightPadding: 6
+            text: qsTr("Outdated")
+            Accessible.name: qsTr("Outdated (%1)").arg(Workspace.memory.noteConflicts.length)
+            foreground: hovered || bar.outdatedShown ? Style.ink : Style.ink2
+            fill: down ? Style.page3 : hovered || bar.outdatedShown ? Style.page2 : Style.clear
+            onClicked: bar.toggleOutdated()
+            contentItem: Row {
+                spacing: 6
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: bar.width > 420
+                    text: outdated.text
+                    font: Style.buttonFont
+                    color: outdated.foreground
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(18, outdatedCount.implicitWidth + 10)
+                    height: 17
+                    radius: Style.smallRadius
+                    color: Style.hot
+                    Label {
+                        id: outdatedCount
+                        anchors.centerIn: parent
+                        text: String(Workspace.memory.noteConflicts.length)
+                        font: Style.type(11, 640, 100)
+                        color: Style.hotInk
+                    }
+                }
+            }
+        }
         Pressable {
             id: incoming
             objectName: "linksButton"

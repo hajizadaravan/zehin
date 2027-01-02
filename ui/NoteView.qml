@@ -22,7 +22,10 @@ Item {
     signal fileActions(Item place)
     signal toggleReading()
     signal toggleLinks()
+    signal toggleOutdated()
     property alias linksShown: toolbar.linksShown
+    property alias outdatedShown: toolbar.outdatedShown
+    property bool showConflictLeadOut: false
 
     // Another note comes from the side its tab is on, or up from below.
     property int tab: -1
@@ -57,6 +60,7 @@ Item {
         onFileActions: place => view.fileActions(place)
         onToggleReading: view.toggleReading()
         onToggleLinks: view.toggleLinks()
+        onToggleOutdated: view.toggleOutdated()
     }
     Rectangle {
         anchors.fill: parent
@@ -95,6 +99,7 @@ Item {
             centerCursor: Settings.centerCursor
             lineNumbers: Settings.lineNumbers
             showAuthors: Settings.authorMarks
+            showConflictLeadOut: view.showConflictLeadOut
             tabSize: Settings.tabSize
             onInspectAuthor: if (authorMarkFocus.visible) authorMarkFocus.forceActiveFocus(Qt.TabFocusReason)
             motion: Style.normal

@@ -62,7 +62,12 @@ Workspace::Workspace(bool watching) : watching(watching)
     poll.setInterval(5000);
     connect(&preferences, &Settings::failed, this, &Workspace::fail);
     connect(&pages, &Tabs::failed, this, &Workspace::fail);
-    connect(&mem, &MemoryController::toast, this, &Workspace::toast);
+    connect(&mem, &MemoryController::toast, this, [this](QString text, QString action) {
+        if (!action.isEmpty())
+            offer = Offer::UndoMemory;
+        emit toast(text, action);
+    });
+    connect(&mem, &MemoryController::diskModified, this, [this] { found.refresh(); });
 }
 
 Workspace::~Workspace()
@@ -703,6 +708,11 @@ void Workspace::acceptOffer()
         undoTrash();
     if (offer == Offer::Create)
         createWanted();
+    if (offer == Offer::UndoMemory)
+    {
+        mem.undoLastAction();
+        return;
+    }
     if (offer != Offer::Undo)
         return;
     if (!undoMerge || !pages.notes().contains(undoMerge))

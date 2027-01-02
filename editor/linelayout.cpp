@@ -241,7 +241,7 @@ void LineLayout::hide(Note &note, int i, const EditorStyle &s)
 }
 
 void LineLayout::build(Note &note, int i, const EditorStyle &s, double width, bool show, Box box,
-    const QString &composition, int at)
+    const QString &composition, int at, const QList<LineConflict> &conflicts)
 {
     line = i;
     block = note.block(line);
@@ -358,6 +358,29 @@ void LineLayout::build(Note &note, int i, const EditorStyle &s, double width, bo
     if (!composition.isEmpty())
         shown.compose(composition, at);
     toSource = std::move(shown.toSource);
+    for (const auto &c : conflicts) {
+        const int a = toScreen(c.from), b = toScreen(c.to);
+        if (b <= a)
+            continue;
+        const QColor bg = c.active ? s.hot2 : s.hot;
+        QTextCharFormat sentence;
+        sentence.setBackground(bg);
+        sentence.setForeground(s.hotInk);
+        shown.formats.append({ a, b - a, sentence });
+        for (const auto &[p0, p1] : c.parts) {
+            const int pa = toScreen(p0), pb = toScreen(p1);
+            if (pb <= pa)
+                continue;
+            QTextCharFormat diff;
+            diff.setBackground(s.hotInk);
+            diff.setForeground(bg);
+            auto bold = font;
+            bold.setWeight(QFont::DemiBold);
+            bold.setVariableAxis("wght", 640);
+            diff.setFont(bold);
+            shown.formats.append({ pa, pb - pa, diff });
+        }
+    }
     shape(shown.text, font, available, spacing, shown.formats, true, centered ? Qt::AlignHCenter : Qt::AlignLeft, 0,
         rtl ? Qt::RightToLeft : Qt::LeftToRight);
     height += top + bottom;

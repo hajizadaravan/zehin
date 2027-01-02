@@ -1126,6 +1126,18 @@
         <translation>Buraya keçid verənlər</translation>
     </message>
     <message>
+        <source>Links</source>
+        <translation>Bağlantılar</translation>
+    </message>
+    <message>
+        <source>Outdated</source>
+        <translation>Köhnəlib</translation>
+    </message>
+    <message>
+        <source>Outdated (%1)</source>
+        <translation>Köhnəlib (%1)</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>Bağla</translation>
     </message>
@@ -1140,6 +1152,58 @@
     <message>
         <source>Write [[%1]] in another note, and its line appears here.</source>
         <translation>Başqa qeyddə [[%1]] yazın, həmin sətir burada görünəcək.</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>%1 qeydini aç</translation>
+    </message>
+    <message>
+        <source>Order is unknown. Choose which note to update.</source>
+        <translation>Hansının daha yeni olduğu məlum deyil. Yenilənəcək qeydi seç.</translation>
+    </message>
+    <message>
+        <source>Here %1, there %2. The other note is newer.</source>
+        <translation>Burada %1, orada %2. Orada yazılan daha yenidir.</translation>
+    </message>
+    <message>
+        <source>Here %1, there %2. This note is newer.</source>
+        <translation>Burada %1, orada %2. Burada yazılan daha yenidir.</translation>
+    </message>
+    <message>
+        <source>The other note is newer.</source>
+        <translation>Orada yazılan daha yenidir.</translation>
+    </message>
+    <message>
+        <source>This note is newer.</source>
+        <translation>Burada yazılan daha yenidir.</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>%1 ilə yenilə</translation>
+    </message>
+    <message>
+        <source>Update this note</source>
+        <translation>Bu qeydi yenilə</translation>
+    </message>
+    <message>
+        <source>Update “%1”</source>
+        <translation>“%1” qeydini yenilə</translation>
+    </message>
+    <message>
+        <source>Update here to %1</source>
+        <translation>Burada %1 ilə yenilə</translation>
+    </message>
+    <message>
+        <source>Update other to %1</source>
+        <translation>Digərini %1 ilə yenilə</translation>
+    </message>
+    <message>
+        <source>Keep both</source>
+        <translation>İkisi də qalsın</translation>
+    </message>
+    <message>
+        <source>Not a contradiction</source>
+        <translation>Ziddiyyət deyil</translation>
     </message>
 </context>
 <context>
@@ -1259,6 +1323,90 @@
 </context>
 <context>
     <name>MemoryController</name>
+    <message>
+        <source>Today</source>
+        <translation>bu gün</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>dünən</translation>
+    </message>
+    <message>
+        <source>Today %1</source>
+        <translation>bu gün %1</translation>
+    </message>
+    <message>
+        <source>Yesterday %1</source>
+        <translation>dünən %1</translation>
+    </message>
+    <message>
+        <source>%1: %2, or %3?</source>
+        <translation>%1: %2, yoxsa %3?</translation>
+    </message>
+    <message>
+        <source>%1 and %2</source>
+        <translation>%1 və %2</translation>
+    </message>
+    <message>
+        <source>This note is read-only and cannot be updated.</source>
+        <translation>Bu qeyd yalnız oxumaq üçündür və yenilənə bilməz.</translation>
+    </message>
+    <message>
+        <source>This note was deleted or moved outside the app. Save or close it first.</source>
+        <translation>Bu qeyd tətbiqdən kənarda silinib və ya köçürülüb. Əvvəl saxla və ya bağla.</translation>
+    </message>
+    <message>
+        <source>This note was changed in two places at once. Check the conflict copy first.</source>
+        <translation>Bu qeyd eyni vaxtda iki yerdə dəyişdirilib. Əvvəl nüsxəyə bax.</translation>
+    </message>
+    <message>
+        <source>Another program removed text from this note. Check the banner first.</source>
+        <translation>Başqa bir proqram bu qeyddən mətn silib. Əvvəl yuxarıdakı bildirişə bax.</translation>
+    </message>
+    <message>
+        <source>This note was deleted or moved outside the app.</source>
+        <translation>Bu qeyd tətbiqdən kənarda silinib və ya köçürülüb.</translation>
+    </message>
+    <message>
+        <source>Finish typing in the note, then try again.</source>
+        <translation>Qeyddə yazmağı bitir, sonra yenidən cəhd et.</translation>
+    </message>
+    <message>
+        <source>Undone.</source>
+        <translation>Geri alındı.</translation>
+    </message>
+    <message>
+        <source>Change put back.</source>
+        <translation>Dəyişiklik geri qaytarıldı.</translation>
+    </message>
+    <message>
+        <source>Put back change in “%1”.</source>
+        <translation>“%1” qeydindəki dəyişiklik geri qaytarıldı.</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Geri al</translation>
+    </message>
+    <message>
+        <source>Updated.</source>
+        <translation>Yeniləndi.</translation>
+    </message>
+    <message>
+        <source>Updated “%1”.</source>
+        <translation>“%1” yeniləndi.</translation>
+    </message>
+    <message>
+        <source>Kept both.</source>
+        <translation>İkisi də saxlandı.</translation>
+    </message>
+    <message>
+        <source>Marked as not a contradiction.</source>
+        <translation>Ziddiyyət deyil kimi işarələndi.</translation>
+    </message>
+    <message>
+        <source>Reopened.</source>
+        <translation>Yenidən açıldı.</translation>
+    </message>
     <message>
         <source>This changed before your action ran. The list has been refreshed; check it and try again.</source>
         <translation>Əməliyyat işə düşməzdən əvvəl bu dəyişib. Siyahı yeniləndi, baxıb yenidən cəhd et.</translation>
@@ -2205,6 +2353,14 @@
     <message>
         <source>Redo</source>
         <translation>Təkrarla</translation>
+    </message>
+    <message>
+        <source>Outdated</source>
+        <translation>Köhnəlib</translation>
+    </message>
+    <message>
+        <source>Outdated (%1)</source>
+        <translation>Köhnəlib (%1)</translation>
     </message>
     <message>
         <source>Hide links to this note</source>
