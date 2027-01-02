@@ -541,6 +541,9 @@ class MemoryWindowTest : public QObject
         win.workspace->acceptOffer();
         QTRY_VERIFY(notes.read("Projects/Cinema/Cinema.md").contains("Claude added a second cinema line."));
 
+        // The note is written before its history: an edit in between would hide the undo.
+        QTRY_VERIFY(!win.workspace->memory()->busy());
+
         // Make an overlapping edit on disk to that exact line, then try Put back ->
         // must fail cleanly with a plain-words reason and hide the Put back button (no dead button).
         QString edited = notes.read("Projects/Cinema/Cinema.md");
