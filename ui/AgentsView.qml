@@ -14,8 +14,12 @@ Item {
     signal opened()
 
     readonly property ChangesModel model: Workspace.memory.changes
-    readonly property bool wide: width >= 720
-    readonly property int gutterWidth: wide ? 44 : 0
+    readonly property bool wide: width >= 760
+    readonly property int panelWidth: wide ? Math.max(340, Math.min(476, Math.round(width * 0.395))) : width
+    readonly property int gutter: panelWidth > 420 ? 64 : 44
+    readonly property int pad: wide ? 32 : 16
+    // In a narrow window the change takes the place of the list.
+    property bool reading: false
     readonly property bool hasFilter: model.agentFilter !== "" || model.noteFilter !== ""
     readonly property var agentItems: model.agentChoices
     readonly property var noteItems: model.noteChoices
@@ -36,8 +40,6 @@ Item {
 
     property int selectedIndex: -1
     property string selectedId: ""
-    property Item selectedRowItem: null
-    property int bandTick: 0
 
     readonly property var selected: {
         void model.revision
@@ -58,7 +60,6 @@ Item {
         if (n <= 0) {
             selectedIndex = -1
             selectedId = ""
-            bandTick++
             return
         }
         if (selectedId) {
@@ -66,31 +67,31 @@ Item {
                 const it = model.at(i)
                 if (it.changeId === selectedId) {
                     selectedIndex = i
-                    bandTick++
                     return
                 }
             }
         }
         selectedIndex = 0
         selectedId = String(model.at(0).changeId ?? "")
-        bandTick++
     }
 
     function selectRow(idx: int) {
+        point(idx)
+        reading = true
+    }
+    function point(idx: int) {
         if (idx < 0 || idx >= model.count)
             return
         selectedIndex = idx
         selectedId = String(model.at(idx).changeId ?? "")
         changesList.positionViewAtIndex(idx, ListView.Contain)
         detailFlick.contentY = 0
-        bandTick++
     }
 
     function openSelectedNote() {
         if (!hasSelection || !selected.note)
             return
-        const line = selected.firstLine > 0 ? selected.firstLine : 1
-        if (Workspace.openAt(selected.note, line, 0, 0, !Settings.sameTab))
+        if (Workspace.openAt(selected.note, selected.firstLine, 0, 0, !Settings.sameTab))
             page.opened()
     }
 
@@ -107,490 +108,359 @@ Item {
             arrival.play(0, Style.pageTravel)
             model.reload()
             changesList.forceActiveFocus(Qt.TabFocusReason)
-            Qt.callLater(() => { page.bandTick++ })
         }
     }
-    onWidthChanged: bandTick++
-    onHeightChanged: bandTick++
-    onWideChanged: Qt.callLater(() => { page.bandTick++ })
 
     Connections {
         target: page.model
         function onModelReset() {
             page.syncSelection()
-            Qt.callLater(() => { page.bandTick++ })
         }
         function onRowsInserted() {
             if (page.selectedIndex < 0 && page.model.count > 0)
                 page.syncSelection()
-            Qt.callLater(() => { page.bandTick++ })
-        }
-        function onChanged() {
-            Qt.callLater(() => { page.bandTick++ })
         }
     }
 
     Arrival { id: arrival }
 
-    RowLayout {
-        width: parent.width
-        height: Style.top - 4
-        Label {
-            Layout.leftMargin: 16 + page.lag
-            Layout.fillWidth: true
-            text: qsTr("Agents")
-            font: Style.actionFont
-        }
-    }
-    Rectangle { x: page.lag; y: Style.top - 5; width: parent.width - x; height: Style.hairline; color: Style.line }
-
+    // The list on its sheet, with the filters above it.
     Item {
-        id: contentArea
+        id: sheet
+        visible: page.wide || !page.reading
         x: page.lag
-        y: Style.top - 4
-        width: parent.width - x
-        height: parent.height - y
-        opacity: arrival.opacity
-        transform: arrival.shift
+        width: (page.wide ? page.width - page.panelWidth : page.width) - x
+        height: page.height
 
-        readonly property int listWidth: page.wide
-            ? Math.min(720, Math.max(360, Math.round((width - page.gutterWidth) * 0.58)))
-            : width
-        readonly property int listHeight: page.wide
-            ? height
-            : Math.max(132, Math.round(height * 0.42))
+        Row {
+            x: 10
+            height: Style.top - 4
+            spacing: 4
+            Dropdown {
+                objectName: "agentFilter"
+                anchors.verticalCenter: parent.verticalCenter
+                height: Style.control
+                model: page.agentLabels
+                currentIndex: page.agentIndex
+                Accessible.name: qsTr("Filter by agent")
+                onActivated: index => page.model.agentFilter = String(page.agentItems[index]?.value ?? "")
+            }
+            Dropdown {
+                objectName: "noteFilter"
+                anchors.verticalCenter: parent.verticalCenter
+                height: Style.control
+                model: page.noteLabels
+                currentIndex: page.noteIndex
+                Accessible.name: qsTr("Filter by note")
+                onActivated: index => page.model.noteFilter = String(page.noteItems[index]?.value ?? "")
+            }
+            Button {
+                objectName: "clearFilters"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: page.hasFilter
+                variant: "text"
+                text: qsTr("Clear")
+                onClicked: {
+                    page.model.agentFilter = ""
+                    page.model.noteFilter = ""
+                }
+            }
+        }
+        Rectangle { y: Style.top - 5; width: parent.width; height: Style.hairline; color: Style.line }
 
-        // Left (wide) or top (narrow) pane: header, filters, day-grouped change list.
-        Rectangle {
-            id: listPane
-            x: 0
-            y: 0
-            width: contentArea.listWidth
-            height: contentArea.listHeight
-            color: Style.page
+        ListView {
+            id: changesList
+            objectName: "changesList"
+            ScrollWheel { view: changesList }
+            y: Style.top - 4
+            width: parent.width
+            height: parent.height - y
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            cacheBuffer: 320
+            highlightMoveDuration: 0
+            currentIndex: page.selectedIndex
+            model: page.model
+            activeFocusOnTab: true
+            opacity: arrival.opacity
+            transform: arrival.shift
+            Accessible.role: Accessible.List
+            Accessible.name: qsTr("Agent changes")
 
-            Column {
-                id: listHeader
-                readonly property int pad: page.wide ? 32 : 16
-                x: pad
-                y: page.wide ? 22 : 8
-                width: parent.width - pad * 2
-                spacing: page.wide ? 8 : 4
+            onContentYChanged: page.maybeLoadMore()
 
+            Keys.onUpPressed: page.step(-1)
+            Keys.onDownPressed: page.step(1)
+            Keys.onReturnPressed: page.enter()
+            Keys.onEnterPressed: page.enter()
+
+            header: Column {
+                width: changesList.width
+                topPadding: page.wide ? 24 : 16
                 Label {
-                    visible: page.wide
-                    width: parent.width
+                    x: page.pad
+                    width: parent.width - x * 2
                     text: qsTr("Agents")
                     font: Style.type(26, 640, 112)
                 }
                 Label {
-                    visible: page.wide
-                    width: parent.width
+                    x: page.pad
+                    width: parent.width - x * 2
+                    topPadding: 5
                     wrapMode: Text.Wrap
                     color: Style.ink2
                     font: Style.type(14, 450, 100)
-                    lineHeight: 1.4
-                    text: qsTr("What agents changed in your notes. Choose a change to inspect it or put it back.")
+                    lineHeight: 1.3
+                    text: page.model.count || page.model.loading || page.hasFilter
+                        ? qsTr("What agents changed in your notes. Choose a change to read it or put it back.")
+                        : qsTr("When an agent changes a note in this folder, each edit appears here.")
                 }
-
-                Flow {
-                    id: filterBar
-                    width: parent.width
-                    topPadding: page.wide ? 4 : 0
-                    spacing: 8
-
-                    Dropdown {
-                        id: agentFilterBox
-                        objectName: "agentFilter"
-                        model: page.agentLabels
-                        currentIndex: page.agentIndex
-                        Accessible.name: qsTr("Filter by agent")
-                        onActivated: idx => {
-                            if (idx >= 0 && idx < page.agentItems.length)
-                                page.model.agentFilter = String(page.agentItems[idx].value ?? "")
-                        }
-                    }
-                    Dropdown {
-                        id: noteFilterBox
-                        objectName: "noteFilter"
-                        model: page.noteLabels
-                        currentIndex: page.noteIndex
-                        Accessible.name: qsTr("Filter by note")
-                        onActivated: idx => {
-                            if (idx >= 0 && idx < page.noteItems.length)
-                                page.model.noteFilter = String(page.noteItems[idx].value ?? "")
-                        }
-                    }
-                    Button {
-                        objectName: "clearFilters"
-                        visible: page.hasFilter
-                        variant: "text"
-                        text: qsTr("Clear")
-                        onClicked: {
-                            page.model.agentFilter = ""
-                            page.model.noteFilter = ""
-                        }
-                    }
+                Column {
+                    objectName: "agentsEmpty"
+                    visible: page.hasFilter && !page.model.count && !page.model.loading
+                    x: page.pad
+                    topPadding: 26
+                    Label { text: qsTr("No changes match these filters.") }
                 }
             }
 
-            ListView {
-                id: changesList
-                objectName: "changesList"
-                ScrollWheel { view: changesList }
-                x: 0
-                y: listHeader.y + listHeader.implicitHeight + (page.wide ? 12 : 8)
-                width: parent.width
-                height: Math.max(0, parent.height - y)
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                cacheBuffer: 320
-                currentIndex: page.selectedIndex
-                model: page.model
-                activeFocusOnTab: true
-                Accessible.role: Accessible.List
-                Accessible.name: qsTr("Agent changes")
+            section.property: "dayLabel"
+            section.criteria: ViewSection.FullString
+            section.delegate: Label {
+                required property string section
+                x: page.pad
+                width: changesList.width - x * 2
+                height: 48
+                bottomPadding: 6
+                verticalAlignment: Text.AlignBottom
+                text: section
+                font: Style.type(14, 620, 100)
+            }
 
-                onContentYChanged: {
-                    page.bandTick++
-                    page.maybeLoadMore()
-                }
-                onHeightChanged: page.bandTick++
+            delegate: ChangeRow {}
 
-                Keys.onUpPressed: {
-                    if (page.selectedIndex > 0)
-                        page.selectRow(page.selectedIndex - 1)
+            footer: Item {
+                width: changesList.width
+                height: page.model.hasMore || page.model.loading ? 60 : 40
+                Button {
+                    objectName: "loadMoreChanges"
+                    visible: page.model.hasMore
+                    x: page.pad
+                    anchors.verticalCenter: parent.verticalCenter
+                    enabled: !page.model.loading
+                    text: page.model.loading ? qsTr("Loading…") : qsTr("Show more")
+                    onClicked: page.model.loadMore()
                 }
-                Keys.onDownPressed: {
-                    if (page.selectedIndex + 1 < page.model.count) {
-                        page.selectRow(page.selectedIndex + 1)
-                        if (page.selectedIndex >= page.model.count - 10)
-                            page.model.loadMore()
+                Label {
+                    visible: !page.model.hasMore && page.model.loading
+                    x: page.pad
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Loading…")
+                    color: Style.ink3
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: ground
+        visible: page.wide || page.reading
+        x: page.wide ? page.width - page.panelWidth : page.lag
+        width: page.width - x
+        height: page.height
+        color: Style.ground
+
+        Label {
+            visible: page.wide
+            x: page.gutter
+            height: Style.top - 4
+            text: qsTr("What changed")
+            font: Style.actionFont
+        }
+        Button {
+            objectName: "backToChanges"
+            visible: !page.wide
+            x: page.pad - horizontalPadding
+            y: 6
+            variant: "text"
+            iconName: "back"
+            text: qsTr("All changes")
+            onClicked: page.leave()
+        }
+
+        Fold {
+            id: band
+            objectName: "agentBand"
+            readonly property Item row: changesList.currentItem
+            readonly property real from: row ? changesList.y + row.y - changesList.contentY : 0
+            readonly property real to: detailFlick.y + detail.y + detail.target - detailFlick.contentY
+            function inside(y: real): real { return Math.max(Style.top - 4, Math.min(page.height, y)) }
+            visible: page.wide && page.hasSelection && !!row && from1 - from0 > 2 && to1 - to0 > 2
+            opacity: arrival.opacity
+            width: page.gutter - 3
+            height: parent.height
+            from0: inside(from)
+            from1: inside(from + (row ? row.height : 0))
+            to0: inside(to)
+            to1: inside(to + detail.targetHeight)
+            colour: Style.src
+            back: Style.src2
+            hatched: page.hasSelection && page.selected.authorKind === "agent"
+        }
+
+        Flickable {
+            id: detailFlick
+            objectName: "changeDetailFlick"
+            ScrollWheel { view: detailFlick }
+            x: page.wide ? page.gutter - 3 : page.pad - 3
+            y: Style.top - 4
+            width: parent.width - x
+            height: parent.height - y
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: true
+            contentWidth: width
+            contentHeight: Math.max(height, detail.y + detail.height + 24)
+            opacity: arrival.opacity
+            Accessible.role: Accessible.Pane
+            Accessible.name: qsTr("Change details")
+            Keys.onEscapePressed: page.leave()
+
+            Column {
+                id: detail
+                objectName: "changeDetail"
+                // Where the first changed words are, so that they stand beside the chosen row.
+                property int made: 0
+                readonly property HunkBlock first: made ? hunks.itemAt(0) as HunkBlock : null
+                readonly property real target: first ? hunksCol.y + first.y + first.words.y : 0
+                readonly property real targetHeight: first ? Math.min(3, first.words.count) * first.words.pitch : 0
+                readonly property real wanted: band.from - detailFlick.y + ((band.row?.height ?? 0) - targetHeight) / 2 - target
+                visible: page.hasSelection
+                x: 3
+                y: page.wide ? Math.round(Math.max(8, Math.min(wanted, detailFlick.height - height - 24))) : 12
+                width: detailFlick.width - x - (page.wide ? 20 : 16)
+
+                Row {
+                    width: parent.width
+                    height: 25
+                    spacing: 9
+                    NoteLink {
+                        id: noteName
+                        objectName: "detailNoteLink"
+                        width: Math.min(implicitWidth, parent.width - when.width - who.width - parent.spacing * 2)
+                        text: page.hasSelection ? page.selected.title : ""
+                        onClicked: page.openSelectedNote()
                     }
-                }
-                Keys.onReturnPressed: {
-                    if (page.hasSelection)
-                        detailFlick.forceActiveFocus(Qt.TabFocusReason)
-                }
-
-                section.property: "dayLabel"
-                section.criteria: ViewSection.FullString
-                section.delegate: Item {
-                    required property string section
-                    width: changesList.width
-                    height: 34
                     Label {
-                        x: page.wide ? 32 : 16
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 4
-                        text: parent.section
-                        font: Style.type(13, 640, 100)
-                        color: Style.ink
-                    }
-                }
-
-                delegate: ChangeRow {}
-
-                footer: Item {
-                    width: changesList.width
-                    height: page.model.hasMore || page.model.loading ? 52 : 16
-                    Button {
-                        objectName: "loadMoreChanges"
-                        visible: page.model.hasMore
-                        x: page.wide ? 32 : 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        enabled: !page.model.loading
-                        text: page.model.loading ? qsTr("Loading…") : qsTr("Load more")
-                        onClicked: page.model.loadMore()
-                    }
-                    Label {
-                        visible: !page.model.hasMore && page.model.loading
-                        x: page.wide ? 32 : 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Loading…")
+                        id: when
+                        height: noteName.height
+                        text: page.hasSelection ? page.selected.when : ""
                         font: Style.smallFont
+                        color: Style.ink2
+                    }
+                    Author {
+                        id: who
+                        height: noteName.height
+                        kind: page.hasSelection ? page.selected.authorKind : ""
+                        agent: page.hasSelection ? page.selected.agent : ""
+                        name: page.hasSelection ? page.selected.displayAgent : ""
+                    }
+                }
+                Label {
+                    objectName: "detailAuthorMeta"
+                    width: parent.width
+                    height: 22
+                    visible: !!text
+                    color: Style.ink3
+                    text: !page.hasSelection ? "" : [
+                        page.selected.modelName,
+                        page.selected.remote ? qsTr("from another computer") : "",
+                        page.selected.undoOf ? qsTr("put back an earlier change") : ""
+                    ].filter(part => part).join(" · ")
+                }
+
+                Column {
+                    id: hunksCol
+                    width: parent.width
+                    topPadding: 4
+                    spacing: 14
+                    Repeater {
+                        id: hunks
+                        model: page.hasSelection ? page.selected.hunks : []
+                        onItemAdded: detail.made++
+                        HunkBlock { width: detail.width }
+                    }
+                    Label {
+                        visible: page.hasSelection && !hunks.count
+                        text: qsTr("No text lines changed.")
                         color: Style.ink3
                     }
                 }
-            }
 
-            // Empty state when no changes match or history is empty.
-            Column {
-                objectName: "agentsEmpty"
-                visible: page.model.count === 0 && !page.model.loading
-                x: page.wide ? 32 : 16
-                y: changesList.y + 16
-                width: parent.width - x * 2
-                spacing: 8
                 Label {
+                    objectName: "cannotPutBackReason"
+                    visible: page.hasSelection && !page.selected.restorable
                     width: parent.width
+                    topPadding: 12
                     wrapMode: Text.Wrap
-                    font: Style.bodyFont
+                    lineHeight: 1.25
                     color: Style.ink2
-                    text: page.hasFilter
-                        ? qsTr("No changes match these filters.")
-                        : qsTr("When an agent changes a note in this folder, each edit appears here.")
+                    text: !page.hasSelection ? "" : page.selected.reason
+                        || qsTr("This change cannot be put back automatically. Edit the note by hand.")
                 }
-                Button {
-                    visible: page.hasFilter
-                    variant: "text"
-                    text: qsTr("Clear filters")
-                    onClicked: {
-                        page.model.agentFilter = ""
-                        page.model.noteFilter = ""
+                Flow {
+                    width: parent.width
+                    topPadding: 14
+                    spacing: 6
+                    Button {
+                        objectName: "putBackButton"
+                        visible: page.hasSelection && page.selected.restorable
+                        variant: "primary"
+                        enabled: !Workspace.memory.busy
+                        text: qsTr("Put back")
+                        onClicked: Workspace.memory.restoreChange(page.selected.changeId, page.selected.note)
+                    }
+                    Button {
+                        objectName: "openChangedNote"
+                        onGround: true
+                        text: qsTr("Open note")
+                        onClicked: page.openSelectedNote()
                     }
                 }
             }
         }
+    }
 
-        // Narrow separator between list and detail panes.
-        Rectangle {
-            visible: !page.wide
-            x: 0
-            y: contentArea.listHeight
-            width: parent.width
-            height: Style.hairline
-            color: Style.line
+    function step(by: int) {
+        point(selectedIndex + by)
+        if (selectedIndex >= model.count - 10) model.loadMore()
+    }
+    function enter() {
+        if (!hasSelection) return
+        reading = true
+        detailFlick.forceActiveFocus(Qt.TabFocusReason)
+    }
+    function leave() {
+        reading = false
+        changesList.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    component Author: Row {
+        id: author
+        property string agent
+        property string kind
+        property string name
+        spacing: 6
+        AgentLogo {
+            visible: author.kind === "agent" || author.kind === "through"
+            anchors.verticalCenter: parent.verticalCenter
+            agent: author.agent
         }
-
-        // Center gutter in wide mode: folded blue band from selected row to changed text.
-        Rectangle {
-            id: gutter
-            visible: page.wide
-            x: contentArea.listWidth
-            y: 0
-            width: page.gutterWidth
+        Label {
             height: parent.height
-            color: Style.ground
-
-            Fold {
-                id: agentBand
-                objectName: "agentBand"
-                readonly property Item rowItem: page.selectedRowItem
-                readonly property Item targetItem: {
-                    void page.bandTick
-                    if (hunksRepeater.count <= 0) return null
-                    const first = hunksRepeater.itemAt(0) as HunkBlock
-                    return first ? first.anchorItem : null
-                }
-                readonly property var fromRange: {
-                    void page.bandTick
-                    if (!rowItem) return { y0: 0, y1: 0 }
-                    const top = rowItem.mapToItem(gutter, 0, 0).y
-                    const bot = rowItem.mapToItem(gutter, 0, rowItem.height).y
-                    const clipTop = changesList.mapToItem(gutter, 0, 0).y
-                    const clipBot = changesList.mapToItem(gutter, 0, changesList.height).y
-                    return { y0: Math.max(clipTop, top), y1: Math.min(clipBot, bot) }
-                }
-                readonly property var toRange: {
-                    void page.bandTick
-                    if (!targetItem) return { y0: 0, y1: 0 }
-                    const top = targetItem.mapToItem(gutter, 0, 0).y
-                    const h = Math.min(targetItem.height, 44)
-                    const clipTop = detailFlick.mapToItem(gutter, 0, 0).y
-                    const clipBot = detailFlick.mapToItem(gutter, 0, detailFlick.height).y
-                    return { y0: Math.max(clipTop, top), y1: Math.min(clipBot, top + h) }
-                }
-                anchors.fill: parent
-                from0: fromRange.y0
-                from1: fromRange.y1
-                to0: toRange.y0
-                to1: toRange.y1
-                colour: Style.src
-                back: Style.src2
-                visible: page.wide && page.hasSelection && from1 - from0 > 4 && to1 - to0 > 4
-            }
-        }
-
-        // Right (wide) or bottom (narrow) pane: before/after diff and Put back / reason.
-        Rectangle {
-            id: detailPane
-            objectName: "changeDetail"
-            x: page.wide ? contentArea.listWidth + page.gutterWidth : 0
-            y: page.wide ? 0 : contentArea.listHeight + Style.hairline
-            width: page.wide ? parent.width - x : parent.width
-            height: page.wide ? parent.height : parent.height - y
-            color: Style.ground
-
-            Label {
-                id: detailHeading
-                visible: page.wide
-                x: 0
-                y: 16
-                text: qsTr("What changed")
-                font: Style.type(12, 620, 100)
-                color: Style.ink2
-            }
-
-            Flickable {
-                id: detailFlick
-                objectName: "changeDetailFlick"
-                ScrollWheel { view: detailFlick }
-                x: 0
-                y: page.wide ? detailHeading.y + detailHeading.implicitHeight + 10 : 0
-                width: parent.width
-                height: Math.max(0, parent.height - y)
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                activeFocusOnTab: true
-                contentWidth: width
-                contentHeight: detailBody.implicitHeight + (page.wide ? 32 : 16)
-                Accessible.role: Accessible.Pane
-                Accessible.name: qsTr("Change details")
-
-                onContentYChanged: page.bandTick++
-                onHeightChanged: page.bandTick++
-
-                Column {
-                    id: detailBody
-                    x: page.wide ? 0 : 16
-                    y: page.wide ? 8 : 8
-                    width: Math.max(120, detailFlick.width - (page.wide ? 20 : 32))
-                    spacing: page.wide ? 10 : 6
-                    visible: page.hasSelection
-                    onImplicitHeightChanged: page.bandTick++
-
-                    Flow {
-                        id: detailMetaFlow
-                        width: parent.width
-                        spacing: 8
-                        onHeightChanged: page.bandTick++
-
-                        Pressable {
-                            id: detailNoteBtn
-                            objectName: "detailNoteLink"
-                            implicitHeight: 22
-                            leftPadding: 0
-                            rightPadding: 0
-                            fill: Style.clear
-                            text: page.hasSelection ? String(page.selected.title ?? "") : ""
-                            Accessible.name: qsTr("Open %1").arg(text)
-                            onClicked: page.openSelectedNote()
-                            contentItem: Item {
-                                implicitWidth: noteLinkLbl.implicitWidth
-                                implicitHeight: noteLinkLbl.implicitHeight
-                                Label {
-                                    id: noteLinkLbl
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: detailNoteBtn.text
-                                    font: Style.type(15, 640, 100)
-                                    color: Style.ink
-                                }
-                                Rectangle {
-                                    visible: detailNoteBtn.hovered
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    height: Style.hairline
-                                    color: Style.ink
-                                }
-                            }
-                        }
-                        Label {
-                            visible: !!text
-                            text: page.hasSelection ? String(page.selected.when ?? "") : ""
-                            font: Style.smallFont
-                            color: Style.ink3
-                            height: 22
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
-                    Label {
-                        objectName: "detailAuthorMeta"
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        font: Style.smallFont
-                        color: Style.ink2
-                        onHeightChanged: page.bandTick++
-                        text: {
-                            if (!page.hasSelection) return ""
-                            const parts = []
-                            const who = String(page.selected.displayAgent ?? "")
-                            if (who) parts.push(who)
-                            const mod = String(page.selected.modelName ?? "")
-                            if (mod) parts.push(mod)
-                            if (page.selected.remote) parts.push(qsTr("from another computer"))
-                            if (page.selected.undoOf) parts.push(qsTr("put back an earlier change"))
-                            return parts.join(" · ")
-                        }
-                    }
-
-                    Column {
-                        id: hunksCol
-                        width: parent.width
-                        spacing: page.wide ? 12 : 6
-                        onYChanged: page.bandTick++
-                        onHeightChanged: page.bandTick++
-
-                        Repeater {
-                            id: hunksRepeater
-                            model: page.hasSelection ? (page.selected.hunks ?? []) : []
-                            onCountChanged: Qt.callLater(() => { page.bandTick++ })
-                            onItemAdded: Qt.callLater(() => { page.bandTick++ })
-                            HunkBlock {
-                                width: detailBody.width
-                                Component.onCompleted: Qt.callLater(() => { page.bandTick++ })
-                                onYChanged: page.bandTick++
-                                onImplicitHeightChanged: page.bandTick++
-                            }
-                        }
-
-                        Label {
-                            visible: page.hasSelection && (!page.selected.hunks || page.selected.hunks.length === 0)
-                            width: parent.width
-                            wrapMode: Text.Wrap
-                            text: qsTr("No text lines changed.")
-                            font: Style.bodyFont
-                            color: Style.ink3
-                        }
-                    }
-
-                    // Actions when restorable, or plain-words reason when not restorable.
-                    Column {
-                        width: parent.width
-                        topPadding: 6
-                        spacing: 8
-
-                        Label {
-                            objectName: "cannotPutBackReason"
-                            visible: page.hasSelection && !page.selected.restorable
-                            width: parent.width
-                            wrapMode: Text.Wrap
-                            font: Style.bodyFont
-                            lineHeight: 1.4
-                            color: Style.ink2
-                            text: page.hasSelection
-                                ? (String(page.selected.reason ?? "")
-                                   || qsTr("This change cannot be put back automatically. Edit the note by hand."))
-                                : ""
-                        }
-
-                        Flow {
-                            width: parent.width
-                            spacing: 8
-
-                            Button {
-                                objectName: "putBackButton"
-                                visible: page.hasSelection && !!page.selected.restorable
-                                variant: "primary"
-                                enabled: !Workspace.memory.busy
-                                text: qsTr("Put back")
-                                onClicked: Workspace.memory.restoreChange(
-                                    String(page.selected.changeId ?? ""),
-                                    String(page.selected.note ?? ""))
-                            }
-                            Button {
-                                objectName: "openChangedNote"
-                                visible: page.hasSelection && !!page.selected.note
-                                onGround: true
-                                text: qsTr("Open note")
-                                onClicked: page.openSelectedNote()
-                            }
-                        }
-                    }
-                }
-            }
+            text: author.name
+            font: Style.smallFont
+            color: Style.ink2
         }
     }
 
@@ -599,7 +469,9 @@ Item {
         required property int index
         required property string changeId
         required property string title
-        required property string folder
+        required property string snippet
+        required property bool removed
+        required property string agent
         required property string displayAgent
         required property string modelName
         required property string authorKind
@@ -608,204 +480,105 @@ Item {
         required property string undoOf
 
         readonly property bool selected: index === page.selectedIndex
+        readonly property color quiet: selected ? Style.ink : Style.ink3
         objectName: "changeRow-" + index
         width: changesList.width
-        implicitHeight: Math.max(Style.row + 8, rowLayout.implicitHeight + 12)
-        height: implicitHeight
-        leftPadding: page.wide ? 32 : 16
-        rightPadding: 16
+        height: page.wide ? 38 : 54
+        leftInset: page.pad - 12
+        // The sheet ends here, and the fold takes the strip on.
+        rightInset: page.wide ? 0 : 4
         text: title
+        focusPolicy: Qt.NoFocus
         Accessible.role: Accessible.ListItem
         Accessible.selected: selected
-        Accessible.name: {
-            const parts = [clock, title, displayAgent]
-            if (modelName) parts.push(modelName)
-            if (!restorable) parts.push(qsTr("cannot put back"))
-            return parts.filter(Boolean).join(", ")
-        }
-        fill: selected ? Style.src : down ? Style.page3 : hovered ? Style.page2 : Style.clear
-        background: Rectangle {
-            color: row.fill
-            x: page.wide ? 20 : 8
-            width: page.wide ? row.width - 20 : row.width - 16
-            height: row.height
-            topLeftRadius: Style.radius
-            bottomLeftRadius: Style.radius
-            topRightRadius: page.wide ? 0 : Style.radius
-            bottomRightRadius: page.wide ? 0 : Style.radius
-        }
+        Accessible.name: [clock, title, snippet, displayAgent, modelName, restorable ? "" : qsTr("cannot put back")]
+            .filter(part => part).join(", ")
+        fill: selected && page.wide ? Style.src : down ? Style.page3 : hovered ? Style.page2 : Style.clear
+        background: Rectangle { color: row.fill }
         onClicked: page.selectRow(index)
-        Component.onCompleted: if (selected) { page.selectedRowItem = row; Qt.callLater(() => { page.bandTick++ }) }
-        Component.onDestruction: if (page.selectedRowItem === row) { page.selectedRowItem = null; page.bandTick++ }
-        onYChanged: if (selected) page.bandTick++
-        onHeightChanged: if (selected) page.bandTick++
-        onSelectedChanged: {
-            if (selected) { page.selectedRowItem = row; Qt.callLater(() => { page.bandTick++ }) }
-            else if (page.selectedRowItem === row) { page.selectedRowItem = null; page.bandTick++ }
-        }
 
-        contentItem: RowLayout {
-            id: rowLayout
-            spacing: 10
-
+        contentItem: Item {
             Label {
-                Layout.preferredWidth: 46
-                Layout.alignment: Qt.AlignVCenter
+                id: time
+                x: page.pad
+                width: page.clockWidth
+                height: page.wide ? parent.height : 30
                 text: row.clock
-                font: Style.smallFont
-                color: row.selected ? Style.ink : Style.ink3
+                color: row.quiet
             }
-
-            Rectangle {
-                Layout.preferredWidth: 3
-                Layout.preferredHeight: 16
-                Layout.alignment: Qt.AlignVCenter
-                radius: 1
-                color: row.authorKind === "agent" ? Style.src3
-                     : row.authorKind === "through" ? Style.link3
-                     : Style.clear
-            }
-
-            Column {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 80
-                spacing: 1
-
-                Label {
-                    width: parent.width
-                    text: row.title
-                    font: Style.type(13, row.selected ? 640 : 580, 100)
-                    color: Style.ink
-                }
-                Label {
-                    width: parent.width
-                    text: {
-                        const bits = [row.displayAgent]
-                        if (row.modelName) bits.push(row.modelName)
-                        if (row.folder) bits.push(row.folder)
-                        return bits.filter(Boolean).join(" · ")
-                    }
-                    font: Style.smallFont
-                    color: row.selected ? Style.ink2 : Style.ink3
-                }
-            }
-
             Label {
-                visible: !!row.undoOf || !row.restorable
-                Layout.alignment: Qt.AlignVCenter
-                text: row.undoOf ? qsTr("put back") : qsTr("cannot put back")
-                font: Style.smallFont
-                color: row.selected ? Style.ink2 : Style.ink3
+                id: note
+                x: time.x + time.width + 14
+                width: page.wide ? Math.round((parent.width - x) * 0.25) : parent.width - x - author.width - 30
+                height: time.height
+                text: row.title
+                font: Style.type(13, 600, 100)
+            }
+            Label {
+                x: page.wide ? note.x + note.width + 14 : note.x
+                y: page.wide ? 0 : 25
+                width: (page.wide ? author.x - 20 : parent.width - 16) - x
+                height: page.wide ? parent.height : 22
+                text: row.snippet
+                font: row.removed ? page.struckFont : Style.bodyFont
+                color: row.removed ? row.quiet : row.selected || !page.wide ? Style.ink : Style.ink2
+            }
+            Author {
+                id: author
+                x: parent.width - width - 16
+                height: time.height
+                kind: row.authorKind
+                agent: row.agent
+                name: row.undoOf ? qsTr("%1, put back").arg(row.displayAgent) : row.displayAgent
             }
         }
     }
+    // Two digits of the hour, and what a twelve hour clock adds.
+    readonly property int clockWidth: Math.max(44, Math.ceil(widest.width) + 2)
+    TextMetrics {
+        id: widest
+        font: Style.bodyFont
+        text: new Date(2000, 0, 1, 22, 58).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+    }
+    readonly property font struckFont: Qt.font({family: Style.bodyFont.family, pixelSize: 13, strikeout: true,
+                                                variableAxes: Style.bodyFont.variableAxes})
 
     component HunkBlock: Column {
         id: hunk
         required property var modelData
-        readonly property string beforeText: String(modelData.before ?? "")
-        readonly property string afterText: String(modelData.after ?? "")
-        readonly property int lineNumber: Number(modelData.line ?? 0)
-        readonly property Item anchorItem: afterText !== "" ? afterBox : beforeBox
-        spacing: 5
+        readonly property string was: modelData.before
+        readonly property string now: modelData.after
+        readonly property Streak words: streak
 
         Label {
-            visible: hunk.lineNumber > 0
-            text: qsTr("Line %1").arg(hunk.lineNumber)
+            visible: hunks.count > 1
+            height: 20
+            text: qsTr("Line %1").arg(hunk.modelData.line + 1)
             font: Style.smallFont
             color: Style.ink3
         }
-
-        Column {
-            visible: hunk.beforeText !== ""
+        Label {
+            visible: !!hunk.was && !!hunk.now
             width: parent.width
-            spacing: 2
-            onYChanged: page.bandTick++
-            onHeightChanged: page.bandTick++
-
-            Label {
-                text: qsTr("Before")
-                font: Style.type(11, 600, 100)
-                color: Style.ink3
-            }
-            Rectangle {
-                id: beforeBox
-                width: parent.width
-                implicitHeight: beforeLbl.implicitHeight + 12
-                height: implicitHeight
-                color: Style.page
-                radius: Style.smallRadius
-                onYChanged: page.bandTick++
-                onHeightChanged: page.bandTick++
-
-                Rectangle {
-                    x: 0
-                    y: 0
-                    width: 3
-                    height: parent.height
-                    color: Style.bad
-                }
-                Label {
-                    id: beforeLbl
-                    x: 11
-                    y: 6
-                    width: parent.width - 19
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    text: hunk.beforeText
-                    font: Style.bodyFont
-                    lineHeight: 1.45
-                    color: Style.ink2
-                }
-            }
+            bottomPadding: 3
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            text: hunk.was
+            font: page.struckFont
+            lineHeightMode: Text.FixedHeight
+            lineHeight: 21
+            color: Style.ink3
         }
-
-        Column {
-            visible: hunk.afterText !== ""
+        // What was written, or struck through what was taken out.
+        Streak {
+            id: streak
             width: parent.width
-            spacing: 2
-            onYChanged: page.bandTick++
-            onHeightChanged: page.bandTick++
-
-            Label {
-                text: qsTr("After")
-                font: Style.type(11, 600, 100)
-                color: Style.ink3
-            }
-            Rectangle {
-                id: afterBox
-                width: parent.width
-                implicitHeight: afterLbl.implicitHeight + 12
-                height: implicitHeight
-                color: Style.src
-                topLeftRadius: page.wide ? 0 : Style.smallRadius
-                bottomLeftRadius: page.wide ? 0 : Style.smallRadius
-                topRightRadius: Style.smallRadius
-                bottomRightRadius: Style.smallRadius
-                onYChanged: page.bandTick++
-                onHeightChanged: page.bandTick++
-
-                Rectangle {
-                    visible: !page.wide
-                    x: 0
-                    y: 0
-                    width: 3
-                    height: parent.height
-                    color: Style.src3
-                }
-                Label {
-                    id: afterLbl
-                    x: page.wide ? 8 : 11
-                    y: 6
-                    width: parent.width - x - 8
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    text: hunk.afterText
-                    font: Style.bodyFont
-                    lineHeight: 1.45
-                    color: Style.ink
-                }
-            }
+            plain: hunk.now || hunk.was
+            struck: !hunk.now
+            size: 14
+            pitch: 22
+            colour: Style.src
+            ink: Style.ink
         }
     }
 }

@@ -2,7 +2,7 @@
 
 You tell an agent something once, in any project, and every other agent can find it. You find the same thing in your notes, in ordinary sentences, and can correct it there.
 
-Eight agents can do this by themselves today, and any other one that can run a command can be told to. What belongs in the window of the app, such as colours for who wrote what and a sign at an outdated sentence, is [still to come](#still-to-come).
+Eight agents can do this by themselves today, and any other one that can run a command can be told to. In the app you see who wrote a line, put an agent's change back and settle what two notes disagree about. [Using Zehin](using.md#what-agents-wrote) shows where.
 
 ## Four rules
 
@@ -219,7 +219,7 @@ On this computer only, in `~/.local/state/zehin/memory/`: the author of each lin
 
 ## Window integration
 
-The following operations are available to the window through [zehin.h](../crates/ffi/zehin.h). The controls are still to come. An agent has no command to choose a side, dismiss a report or restore a change.
+The following operations are available to the window through [zehin.h](../crates/ffi/zehin.h). An agent has no command to choose a side, dismiss a report or restore a change.
 
 Capture a clean base with `z_note_memory_text` when showing a prepared note. Refresh the base after a clean save or reload. Take a second snapshot after typing. Retain both until the worker finishes, discard stale replies and call `z_memory_text_close` once per snapshot. Only the snapshot call needs the editor thread. Never pass the live note to the worker. For an unresolved outside merge, wait for a clean base.
 

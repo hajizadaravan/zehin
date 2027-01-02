@@ -477,12 +477,12 @@ WindowFrame {
         editor: view.editor
         // The page may be made after it. Alone, the panel covers the note.
         z: 1
-        readonly property int desiredWidth: showingOutdated ? Math.min(392, Math.max(Style.linksPanel, Math.round(parent.width * 0.34))) : Style.linksPanel
+        readonly property int room: hasConflicts ? Math.max(340, Math.min(476, Math.round(parent.width * 0.395))) : Style.linksPanel
         // In a narrow window there is room for one of them.
-        alone: showingOutdated ? parent.width < 780 : parent.width < 2 * desiredWidth
+        alone: parent.width < (hasConflicts ? 780 : 2 * room)
         anchors.right: parent.right
         y: view.y
-        width: Math.min(alone && showingOutdated ? Math.max(desiredWidth, 380) : desiredWidth, parent.width)
+        width: Math.min(alone && hasConflicts ? 380 : room, parent.width)
         height: view.height
         visible: window.linked && view.visible
         onOpened: {

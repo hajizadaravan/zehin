@@ -272,12 +272,18 @@ Item {
                 Tooltip {
                     id: authorTip
                     objectName: "authorTooltip"
+                    // In the margin where it has the room, so that it covers no words.
+                    readonly property bool beside: {
+                        void authorAnchor.box
+                        return authorAnchor.x >= width * 0.75 && authorAnchor.mapToItem(null, 0, 0).x >= width + 6 + Style.inset
+                    }
                     readonly property bool placeAbove: authorAnchor.y > height + 10
                     visible: authorAnchor.info !== ""
                     delay: authorAnchor.byFocus ? 0 : 180
                     text: authorAnchor.info
-                    x: Math.max(-authorAnchor.x + Style.inset, Math.min(body.width - authorAnchor.x - width - Style.inset, 0))
-                    y: placeAbove ? -height - 6 : authorAnchor.height + 6
+                    agent: authorAnchor.byFocus ? body.cursorAuthorAgent : body.hoveredAuthorAgent
+                    x: beside ? -width - 6 : Math.max(-authorAnchor.x + Style.inset, Math.min(body.width - authorAnchor.x - width - Style.inset, 0))
+                    y: beside ? Math.round((authorAnchor.height - height) / 2) : placeAbove ? -height - 6 : authorAnchor.height + 6
                 }
             }
             Label {

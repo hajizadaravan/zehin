@@ -45,6 +45,8 @@ class Editor : public QQuickItem
     Q_PROPERTY(QString hoveredAuthorText READ hoveredAuthorText NOTIFY hoveredAuthorChanged)
     Q_PROPERTY(QRectF hoveredAuthorRect READ hoveredAuthorRect NOTIFY hoveredAuthorChanged)
     Q_PROPERTY(int hoveredAuthorLine READ hoveredAuthorLine NOTIFY hoveredAuthorChanged)
+    Q_PROPERTY(QString hoveredAuthorAgent READ hoveredAuthorAgent NOTIFY hoveredAuthorChanged)
+    Q_PROPERTY(QString cursorAuthorAgent READ cursorAuthorAgent NOTIFY cursorAuthorChanged)
     Q_PROPERTY(QString cursorAuthorText READ cursorAuthorText NOTIFY cursorAuthorChanged)
     Q_PROPERTY(QRectF cursorAuthorRect READ cursorAuthorRect NOTIFY cursorAuthorChanged)
     Q_PROPERTY(QString activeConflictId READ activeConflictId WRITE setActiveConflictId NOTIFY activeConflictIdChanged)
@@ -90,6 +92,8 @@ public:
     QRectF hoveredAuthorRect() const { return hoveredMarkBox; }
     int hoveredAuthorLine() const { return hoveredMarkLine; }
     QString cursorAuthorText() const;
+    QString hoveredAuthorAgent() const { return lineAuthors.value(hoveredMarkLine).agent; }
+    QString cursorAuthorAgent() const { return lineAuthors.value(int(caret.line)).agent; }
     QRectF cursorAuthorRect() const { return cursorMarkBox; }
     Q_INVOKABLE void reloadImages();
     bool canUndo() const { return doc && doc->canUndo(); }
@@ -347,7 +351,9 @@ private:
     bool conflictLead = false;
     QVariantList anchors;
     QList<LineConflict> conflictsForLine(int line) const;
-    QRectF conflictRowRect(const LineLayout &l, int line, const ConflictMark &m) const;
+    static constexpr double conflictEdge = 3;
+    QList<QRectF> conflictRows(const LineLayout &l, int from, int to) const;
+    QImage badge(QSizeF size, QColor color) const;
     void updateConflictAnchors();
     Note *doc = nullptr;
     EditorStyle defaults;

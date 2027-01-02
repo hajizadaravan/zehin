@@ -15,6 +15,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QThread>
 #include <QThreadPool>
 #include <QtConcurrentRun>
@@ -70,6 +71,85 @@ QJsonObject parseAnswer(const ZAnswer &answer, bool *ok, QString *code, QString 
     return obj;
 }
 
+QString longDate(QDate date)
+{
+    const bool thisYear = date.year() == QDate::currentDate().year();
+    return QLocale().toString(date, thisYear ? QStringLiteral("d MMMM") : QStringLiteral("d MMMM yyyy"));
+}
+
+// A line of a note the way a reader sees it, without the signs of Markdown.
+struct ReadLine
+{
+    QString text;
+    // Where each letter stands in the line that was read.
+    QList<int> source;
+
+    int at(int column) const
+    {
+        return int(std::lower_bound(source.cbegin(), source.cend(), column) - source.cbegin());
+    }
+};
+
+ReadLine readLine(const QString &line)
+{
+    static const QRegularExpression lead(
+        QStringLiteral("^\\s*(?:>\\s?)*(?:#{1,6}\\s+|(?:[-*+]|\\d+[.)])\\s+(?:\\[[ xX]\\]\\s+)?)?"));
+    static const QRegularExpression link(QStringLiteral("\\G(?:\\[\\[([^\\]|]*)(?:\\|([^\\]]*))?\\]\\]|\\[([^\\]]*)\\]\\([^)]*\\))"));
+    ReadLine out;
+    const auto take = [&](int from, int to) {
+        for (int i = from; i < to; ++i) {
+            out.text.append(line[i]);
+            out.source.append(i);
+        }
+    };
+    for (int i = int(lead.match(line).capturedLength()); i < line.size();) {
+        if (line[i] == '[') {
+            const auto hit = link.match(line, i);
+            if (hit.hasMatch()) {
+                const int part = hit.capturedLength(3) > 0 ? 3 : hit.capturedLength(2) > 0 ? 2 : 1;
+                take(int(hit.capturedStart(part)), int(hit.capturedEnd(part)));
+                i = int(hit.capturedEnd());
+                continue;
+            }
+        }
+        if (line[i] == '`') {
+            ++i;
+            continue;
+        }
+        if (i + 1 < line.size() && line[i] == line[i + 1] && QStringLiteral("*_~=").contains(line[i])) {
+            i += 2;
+            continue;
+        }
+        take(i, i + 1);
+        ++i;
+    }
+    return out;
+}
+
+QString readText(const QString &text)
+{
+    QStringList lines = text.split('\n');
+    for (auto &line : lines)
+        line = readLine(line).text;
+    return lines.join('\n');
+}
+
+// The change of a whole chapter is opened in the note, the page shows how it begins.
+QString beginning(const QString &text)
+{
+    constexpr int rows = 8, letters = 600;
+    QStringList lines = readText(text).split('\n');
+    while (!lines.isEmpty() && lines.last().trimmed().isEmpty())
+        lines.removeLast();
+    while (!lines.isEmpty() && lines.first().trimmed().isEmpty())
+        lines.removeFirst();
+    const bool cut = lines.size() > rows;
+    auto out = lines.mid(0, rows).join('\n');
+    if (!cut && out.size() <= letters)
+        return out;
+    return out.left(letters).trimmed() + QStringLiteral(" …");
+}
+
 QString formatShortDate(const QString &isoDate, qint64 timeMs)
 {
     const QLocale locale;
@@ -81,9 +161,7 @@ QString formatShortDate(const QString &isoDate, qint64 timeMs)
                 return MemoryController::tr("Today");
             if (date == today.addDays(-1))
                 return MemoryController::tr("Yesterday");
-            if (date.year() == today.year())
-                return locale.toString(date, QStringLiteral("d MMM"));
-            return locale.toString(date, QLocale::ShortFormat);
+            return longDate(date);
         }
         return isoDate;
     }
@@ -94,9 +172,7 @@ QString formatShortDate(const QString &isoDate, qint64 timeMs)
             return MemoryController::tr("Today %1").arg(clock);
         if (dt.date() == today.addDays(-1))
             return MemoryController::tr("Yesterday %1").arg(clock);
-        if (dt.date().year() == today.year())
-            return locale.toString(dt.date(), QStringLiteral("d MMM"));
-        return locale.toString(dt.date(), QLocale::ShortFormat);
+        return longDate(dt.date());
     }
     return {};
 }
@@ -111,10 +187,7 @@ QString formatDayHeading(qint64 timeMs)
         return MemoryController::tr("Today", "day heading");
     if (date == today.addDays(-1))
         return MemoryController::tr("Yesterday", "day heading");
-    const QLocale locale;
-    if (date.year() == today.year())
-        return locale.toString(date, QStringLiteral("d MMMM"));
-    return locale.toString(date, QLocale::LongFormat);
+    return longDate(date);
 }
 
 QString formatClock(qint64 timeMs)
@@ -159,10 +232,18 @@ ChangesModel::Item parseChangeItem(const QJsonObject &o)
             after.chop(1);
         if (after.endsWith('\r'))
             after.chop(1);
+        const auto was = beginning(before), is = beginning(after);
+        if (item.snippet.isEmpty()) {
+            static const QRegularExpression day(QStringLiteral("^\\d{4}-\\d{2}-\\d{2}\\s+·\\s+"));
+            item.removed = is.isEmpty();
+            item.snippet = (item.removed ? was : is).section('\n', 0, 0).remove(day).left(240);
+        }
+        if (was.isEmpty() && is.isEmpty())
+            continue;
         item.hunks.append(QVariantMap{
             { QStringLiteral("line"), line },
-            { QStringLiteral("before"), before },
-            { QStringLiteral("after"), after },
+            { QStringLiteral("before"), was },
+            { QStringLiteral("after"), is },
         });
     }
     return item;
@@ -238,15 +319,24 @@ QVariantMap parseSide(const QJsonObject &o, const QString &source)
             flatParts.append(to);
         }
     }
-    const QString heading = o[QStringLiteral("heading")].toString();
-    QString previous = o[QStringLiteral("previous")].toString();
-    if (!heading.isEmpty() && !previous.isEmpty()) {
-        QString stripped = previous.trimmed();
-        while (stripped.startsWith('#'))
-            stripped.remove(0, 1);
-        if (stripped.trimmed() == heading.trimmed())
-            previous.clear();
-    }
+    // What is read beside the other side: the sentence alone, and the words next to it.
+    const auto shown = readLine(text);
+    int first = shown.at(spanFrom), last = shown.at(spanTo);
+    while (first < last && shown.text[first].isSpace())
+        ++first;
+    while (last > first && shown.text[last - 1].isSpace())
+        --last;
+    QVariantList marks;
+    for (const auto &column : std::as_const(flatParts))
+        marks.append(qBound(0, shown.at(column.toInt()) - first, last - first));
+    const auto lines = [&](const char *name) { return readText(o[QLatin1String(name)].toString()).simplified(); };
+    QString above = shown.text.left(first).simplified(), below = shown.text.mid(last).simplified();
+    if (above.isEmpty())
+        above = lines("previous");
+    if (above.isEmpty())
+        above = lines("heading");
+    if (below.isEmpty())
+        below = lines("next");
     const QString authorLabel = (author.kind == Editor::LineAuthor::Agent
         || author.kind == Editor::LineAuthor::Through
         || author.kind == Editor::LineAuthor::Outside
@@ -266,13 +356,82 @@ QVariantMap parseSide(const QJsonObject &o, const QString &source)
         { QStringLiteral("shortValue"), shortVal },
         { QStringLiteral("date"), o[QStringLiteral("date")].toString() },
         { QStringLiteral("when"), formatShortDate(o[QStringLiteral("date")].toString(), author.time) },
-        { QStringLiteral("heading"), heading },
-        { QStringLiteral("previous"), previous },
-        { QStringLiteral("next"), o[QStringLiteral("next")].toString() },
+        { QStringLiteral("sentence"), shown.text.mid(first, last - first) },
+        { QStringLiteral("marks"), marks },
+        { QStringLiteral("above"), above },
+        { QStringLiteral("below"), below },
         { QStringLiteral("authorLabel"), authorLabel },
         { QStringLiteral("authorKind"), authorObj[QStringLiteral("kind")].toString() },
         { QStringLiteral("remote"), author.remote },
     };
+}
+
+// The number in a marked place with the word it counts, like "96 seats".
+QString countedValue(const QString &sentence, int from, int to)
+{
+    static const QRegularExpression counted(QStringLiteral("^[\\p{L}\\p{N}:.,%/-]*\\p{N}[\\p{L}\\p{N}:.,%/-]*(?:[ \\x{a0}]\\p{L}+)?"));
+    while (from > 0 && !sentence[from - 1].isSpace())
+        --from;
+    auto value = counted.match(sentence.mid(from)).captured();
+    while (!value.isEmpty() && !value.back().isLetterOrNumber() && value.back() != '%')
+        value.chop(1);
+    return to > from && value.size() <= 24 ? value : QString();
+}
+
+// The whole word around a place, without the punctuation at its ends.
+std::pair<int, int> wordAround(const QString &text, int from, int to)
+{
+    while (from > 0 && !text[from - 1].isSpace())
+        --from;
+    while (to < text.size() && !text[to].isSpace())
+        ++to;
+    const auto outer = [](QChar c) { return c.isPunct() && c != '%' && c != '-'; };
+    while (to > from && outer(text[to - 1]))
+        --to;
+    while (from < to && outer(text[from]))
+        ++from;
+    return { from, to };
+}
+
+// Where both sentences differ in their numbers, the numbers are what the question is
+// about, and a word that is only said differently is left alone.
+void compareNumbers(QVariantMap &left, QVariantMap &right)
+{
+    const auto numbers = [](const QVariantMap &side) {
+        const auto sentence = side[QStringLiteral("sentence")].toString();
+        const auto marks = side[QStringLiteral("marks")].toList();
+        QList<int> found;
+        for (int i = 0; i + 1 < marks.size(); i += 2) {
+            const int from = marks[i].toInt(), to = marks[i + 1].toInt();
+            const auto part = sentence.mid(from, to - from);
+            if (std::any_of(part.cbegin(), part.cend(), [](QChar c) { return c.isDigit(); }))
+                found.append(i);
+        }
+        return found;
+    };
+    const auto l = numbers(left), r = numbers(right);
+    if (l.isEmpty() || l.size() != r.size())
+        return;
+    const auto keep = [](QVariantMap &side, const QList<int> &chosen) {
+        for (const auto &[name, line] : { std::pair("marks", "sentence"), std::pair("parts", "text") }) {
+            const auto key = QString::fromLatin1(name);
+            const auto all = side[key].toList();
+            const auto text = side[QString::fromLatin1(line)].toString();
+            QVariantList kept;
+            for (int i : chosen) {
+                const auto [from, to] = wordAround(text, all[i].toInt(), all[i + 1].toInt());
+                if (kept.isEmpty() || from >= kept.last().toInt())
+                    kept << from << to;
+            }
+            side[key] = kept;
+        }
+        const auto marks = side[QStringLiteral("marks")].toList();
+        const auto value = countedValue(side[QStringLiteral("sentence")].toString(), marks[0].toInt(), marks[1].toInt());
+        if (!value.isEmpty())
+            side[QStringLiteral("shortValue")] = value;
+    };
+    keep(left, l);
+    keep(right, r);
 }
 
 QVariantMap parseConflict(const QJsonObject &o)
@@ -281,8 +440,10 @@ QVariantMap parseConflict(const QJsonObject &o)
     const auto key = o[QStringLiteral("key")].toString();
     const auto newer = o[QStringLiteral("newer")].toString();
     const auto basis = o[QStringLiteral("basis")].toString();
-    const auto left = parseSide(o[QStringLiteral("left")].toObject(), source);
-    const auto right = parseSide(o[QStringLiteral("right")].toObject(), source);
+    auto left = parseSide(o[QStringLiteral("left")].toObject(), source);
+    auto right = parseSide(o[QStringLiteral("right")].toObject(), source);
+    if (source != QStringLiteral("key"))
+        compareNumbers(left, right);
     const bool orderKnown = newer == QStringLiteral("left") || newer == QStringLiteral("right");
     const QString olderSide = newer == QStringLiteral("left")
         ? QStringLiteral("right")
@@ -303,9 +464,12 @@ QVariantMap parseConflict(const QJsonObject &o)
         else
             heading = cap;
     } else {
-        const auto lt = left[QStringLiteral("title")].toString();
-        const auto rt = right[QStringLiteral("title")].toString();
-        heading = lt == rt ? lt : MemoryController::tr("%1 and %2").arg(lt, rt);
+        const auto &first = newer == QStringLiteral("left") ? right : left;
+        const auto &second = newer == QStringLiteral("left") ? left : right;
+        const auto was = first[QStringLiteral("shortValue")].toString(), is = second[QStringLiteral("shortValue")].toString();
+        const auto lt = first[QStringLiteral("title")].toString(), rt = second[QStringLiteral("title")].toString();
+        heading = !was.isEmpty() && !is.isEmpty() ? MemoryController::tr("%1, or %2?").arg(was, is)
+            : lt == rt ? lt : MemoryController::tr("%1 and %2").arg(lt, rt);
     }
     return {
         { QStringLiteral("id"), o[QStringLiteral("id")].toString() },
@@ -333,13 +497,18 @@ QVariantMap parseDecision(const QJsonObject &o)
     const bool looksKey = leftObj[QStringLiteral("text")].toString().contains(QStringLiteral(":: "))
         && rightObj[QStringLiteral("text")].toString().contains(QStringLiteral(":: "));
     const QString srcKind = looksKey ? QStringLiteral("key") : QStringLiteral("report");
-    const auto left = parseSide(leftObj, srcKind);
-    const auto right = parseSide(rightObj, srcKind);
+    auto left = parseSide(leftObj, srcKind);
+    auto right = parseSide(rightObj, srcKind);
+    if (!looksKey && !left.isEmpty() && !right.isEmpty())
+        compareNumbers(left, right);
     const bool remote = o[QStringLiteral("remote")].toBool();
     const bool available = o[QStringLiteral("available")].toBool();
     const bool revoked = o[QStringLiteral("revoked")].toBool();
     const bool canReopen = (action == QStringLiteral("keep") || action == QStringLiteral("reject")) && !revoked;
     QString oldVal, newVal, notePath, noteTitle;
+    const auto &about = action == QStringLiteral("update") && target == QStringLiteral("right") ? right : left;
+    const auto said = about[QStringLiteral("sentence")].toString();
+    const auto topic = looksKey ? said.section(QStringLiteral("::"), 0, 0).trimmed() : said;
     if (action == QStringLiteral("update")) {
         const auto &changedSide = target == QStringLiteral("right") ? right : left;
         const auto &keptSide = target == QStringLiteral("right") ? left : right;
@@ -379,6 +548,7 @@ QVariantMap parseDecision(const QJsonObject &o)
         { QStringLiteral("available"), available },
         { QStringLiteral("revoked"), revoked },
         { QStringLiteral("canReopen"), canReopen },
+        { QStringLiteral("topic"), topic },
         { QStringLiteral("oldValue"), oldVal },
         { QStringLiteral("newValue"), newVal },
         { QStringLiteral("note"), notePath },
@@ -1002,6 +1172,14 @@ void MemoryController::rebuildNoteConflicts()
             entry[QStringLiteral("otherShort")] = otherSide[QStringLiteral("shortValue")];
             items.append(entry);
         }
+        // In the order of the page, so that no two bands cross.
+        std::stable_sort(items.begin(), items.end(), [](const QVariant &a, const QVariant &b) {
+            const auto place = [](const QVariant &v) {
+                const auto side = v.toMap()[QStringLiteral("thisSide")].toMap();
+                return std::pair(side[QStringLiteral("line")].toInt(), side[QStringLiteral("from")].toInt());
+            };
+            return place(a) < place(b);
+        });
     }
     if (currentNoteConflicts != items) {
         currentNoteConflicts = items;
@@ -1447,6 +1625,8 @@ QHash<int, QByteArray> ChangesModel::roleNames() const
         { Restorable, "restorable" },
         { Reason, "reason" },
         { UndoOf, "undoOf" },
+        { Snippet, "snippet" },
+        { Removed, "removed" },
     };
 }
 
@@ -1515,6 +1695,10 @@ QVariant ChangesModel::data(const QModelIndex &index, int role) const
         return it.hunks;
     case FirstLine:
         return it.firstLine;
+    case Snippet:
+        return it.snippet;
+    case Removed:
+        return it.removed;
     case Restorable:
         return it.restorable;
     case Reason:
@@ -1547,6 +1731,8 @@ QVariantMap ChangesModel::at(int index) const
         { QStringLiteral("dayLabel"), formatDayHeading(it.timeMs) },
         { QStringLiteral("when"), formatShortDate({}, it.timeMs) },
         { QStringLiteral("hunks"), it.hunks },
+        { QStringLiteral("snippet"), it.snippet },
+        { QStringLiteral("removed"), it.removed },
         { QStringLiteral("firstLine"), it.firstLine },
         { QStringLiteral("restorable"), it.restorable },
         { QStringLiteral("reason"), reasonFor(it) },

@@ -250,7 +250,8 @@ Item {
             HoverHandler { id: pointer }
             TapHandler { onTapped: line.forceActiveFocus(Qt.MouseFocusReason) }
             Rectangle { anchors.fill: parent; visible: pointer.hovered && !line.selected; color: Style.page2 }
-            Label { x: 12; width: about.x - x - 12; height: parent.height; text: page.title(line.modelData); font: Style.type(14,500,100) }
+            AgentLogo { x: 12; anchors.verticalCenter: parent.verticalCenter; visible: !!line.agent; agent: line.modelData; size: 16; color: Style.ink }
+            Label { x: 38; width: about.x - x - 12; height: parent.height; text: page.title(line.modelData); font: Style.type(14,500,100) }
             Label {
                 id: about
                 objectName: "about-" + line.modelData

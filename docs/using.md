@@ -78,6 +78,22 @@ The eye above the note, or Ctrl+E, switches to the reading mode. There the signs
 
 Claude Code, Codex, OpenCode and five other agents can start every session with a page from your notes, look things up in them and write down what was decided. **Set up a second brain** on the first page makes a folder for this, and **Settings → Files → Places and agents** does it for the folder you have. Both show what would change before anything does. See [Memory](memory.md).
 
+### What agents wrote
+
+**In the note.** A hatched mark in the margin means that an agent wrote the line. A paler one means that you said it and an agent wrote it down. A plain line means that the text was changed outside Zehin. Point at a mark to see who it was, with which model and when. The marks can be turned off in Settings, under Editor.
+
+**All changes.** **Agents** in the sidebar lists what agents changed, the newest first. Choose a change to see the words before and after, and **Put back** to undo it. The row above the list shows the changes of one agent or one note. If the same lines were edited later, Zehin leaves them alone and says why.
+
+### When two notes disagree
+
+A sentence that another note contradicts turns yellow, and the differing words stand on black. A yellow square marks the note in the sidebar. **Outdated** above the note puts the other note beside it. There you choose:
+
+- **Update** writes the other value into this note.
+- **Keep both** leaves both as they are.
+- **Not a contradiction** takes the mark away.
+
+**Memory** in the sidebar has all open questions in one place, with the decisions you made below them. A decision can be undone right after you make it, and opened again later. Zehin changes no text until you choose. If agents should not report contradictions, turn that off in Settings, under Files.
+
 ## Keys
 
 | | |

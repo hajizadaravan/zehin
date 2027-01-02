@@ -14,6 +14,8 @@ Shape {
     property real to1
     property color colour: Style.link
     property color back: Style.link2
+    // The hatch stands for an agent, as in the margin of a note.
+    property bool hatched: false
     readonly property real drop: (to0 + to1 - from0 - from1) / 2
     readonly property real reach: width / 2 - Math.min(10,width * 0.15)
     readonly property real lean: Math.min(Math.abs(drop) * 0.22, 11, reach / 2,
@@ -35,5 +37,19 @@ Shape {
         strokeWidth: -1
         fillColor: fold.back
         PathPolyline { path: [fold.tl,fold.tr,fold.br,fold.bl,fold.tl] }
+    }
+    ShapePath {
+        strokeWidth: -1
+        fillColor: Style.clear
+        fillGradient: LinearGradient {
+            x1: 0; y1: 0; x2: 4; y2: 4
+            spread: ShapeGradient.RepeatSpread
+            GradientStop { position: 0; color: Style.clear }
+            GradientStop { position: 0.64; color: Style.clear }
+            GradientStop { position: 0.68; color: Style.ink }
+            GradientStop { position: 0.96; color: Style.ink }
+            GradientStop { position: 1; color: Style.clear }
+        }
+        PathPolyline { path: fold.hatched ? [fold.tl,fold.tr,fold.br,fold.bl,fold.tl] : [] }
     }
 }

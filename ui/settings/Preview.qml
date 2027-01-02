@@ -47,6 +47,25 @@ Column {
             text: line.value
         }
     }
+    component Reported: Item {
+        id: reported
+        property string words
+        property string number
+        property bool emphasis
+        width: parent.width
+        height: 34
+        Streak {
+            x: 6; y: 6
+            width: parent.width - 12
+            size: 14
+            pitch: 22
+            plain: reported.words
+            marks: Workspace.memory.reviewEnabled
+                ? [plain.indexOf(reported.number), plain.indexOf(reported.number) + reported.number.length] : []
+            colour: Workspace.memory.reviewEnabled ? Style.hot : Style.clear
+            ink: Workspace.memory.reviewEnabled ? Style.hotInk : Style.ink
+        }
+    }
     Rectangle {
         id: card
         width: sample.width
@@ -124,18 +143,15 @@ Column {
                     height: authorSample.implicitHeight + 10
                     readonly property bool emphasis: sample.key === "authorMarks"
                     color: Style.clear
-                    Rectangle {
+                    Hatch {
                         visible: Settings.authorMarks
-                        x: 6
-                        y: 6
-                        width: 4
-                        height: authorSample.implicitHeight - 2
-                        radius: 1
-                        color: Style.ink3
+                        x: 4
+                        y: 4
+                        height: authorSample.implicitHeight + 2
                     }
                     Label {
                         id: authorSample
-                        x: Settings.authorMarks ? 16 : 6
+                        x: Settings.authorMarks ? 18 : 6
                         y: 5
                         width: parent.width - x - 6
                         font: Style.bodyFont
@@ -169,7 +185,7 @@ Column {
                 }
             }
             Column {
-                visible: sample.section === "files"
+                visible: sample.section === "files" && sample.key !== "agentReview"
                 width: parent.width
                 Line { value: Workspace.folderName || qsTr("Notes"); emphasis: sample.key === "folder"; face: Style.actionFont }
                 Line { value: qsTr("    Rules.md"); visible: sample.key === "places"; emphasis: true }
@@ -177,14 +193,16 @@ Column {
                 Line { value: qsTr("        Ticket sales.md") }
                 Line { value: (Settings.beside ? "        " : "    ") + qsTr("Untitled.md"); emphasis: sample.key === "beside" }
                 Line { value: qsTr("    Programme"); emphasis: sample.key === "hidden"; ink: emphasis ? Style.ink3 : Style.ink }
-                Line {
-                    visible: sample.key === "agentReview"
-                    emphasis: true
-                    value: Workspace.memory.reviewEnabled
-                        ? qsTr("Agents may report contradictions")
-                        : qsTr("Key comparisons only")
-                }
                 Line { value: qsTr("    Trash"); emphasis: sample.key === "askBeforeDeleting" }
+            }
+            // The sentence an agent reported turns yellow in both notes.
+            Column {
+                visible: sample.key === "agentReview"
+                width: parent.width
+                Line { value: qsTr("Ticket sales"); face: Style.actionFont }
+                Reported { words: qsTr("The hall has %1 seats.").arg(96); number: "96" }
+                Line { value: qsTr("14 January"); face: Style.actionFont }
+                Reported { words: qsTr("The hall has %1 seats.").arg(84); number: "84"; emphasis: true }
             }
             Column {
                 visible: sample.section === "about"

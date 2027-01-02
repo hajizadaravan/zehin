@@ -362,24 +362,36 @@ void LineLayout::build(Note &note, int i, const EditorStyle &s, double width, bo
         const int a = toScreen(c.from), b = toScreen(c.to);
         if (b <= a)
             continue;
-        const QColor bg = c.active ? s.hot2 : s.hot;
-        QTextCharFormat sentence;
-        sentence.setBackground(bg);
-        sentence.setForeground(s.hotInk);
-        shown.formats.append({ a, b - a, sentence });
+        // The editor paints the yellow and the black under the letters. Each letter gets
+        // one format: where two meet, Qt draws the colour of the first.
+        const auto letters = [&](int from, int to, const QFont &face, const QColor &color) {
+            if (to <= from)
+                return;
+            QTextCharFormat format;
+            format.setFont(face);
+            format.setForeground(color);
+            shown.formats.append({ from, to - from, format });
+        };
+        const auto spaced = [](QFont face) {
+            face.setLetterSpacing(QFont::AbsoluteSpacing, conflictRoom);
+            return face;
+        };
+        auto bold = font;
+        bold.setWeight(QFont::DemiBold);
+        bold.setVariableAxis("wght", 640);
+        int last = a;
         for (const auto &[p0, p1] : c.parts) {
-            const int pa = toScreen(p0), pb = toScreen(p1);
+            const int pa = qBound(last, toScreen(p0), b), pb = qBound(pa, toScreen(p1), b);
             if (pb <= pa)
                 continue;
-            QTextCharFormat diff;
-            diff.setBackground(s.hotInk);
-            diff.setForeground(bg);
-            auto bold = font;
-            bold.setWeight(QFont::DemiBold);
-            bold.setVariableAxis("wght", 640);
-            diff.setFont(bold);
-            shown.formats.append({ pa, pb - pa, diff });
+            // Room for the black on both sides of the word.
+            letters(last, pa - 1, font, s.hotInk);
+            letters(qMax(last, pa - 1), pa, spaced(font), s.hotInk);
+            letters(pa, pb - 1, bold, c.active ? s.hot2 : s.hot);
+            letters(pb - 1, pb, spaced(bold), c.active ? s.hot2 : s.hot);
+            last = pb;
         }
+        letters(last, b, font, s.hotInk);
     }
     shape(shown.text, font, available, spacing, shown.formats, true, centered ? Qt::AlignHCenter : Qt::AlignLeft, 0,
         rtl ? Qt::RightToLeft : Qt::LeftToRight);

@@ -490,6 +490,8 @@ LineLayout &Editor::layout(int i)
                                 : LineLayout::OpenBox,
                 writing ? composition : QString(), int(caret.col), conflictsForLine(i));
             prepareBlock(l, i);
+            if (l.table() && !conflictsForLine(i).isEmpty())
+                l.color = look->hotInk;
         }
         l.revision = ++revision;
         ++built;

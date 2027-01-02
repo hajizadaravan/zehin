@@ -347,8 +347,10 @@ QString Settings::licenses() const
     if (!file.open(QIODevice::ReadOnly))
         return {};
     auto list = QString::fromUtf8(file.readAll());
-    QFile math(":/licenses/math.txt");
-    if (math.open(QIODevice::ReadOnly))
-        list += "\n" + QString::fromUtf8(math.readAll());
+    for (const auto *name : { ":/licenses/math.txt", ":/licenses/icons.txt" }) {
+        QFile more(name);
+        if (more.open(QIODevice::ReadOnly))
+            list += "\n" + QString::fromUtf8(more.readAll());
+    }
     return list;
 }

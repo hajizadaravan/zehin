@@ -9,6 +9,7 @@ T.ToolTip {
     id: tip
 
     property string shortcutText
+    property string agent
 
     x: parent ? (parent.width - width) / 2 : 0
     y: parent ? parent.height + Style.labelGap : 0
@@ -31,9 +32,16 @@ T.ToolTip {
     contentItem: Row {
         transform: Translate { y: tip.lift }
         spacing: Style.tipGap
+        AgentLogo {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: tip.agent !== ""
+            agent: tip.agent
+            color: Style.page
+        }
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: tip.text
+            width: Math.ceil(implicitWidth * scale)
             textFormat: Text.PlainText
             font: Style.bodyFont
             transformOrigin: Item.Left

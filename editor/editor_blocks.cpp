@@ -524,21 +524,6 @@ QSGNode *Editor::paintBlock(QSGNode *root, const LineLayout &l, int i)
             }
         }
     }
-    if (conflictLead && !conflictMarks.isEmpty() && !l.hideText) {
-        for (const auto &m : std::as_const(conflictMarks)) {
-            if (m.line != i)
-                continue;
-            const auto box = conflictRowRect(l, i, m);
-            if (box.isEmpty())
-                continue;
-            const double fromX = box.right() - left();
-            const double toX = width() - left();
-            if (toX > fromX) {
-                const QColor bg = (!activeConflict.isEmpty() && m.id == activeConflict) ? look->hot2 : look->hot;
-                rect({ fromX, box.top() - y(i), toX - fromX, box.height() }, bg);
-            }
-        }
-    }
     auto kind = l.block.kind;
     if (l.boxed)
         paintBox(l, rect, image);
@@ -589,6 +574,26 @@ QSGNode *Editor::paintBlock(QSGNode *root, const LineLayout &l, int i)
         node->setColor(kind == ZCode ? look->ink3 : look->ink);
         node->addTextLayout(pos + l.label.origin, l.label.text.get());
         root->appendChildNode(node);
+    }
+    for (const auto &m : std::as_const(conflictMarks)) {
+        if (m.line != i || l.hideText)
+            continue;
+        const QColor sheet = m.id == activeConflict && !activeConflict.isEmpty() ? look->hot2 : look->hot;
+        auto rows = conflictRows(l, m.from, m.to);
+        for (auto &row : rows)
+            row.adjust(-conflictEdge, 0, conflictEdge, 0);
+        // The first row goes on to the fold beside the page.
+        if (conflictLead && !rows.isEmpty())
+            rows.first().setRight(width() - left());
+        for (const auto &row : std::as_const(rows))
+            rect(row, sheet);
+        if (l.table())
+            continue;
+        for (const auto &[from, to] : m.parts)
+            for (const auto &row : conflictRows(l, from, to)) {
+                const auto box = row.adjusted(-conflictRoom, 3, 0, -3);
+                image(box, badge(box.size(), look->hotInk));
+            }
     }
     if (l.table() && tables.value(int(l.block.first)).overflow > 0) {
         auto clip = new QSGClipNode;
@@ -895,25 +900,40 @@ QList<LineConflict> Editor::conflictsForLine(int line) const
     return list;
 }
 
-QRectF Editor::conflictRowRect(const LineLayout &l, int line, const ConflictMark &m) const
+// Where the letters between two columns stand, row by row, as high as a row is.
+QList<QRectF> Editor::conflictRows(const LineLayout &l, int from, int to) const
 {
-    if (!l.text || l.text->lineCount() == 0)
-        return {};
+    if (l.table())
+        return { { 0, 0, pageWidth(), l.height } };
+    QList<QRectF> rows;
+    if (!l.text)
+        return rows;
     const int size = int(l.text->text().size());
-    const int a = qBound(0, l.toScreen(m.from), size);
-    const int b = qBound(a, l.toScreen(m.to), size);
-    if (b <= a)
-        return {};
-    const auto row = l.text->lineForTextPosition(a);
-    if (!row.isValid())
-        return {};
-    const int rowEnd = qMin(b, row.textStart() + row.textLength());
-    const double x0 = row.cursorToX(a);
-    const double x1 = row.cursorToX(rowEnd);
-    const double rLeft = qMin(x0, x1);
-    const double rRight = qMax(x0, x1);
-    return QRectF(left() + l.origin.x() + rLeft, y(line) + l.origin.y() + row.y(),
-        qMax(1., rRight - rLeft), row.height());
+    const int a = qBound(0, l.toScreen(from), size), b = qBound(a, l.toScreen(to), size);
+    for (int k = 0; k < l.text->lineCount(); ++k) {
+        const auto row = l.text->lineAt(k);
+        const int first = qMax(a, row.textStart()), last = qMin(b, row.textStart() + row.textLength());
+        if (last <= first)
+            continue;
+        const double x0 = row.cursorToX(first), x1 = row.cursorToX(last);
+        rows.append({ l.origin.x() + qMin(x0, x1), l.origin.y() + row.y() - (l.spacing - row.height()) / 2,
+            qMax(1., qAbs(x1 - x0)), l.spacing });
+    }
+    return rows;
+}
+
+QImage Editor::badge(QSizeF size, QColor color) const
+{
+    const double ratio = window() ? window()->effectiveDevicePixelRatio() : 1;
+    QImage image((size * ratio).toSize().expandedTo({ 1, 1 }), QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(ratio);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawRoundedRect(QRectF(QPointF(), image.deviceIndependentSize()), 2, 2);
+    return image;
 }
 
 void Editor::setConflicts(const QList<ConflictMark> &marks)
@@ -964,24 +984,21 @@ void Editor::setShowConflictLeadOut(bool on)
 void Editor::updateConflictAnchors()
 {
     QVariantList next;
-    if (doc && !conflictMarks.isEmpty()) {
-        const int first = firstVisibleLine();
+    if (doc) {
         for (const auto &m : std::as_const(conflictMarks)) {
-            if (m.line < first || (lastVisible >= 0 && m.line > lastVisible) || hidden(m.line))
+            if (m.line >= doc->lineCount() || hidden(m.line))
                 continue;
-            const auto it = cache.find(m.line);
-            if (it == cache.end())
-                continue;
-            const auto box = conflictRowRect(it->second, m.line, m);
-            if (box.isEmpty() || box.bottom() <= 0 || box.top() >= height())
-                continue;
+            // A sentence that is not on the screen has only the place of its line.
+            QRectF box(0, 0, 0, look->bodySize * look->lineHeight);
+            if (const auto it = cache.find(m.line); it != cache.end())
+                if (const auto rows = conflictRows(it->second, m.from, m.to); !rows.isEmpty())
+                    box = rows.first();
+            const double top = y(m.line) + box.top();
             next.append(QVariantMap{
                 { QStringLiteral("id"), m.id },
-                { QStringLiteral("line"), m.line },
-                { QStringLiteral("top"), box.top() },
-                { QStringLiteral("bottom"), box.bottom() },
-                { QStringLiteral("right"), box.right() },
-                { QStringLiteral("active"), !activeConflict.isEmpty() && m.id == activeConflict },
+                { QStringLiteral("top"), top },
+                { QStringLiteral("bottom"), top + box.height() },
+                { QStringLiteral("seen"), top + box.height() > 0 && top < height() },
             });
         }
     }

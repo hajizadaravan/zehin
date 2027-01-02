@@ -48,6 +48,7 @@ const paths = {
   tag:'<path d="M2.75 2.75h6l6.5 6.5-6 6-6.5-6.5z"/><path class="d" d="M5 5h2v2H5z"/>',
   phone:'<path d="M5 2.25h8v13.5H5zM8 13.25h2"/>',
   desk:'<path d="M2.75 3.25h12.5v8.5H2.75zM5.5 15.25h7M9 11.75v3.5"/>',
+  hatch:'<path stroke-width="3.2" d="M1 8 8 1M1 17 17 1M10 17l7-7"/>',
   agent:'<path d="M2.75 3.25h12.5v11.5H2.75zM5.5 6.5 8 9l-2.5 2.5M9.5 11.75h3"/>',
   grow:'<path d="M10.5 3h4.5v4.5M7.5 15H3v-4.5M14.75 3.25l-5 5M3.25 14.75l5-5"/>',
   sort:'<path d="M5.5 3v12M2.75 12.25 5.5 15l2.75-2.75M12.5 15V3M9.75 5.75 12.5 3l2.75 2.75"/>',

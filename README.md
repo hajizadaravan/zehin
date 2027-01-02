@@ -280,4 +280,4 @@ Without Qt Linguist it still builds, in English only.
 
 ## License
 
-[Mozilla Public License 2.0](LICENSE). The Archivo and Martian Mono fonts are under the SIL Open Font License.
+[Mozilla Public License 2.0](LICENSE). The Archivo and Martian Mono fonts are under the SIL Open Font License. The logos of the agents belong to their owners.

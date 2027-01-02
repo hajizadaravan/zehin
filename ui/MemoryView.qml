@@ -15,7 +15,9 @@ Item {
 
     readonly property var conflicts: Workspace.memory.conflicts
     readonly property var decisions: Workspace.memory.decisions
-    readonly property bool wide: width >= 700
+    readonly property bool wide: width >= 760
+    // A page of them at a time. Each pair is a dozen pieces.
+    property int shown: 20
 
     onVisibleChanged: {
         if (visible) {
@@ -51,335 +53,216 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
         contentWidth: width
-        contentHeight: body.implicitHeight + 80
+        contentHeight: body.y + body.implicitHeight + 60
         Accessible.role: Accessible.Pane
         Accessible.name: qsTr("Memory")
 
         Column {
             id: body
             readonly property real pad: page.wide ? 40 : 16
-            readonly property real colWidth: Math.min(1040, Math.max(200, flick.width - pad * 2))
-            x: Math.round((flick.width - colWidth) / 2)
-            y: 24
-            width: colWidth
-            spacing: 8
+            width: Math.min(1040, flick.width - pad * 2)
+            x: Math.round((flick.width - width) / 2)
+            y: page.wide ? 24 : 16
             opacity: arrival.opacity
             transform: arrival.shift
 
             Label {
                 width: parent.width
                 wrapMode: Text.Wrap
-                text: page.conflicts.length > 0 ? qsTr("Waiting for decision") : qsTr("Memory")
+                text: page.conflicts.length > 0 ? qsTr("Waiting for decision") : qsTr("Nothing waits for a decision")
                 font: Style.type(26, 640, 112)
             }
             Label {
                 objectName: "memorySummary"
                 width: parent.width
+                topPadding: 5
                 wrapMode: Text.Wrap
                 color: Style.ink2
                 font: Style.type(14, 450, 100)
-                lineHeight: 1.45
+                lineHeight: 1.3
                 text: page.conflicts.length > 0
                     ? qsTr("A newer note disagrees with an older one. Nothing changes until you choose.")
                     : qsTr("When two notes disagree, both sentences appear here for you to decide.")
             }
 
-            Column {
-                width: parent.width
-                topPadding: page.conflicts.length > 0 ? 12 : 0
-                spacing: 30
-
-                Repeater {
-                    model: page.conflicts
-                    ConflictPair {
-                        width: body.width
-                        wide: page.wide
-                        onOpenSide: (note, line, from, to) => {
-                            if (Workspace.openAt(note, line, from, to, !Settings.sameTab))
-                                page.opened()
-                        }
-                    }
-                }
-
-                Button {
-                    objectName: "moreConflicts"
-                    visible: Workspace.memory.conflictsHasMore
-                    text: qsTr("Show more")
-                    onClicked: Workspace.memory.loadMoreConflicts()
+            Repeater {
+                model: page.conflicts.slice(0, page.shown)
+                ConflictPair { width: body.width }
+            }
+            Item {
+                visible: more.visible
+                width: 1
+                height: 30
+            }
+            Button {
+                id: more
+                objectName: "moreConflicts"
+                visible: page.conflicts.length > page.shown || Workspace.memory.conflictsHasMore
+                text: qsTr("Show more")
+                onClicked: {
+                    page.shown += 20
+                    if (page.shown > page.conflicts.length && Workspace.memory.conflictsHasMore)
+                        Workspace.memory.loadMoreConflicts()
                 }
             }
 
-            // Past decisions below open contradictions.
-            Column {
-                id: decisionsSection
+            Row {
                 visible: page.decisions.length > 0
-                width: parent.width
-                topPadding: page.conflicts.length > 0 ? 28 : 20
-                spacing: 4
-
-                Row {
-                    spacing: 8
-                    bottomPadding: 6
-                    Label {
-                        text: qsTr("Decisions made")
-                        font: Style.type(14, 620, 100)
-                    }
-                    Label {
-                        text: String(page.decisions.length)
-                        font: Style.mediumFont
-                        color: Style.ink3
-                    }
+                topPadding: 34
+                bottomPadding: 4
+                spacing: 7
+                Label {
+                    text: qsTr("Decisions made")
+                    font: Style.type(14, 620, 100)
                 }
-
-                Repeater {
-                    model: page.decisions
-                    DecisionRow {
-                        width: body.width
-                        wide: page.wide
-                        onOpenNote: path => {
-                            if (path && Workspace.tabs.open(path, !Settings.sameTab))
-                                page.opened()
-                        }
-                    }
+                Label {
+                    text: page.decisions.length + (Workspace.memory.decisionsHasMore ? "+" : "")
+                    font: Style.type(14, 500, 100)
+                    color: Style.ink3
                 }
-
-                Item { width: 1; height: 6; visible: Workspace.memory.decisionsHasMore }
-                Button {
-                    objectName: "moreDecisions"
-                    visible: Workspace.memory.decisionsHasMore
-                    text: qsTr("Show more")
-                    onClicked: Workspace.memory.loadMoreDecisions()
+            }
+            Repeater {
+                model: page.decisions
+                DecisionRow {
+                    x: -12
+                    width: body.width + 24
                 }
+            }
+            Item {
+                visible: older.visible
+                width: 1
+                height: 8
+            }
+            Button {
+                id: older
+                objectName: "moreDecisions"
+                visible: Workspace.memory.decisionsHasMore
+                text: qsTr("Show more")
+                onClicked: Workspace.memory.loadMoreDecisions()
             }
         }
+    }
+
+    component Beside: Label {
+        width: parent.width
+        visible: !!text
+        height: 24
+        font: Style.type(14, 450, 100)
+        color: Style.ink3
     }
 
     component SideBlock: Column {
         id: side
         required property var sideData
-        property bool isNewer: false
-        property bool highlighted: false
-        property bool leadRight: false
-        readonly property Item sentenceItem: sentence
-        signal openNote(string note, int line, int from, int to)
-        spacing: 5
+        property bool newer: false
+        property bool lead: false
+        property bool lit: false
+        readonly property real sentenceTop: sentence.y
+        readonly property real sentenceHeight: Math.min(3, sentence.count) * sentence.pitch
 
-        RowLayout {
+        Row {
             width: parent.width
-            spacing: 8
-            Pressable {
-                id: noteBtn
-                Layout.maximumWidth: Math.max(80, parent.width - dateText.implicitWidth - newerText.implicitWidth - 20)
-                implicitHeight: 22
-                leftPadding: 0
-                rightPadding: 0
-                fill: Style.clear
+            height: 28
+            spacing: 9
+            NoteLink {
+                id: name
+                width: Math.min(implicitWidth, parent.width - when.implicitWidth - parent.spacing)
                 text: side.sideData.title ?? ""
-                Accessible.name: qsTr("Open %1").arg(side.sideData.title ?? "")
-                onClicked: side.openNote(side.sideData.note, side.sideData.line, side.sideData.from, side.sideData.to)
-                contentItem: Item {
-                    implicitWidth: btnLabel.implicitWidth
-                    implicitHeight: btnLabel.implicitHeight
-                    Label {
-                        id: btnLabel
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: noteBtn.text
-                        font: Style.type(14, 620, 100)
-                        color: Style.ink
-                    }
-                    Rectangle {
-                        visible: noteBtn.hovered
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: Style.hairline
-                        color: Style.ink
-                    }
+                onClicked: {
+                    const at = side.sideData
+                    if (Workspace.openAt(at.note, at.line, at.from, at.to, !Settings.sameTab))
+                        page.opened()
                 }
             }
             Label {
-                id: dateText
-                visible: !!text
-                text: side.sideData.when ?? ""
-                font: Style.smallFont
+                id: when
+                height: name.height
                 color: Style.ink3
+                text: {
+                    const day = side.sideData.when ?? ""
+                    return !side.newer ? day : day ? qsTr("%1, newer").arg(day) : qsTr("newer")
+                }
             }
-            Label {
-                id: newerText
-                visible: side.isNewer
-                text: qsTr("newer")
-                font: Style.smallFont
-                color: Style.ink2
-            }
-            Item { Layout.fillWidth: true }
         }
-        Label {
-            width: parent.width
-            visible: !!text
-            text: side.sideData.heading ?? ""
-            font: Style.type(12, 600, 100)
-            color: Style.ink3
-        }
-        Label {
-            width: parent.width
-            visible: !!text
-            text: side.sideData.previous ?? ""
-            font: Style.smallFont
-            color: Style.ink3
-        }
-        Item {
+        Beside { text: side.sideData.above ?? "" }
+        Streak {
             id: sentence
             width: parent.width
-            implicitHeight: words.implicitHeight
-            height: implicitHeight
-            TextMetrics {
-                id: prefixMetrics
-                font: words.font
-                text: (side.sideData.text ?? "").slice(0, side.sideData.from ?? 0)
-            }
-            // Continue the yellow band cleanly to the fold when the sentence ends early.
-            Rectangle {
-                visible: side.leadRight && words.implicitHeight > 0 && (side.sideData.to ?? 0) > (side.sideData.from ?? 0)
-                x: Math.max(0, Math.min(parent.width, prefixMetrics.advanceWidth))
-                y: 1
-                width: Math.max(0, parent.width - x)
-                height: Math.min(Math.max(0, parent.height - 2), 24)
-                color: side.highlighted ? Style.hot2 : Style.hot
-            }
-            ConflictText {
-                id: words
-                width: parent.width
-                plain: side.sideData.text ?? ""
-                from: side.sideData.from ?? 0
-                to: side.sideData.to ?? 0
-                parts: side.sideData.parts ?? []
-                highlighted: side.highlighted
-                font: Style.type(15, 450, 100)
-                lineSpacing: 1.55
-            }
+            plain: side.sideData.sentence ?? ""
+            marks: side.sideData.marks ?? []
+            lead: side.lead
+            colour: side.lit ? Style.hot2 : Style.hot
         }
-        Label {
-            width: parent.width
-            visible: !!text
-            text: side.sideData.next ?? ""
-            font: Style.smallFont
-            color: Style.ink3
-        }
+        Beside { text: side.sideData.below ?? "" }
     }
 
     component ConflictPair: Column {
         id: pair
         required property var modelData
         required property int index
-        property bool wide: true
-        signal openSide(string note, int line, int from, int to)
 
         readonly property bool swapped: modelData.orderKnown && modelData.newer === "left"
-        readonly property var firstSide: swapped ? modelData.right : modelData.left
-        readonly property var secondSide: swapped ? modelData.left : modelData.right
+        readonly property var first: swapped ? modelData.right : modelData.left
+        readonly property var second: swapped ? modelData.left : modelData.right
         readonly property string firstKey: swapped ? "right" : "left"
         readonly property string secondKey: swapped ? "left" : "right"
-        readonly property string firstShort: firstSide.shortValue ?? ""
-        readonly property string secondShort: secondSide.shortValue ?? ""
-        readonly property int gutterW: Math.min(84, Math.max(48, Math.round(width * 0.08)))
-        readonly property bool hovered: pairHover.hovered
-
+        readonly property var both: [first.note, second.note]
+        readonly property bool lit: over.hovered
+        readonly property int gap: 84
         objectName: "memoryPair-" + index
-        spacing: 10
+        topPadding: index ? 38 : 30
 
-        HoverHandler { id: pairHover }
+        function decide(action: string, target: string) {
+            Workspace.memory.decide(modelData.id, action, target, both)
+        }
 
         Label {
             width: parent.width
+            bottomPadding: 9
             wrapMode: Text.Wrap
             text: pair.modelData.heading ?? ""
             font: Style.type(18, 640, 108)
         }
 
-        // Wide: both sentences side by side with the folded yellow band between them.
+        // Side by side with the fold between them, or the older one above the secondSide.
         Item {
-            id: splitRow
-            visible: pair.wide
             width: parent.width
-            implicitHeight: Math.max(leftBlock.implicitHeight, rightBlock.implicitHeight)
-            height: implicitHeight
-
+            height: page.wide ? Math.max(firstSide.height, secondSide.height) : secondSide.y + secondSide.height
+            HoverHandler { id: over }
             SideBlock {
-                id: leftBlock
-                width: Math.round((parent.width - pair.gutterW) / 2)
-                sideData: pair.firstSide
-                isNewer: false
-                highlighted: pair.hovered
-                leadRight: true
-                onOpenNote: (n, l, f, t) => pair.openSide(n, l, f, t)
+                id: firstSide
+                width: page.wide ? Math.round((parent.width - pair.gap) / 2) : parent.width
+                sideData: pair.first
+                lead: page.wide
+                lit: pair.lit
             }
             Fold {
-                id: pairBand
                 objectName: "memoryBand-" + pair.index
-                readonly property real f0: leftBlock.sentenceItem.y + 1
-                readonly property real f1: f0 + Math.min(Math.max(0, leftBlock.sentenceItem.height - 2), 24)
-                readonly property real t0: rightBlock.sentenceItem.y + 1
-                readonly property real t1: t0 + Math.min(Math.max(0, rightBlock.sentenceItem.height - 2), 24)
-                x: leftBlock.width
-                y: 0
-                width: pair.gutterW
-                height: splitRow.height
-                from0: f0
-                from1: f1
-                to0: t0
-                to1: t1
-                colour: pair.hovered ? Style.hot2 : Style.hot
-                back: pair.hovered ? Style.hot3 : Style.hot2
-                visible: pair.wide && f1 - f0 > 2 && t1 - t0 > 2
+                visible: page.wide
+                x: firstSide.width
+                width: pair.gap - 3
+                height: parent.height
+                from0: firstSide.sentenceTop
+                from1: from0 + 26
+                to0: secondSide.sentenceTop
+                to1: to0 + secondSide.sentenceHeight
+                colour: pair.lit ? Style.hot2 : Style.hot
+                back: pair.lit ? Style.hot3 : Style.hot2
             }
             SideBlock {
-                id: rightBlock
-                x: leftBlock.width + pair.gutterW
+                id: secondSide
+                x: page.wide ? firstSide.width + pair.gap : 0
+                y: page.wide ? 0 : firstSide.height + 12
                 width: parent.width - x
-                sideData: pair.secondSide
-                isNewer: pair.modelData.orderKnown
-                highlighted: pair.hovered
-                onOpenNote: (n, l, f, t) => pair.openSide(n, l, f, t)
-            }
-        }
-
-        // Narrow (640px): stack both sides cleanly with a quiet yellow edge.
-        Column {
-            visible: !pair.wide
-            width: parent.width
-            spacing: 14
-
-            Row {
-                width: parent.width
-                spacing: 10
-                Rectangle { width: 3; height: stackedFirst.implicitHeight; color: Style.hot }
-                SideBlock {
-                    id: stackedFirst
-                    width: parent.width - 13
-                    sideData: pair.firstSide
-                    isNewer: false
-                    highlighted: pair.hovered
-                    onOpenNote: (n, l, f, t) => pair.openSide(n, l, f, t)
-                }
-            }
-            Row {
-                width: parent.width
-                spacing: 10
-                Rectangle { width: 3; height: stackedSecond.implicitHeight; color: Style.hot2 }
-                SideBlock {
-                    id: stackedSecond
-                    width: parent.width - 13
-                    sideData: pair.secondSide
-                    isNewer: pair.modelData.orderKnown
-                    highlighted: pair.hovered
-                    onOpenNote: (n, l, f, t) => pair.openSide(n, l, f, t)
-                }
+                sideData: pair.second
+                newer: pair.modelData.orderKnown
+                lit: pair.lit
             }
         }
 
         Flow {
             width: parent.width
-            topPadding: 4
+            topPadding: 14
             spacing: 6
 
             Button {
@@ -389,209 +272,141 @@ Item {
                 enabled: !Workspace.memory.busy
                 text: pair.modelData.updateValue
                     ? qsTr("Update to %1").arg(pair.modelData.updateValue)
-                    : qsTr("Update “%1”").arg(pair.firstSide.title ?? "")
-                onClicked: Workspace.memory.decide(
-                    pair.modelData.id, "update", pair.modelData.older,
-                    [pair.firstSide.note, pair.secondSide.note])
+                    : qsTr("Update “%1”").arg(pair.first.title ?? "")
+                onClicked: pair.decide("update", pair.modelData.older)
             }
             Button {
                 objectName: "memoryUpdateFirst-" + pair.index
                 visible: !pair.modelData.orderKnown
                 enabled: !Workspace.memory.busy
-                text: pair.secondShort
-                    ? qsTr("Update “%1” to %2").arg(pair.firstSide.title ?? "", pair.secondShort)
-                    : qsTr("Update “%1”").arg(pair.firstSide.title ?? "")
-                onClicked: Workspace.memory.decide(
-                    pair.modelData.id, "update", pair.firstKey,
-                    [pair.firstSide.note, pair.secondSide.note])
+                text: pair.second.shortValue
+                    ? qsTr("Update “%1” to %2").arg(pair.first.title ?? "").arg(pair.second.shortValue)
+                    : qsTr("Update “%1”").arg(pair.first.title ?? "")
+                onClicked: pair.decide("update", pair.firstKey)
             }
             Button {
                 objectName: "memoryUpdateSecond-" + pair.index
                 visible: !pair.modelData.orderKnown
                 enabled: !Workspace.memory.busy
-                text: pair.firstShort
-                    ? qsTr("Update “%1” to %2").arg(pair.secondSide.title ?? "", pair.firstShort)
-                    : qsTr("Update “%1”").arg(pair.secondSide.title ?? "")
-                onClicked: Workspace.memory.decide(
-                    pair.modelData.id, "update", pair.secondKey,
-                    [pair.firstSide.note, pair.secondSide.note])
+                text: pair.first.shortValue
+                    ? qsTr("Update “%1” to %2").arg(pair.second.title ?? "").arg(pair.first.shortValue)
+                    : qsTr("Update “%1”").arg(pair.second.title ?? "")
+                onClicked: pair.decide("update", pair.secondKey)
             }
             Button {
                 objectName: "memoryKeep-" + pair.index
                 enabled: !Workspace.memory.busy
                 text: qsTr("Keep both")
-                onClicked: Workspace.memory.decide(
-                    pair.modelData.id, "keep", "",
-                    [pair.firstSide.note, pair.secondSide.note])
+                onClicked: pair.decide("keep", "")
             }
             Button {
                 objectName: "memoryReject-" + pair.index
                 enabled: !Workspace.memory.busy
                 text: qsTr("Not a contradiction")
-                onClicked: Workspace.memory.decide(
-                    pair.modelData.id, "reject", "",
-                    [pair.firstSide.note, pair.secondSide.note])
+                onClicked: pair.decide("reject", "")
             }
         }
     }
 
     component DecisionRow: Rectangle {
-        id: drow
+        id: row
         required property var modelData
         required property int index
-        property bool wide: true
-        signal openNote(string path)
-
-        readonly property string outcome: {
-            const a = modelData.action
-            if (a === "update") return qsTr("Updated")
-            if (a === "keep") return modelData.revoked ? qsTr("Kept both (reopened)") : qsTr("Kept both")
-            if (a === "reject") return modelData.revoked ? qsTr("Dismissed (reopened)") : qsTr("Not a contradiction")
-            if (a === "reopen") return qsTr("Reopened")
-            return a
-        }
-
-        readonly property font struckFont: {
-            const f = Style.bodyFont
-            return Qt.font({ family: f.family, pixelSize: f.pixelSize, weight: f.weight, strikeout: true })
-        }
-
+        readonly property bool updated: modelData.action === "update"
+        readonly property string outcome: updated ? qsTr("updated")
+            : modelData.revoked || modelData.action === "reopen" ? qsTr("opened again")
+            : modelData.action === "keep" ? qsTr("both kept") : qsTr("not a contradiction")
+        readonly property string topic: modelData.available ? modelData.topic
+            : modelData.remote ? qsTr("From another computer") : qsTr("The text is no longer available")
+        readonly property font struck: Qt.font({family: Style.bodyFont.family, pixelSize: 13, strikeout: true,
+                                                variableAxes: Style.bodyFont.variableAxes})
+        // What is left for the three columns in the middle, in the proportions of the heading line.
+        readonly property real room: width - 24 - 100 - 128 - 4 * 14
         objectName: "decisionRow-" + index
-        implicitHeight: wide ? Math.max(38, wideContent.implicitHeight + 12) : narrowContent.implicitHeight + 16
-        height: implicitHeight
-        color: rowHover.hovered ? Style.page2 : Style.clear
-        radius: Style.radius
+        height: page.wide ? 38 : 58
+        color: inside.hovered ? Style.page2 : Style.clear
+        HoverHandler { id: inside }
 
-        HoverHandler { id: rowHover }
-
-        RowLayout {
-            id: wideContent
-            visible: drow.wide
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 12
-
+        Label {
+            id: day
+            x: 12
+            width: 100
+            height: 38
+            text: row.modelData.when
+            color: Style.ink3
+        }
+        Label {
+            x: page.wide ? day.x + day.width + 14 : 12
+            y: page.wide ? 0 : 28
+            width: page.wide ? Math.round(row.room * 0.36) : parent.width - 24
+            height: page.wide ? 38 : 22
+            text: row.topic
+            color: row.modelData.available ? Style.ink : Style.ink3
+        }
+        Row {
+            visible: row.modelData.available
+            x: page.wide ? day.x + day.width + 28 + Math.round(row.room * 0.36) : day.x + day.width + 14
+            width: page.wide ? Math.round(row.room * 0.36) : parent.width - x - 12 - result.width
+            height: 38
+            spacing: 8
+            clip: true
             Label {
-                Layout.preferredWidth: 108
-                text: drow.modelData.when ?? ""
-                font: Style.smallFont
-                color: Style.ink3
+                id: was
+                height: parent.height
+                width: Math.min(implicitWidth, row.updated ? parent.width / 2 - 16 : parent.width)
+                text: row.updated || !is.text ? row.modelData.oldValue : qsTr("%1 and %2").arg(row.modelData.oldValue).arg(is.text)
+                font: row.updated ? row.struck : Style.bodyFont
+                color: row.updated ? Style.ink3 : Style.ink
             }
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 120
-                spacing: 6
-                Label {
-                    visible: drow.modelData.available && !!drow.modelData.oldValue
-                    Layout.maximumWidth: 220
-                    text: drow.modelData.oldValue ?? ""
-                    font: drow.modelData.action === "update" ? drow.struckFont : Style.bodyFont
-                    color: drow.modelData.action === "update" ? Style.ink3 : Style.ink
-                }
-                Icon {
-                    visible: drow.modelData.available && drow.modelData.action === "update" && !!drow.modelData.newValue
-                    name: "fwd"
-                    size: Style.chevron
-                    color: Style.ink3
-                }
-                Label {
-                    visible: drow.modelData.available && drow.modelData.action !== "update" && !!drow.modelData.oldValue && !!drow.modelData.newValue
-                    text: "·"
-                    font: Style.bodyFont
-                    color: Style.ink3
-                }
-                Label {
-                    visible: drow.modelData.available && !!drow.modelData.newValue
-                    Layout.fillWidth: true
-                    text: drow.modelData.newValue ?? ""
-                    font: drow.modelData.action === "update" ? Style.type(13, 620, 100) : Style.bodyFont
-                    color: Style.ink
-                }
-                Label {
-                    visible: !drow.modelData.available
-                    Layout.fillWidth: true
-                    text: drow.modelData.remote ? qsTr("From another computer") : qsTr("Text no longer available")
-                    font: Style.bodyFont
-                    color: Style.ink3
-                }
-            }
-            Pressable {
-                id: decNote
-                visible: !!drow.modelData.noteTitle
-                Layout.maximumWidth: 180
-                implicitHeight: 24
-                horizontalPadding: 4
-                fill: hovered ? Style.page3 : Style.clear
-                text: drow.modelData.noteTitle ?? ""
-                Accessible.name: qsTr("Open %1").arg(drow.modelData.noteTitle ?? "")
-                onClicked: drow.openNote(drow.modelData.note)
-                contentItem: Label {
-                    text: decNote.text
-                    font: Style.smallFont
-                    color: decNote.hovered ? Style.ink : Style.ink3
-                }
+            Icon {
+                visible: row.updated && !!was.text && !!is.text
+                anchors.verticalCenter: parent.verticalCenter
+                name: "fwd"
+                size: Style.chevron
+                color: Style.ink2
             }
             Label {
-                text: drow.outcome
-                font: Style.smallFont
-                color: Style.ink3
-            }
-            Button {
-                objectName: "reopenDecision-" + drow.index
-                visible: drow.modelData.canReopen
-                variant: "text"
-                enabled: !Workspace.memory.busy
-                text: qsTr("Reopen")
-                onClicked: Workspace.memory.reopenDecision(drow.modelData.id)
+                id: is
+                visible: row.updated
+                height: parent.height
+                width: Math.min(implicitWidth, parent.width / 2 - 16)
+                text: row.modelData.newValue
+                font: row.updated ? Style.type(13, 620, 100) : Style.bodyFont
             }
         }
-
-        Column {
-            id: narrowContent
-            visible: !drow.wide
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 10
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
-
-            RowLayout {
-                width: parent.width
-                spacing: 8
-                Label {
-                    text: drow.modelData.when ?? ""
-                    font: Style.smallFont
-                    color: Style.ink3
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: drow.outcome
-                    font: Style.smallFont
-                    color: Style.ink2
-                }
-                Button {
-                    objectName: "reopenDecisionNarrow-" + drow.index
-                    visible: drow.modelData.canReopen
-                    variant: "text"
-                    enabled: !Workspace.memory.busy
-                    text: qsTr("Reopen")
-                    onClicked: Workspace.memory.reopenDecision(drow.modelData.id)
-                }
-            }
-            Label {
-                width: parent.width
-                wrapMode: Text.Wrap
-                font: Style.bodyFont
-                color: Style.ink
-                text: !drow.modelData.available
-                    ? (drow.modelData.remote ? qsTr("From another computer") : qsTr("Text no longer available"))
-                    : drow.modelData.action === "update" && drow.modelData.oldValue && drow.modelData.newValue
-                        ? qsTr("%1 → %2").arg(drow.modelData.oldValue, drow.modelData.newValue)
-                        : (drow.modelData.oldValue || drow.modelData.newValue || drow.modelData.noteTitle || "")
-            }
+        NoteLink {
+            visible: page.wide && !!text
+            x: result.x - 14 - Math.round(row.room * 0.28)
+            width: Math.min(implicitWidth, Math.round(row.room * 0.28))
+            height: 38
+            font: Style.bodyFont
+            foreground: Style.ink3
+            text: row.modelData.noteTitle
+            onClicked: if (Workspace.tabs.open(row.modelData.note, !Settings.sameTab)) page.opened()
+        }
+        Label {
+            id: result
+            x: parent.width - 12 - width
+            width: page.wide ? 128 : implicitWidth
+            height: 38
+            visible: !again.opacity
+            text: row.outcome
+            color: Style.ink3
+        }
+        // The way back shows in the place of the outcome.
+        Button {
+            id: again
+            objectName: "reopenDecision-" + row.index
+            x: result.x - (page.wide ? horizontalPadding : 0)
+            y: 5
+            visible: row.modelData.canReopen
+            opacity: inside.hovered || activeFocus ? 1 : 0
+            variant: "text"
+            foreground: Style.ink
+            fill: hovered ? Style.page3 : Style.clear
+            enabled: !Workspace.memory.busy
+            text: qsTr("Open again")
+            onClicked: Workspace.memory.reopenDecision(row.modelData.id)
         }
     }
 }

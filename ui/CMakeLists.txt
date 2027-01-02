@@ -47,15 +47,19 @@ qt_add_qml_module(zehin_ui
         controls/ScrollWheel.qml
         controls/Label.qml
         controls/Marked.qml
-        controls/ConflictText.qml
+        controls/Streak.qml
+        controls/NoteLink.qml
         controls/Logo.qml
         controls/Fold.qml
+        controls/Hatch.qml
+        controls/AgentLogo.qml
         controls/Glide.qml
         controls/Tie.qml
         controls/Arrival.qml
         controls/Sheet.qml
         controls/Prompt.qml
         icons.js
+        agents.js
         controls/FocusRing.qml
         controls/Pressable.qml
         controls/Icon.qml

@@ -20,27 +20,32 @@ Rectangle {
     readonly property var conflicts: Workspace.memory.active ? Workspace.memory.noteConflicts : []
     readonly property bool hasConflicts: conflicts.length > 0
     readonly property bool showingOutdated: hasConflicts && tab === "outdated"
-    readonly property int gutter: showingOutdated && !alone ? 48 : 0
+    // Beside a note with contradictions the panel lies on the ground, and the folds cross the gap.
+    readonly property bool onGround: hasConflicts && !alone
+    readonly property int gutter: onGround ? width > 420 ? 64 : 44 : 16
     property int bandTick: 0
+    property bool following: false
 
-    color: showingOutdated && !alone ? Style.ground : Style.page
+    color: onGround ? Style.ground : Style.page
     onHasConflictsChanged: if (!hasConflicts) tab = "links"
     onVisibleChanged: {
         if (visible) {
             arrival.play(Style.pageTravel, 0)
-            Qt.callLater(() => { panel.bandTick++ })
+            reveal()
         }
     }
-    onWidthChanged: bandTick++
-    onHeightChanged: bandTick++
-    onShowingOutdatedChanged: Qt.callLater(() => { panel.bandTick++ })
-    onConflictsChanged: Qt.callLater(() => { panel.bandTick++ })
+    onShowingOutdatedChanged: reveal()
+    onWidthChanged: Qt.callLater(settle)
+    onHeightChanged: Qt.callLater(settle)
+    onConflictsChanged: Qt.callLater(settle)
+    onAloneChanged: Qt.callLater(settle)
     Arrival { id: arrival }
 
     Connections {
         target: panel.editor
-        function onConflictAnchorsChanged() { panel.bandTick++ }
-        function onContentYChanged() { panel.bandTick++ }
+        function onConflictAnchorsChanged() { panel.settle() }
+        function onContentYChanged() { panel.settle() }
+        function onContentHeightChanged() { Qt.callLater(panel.settle) }
     }
 
     function begin() {
@@ -50,26 +55,55 @@ Rectangle {
     function openOutdated() {
         if (hasConflicts) tab = "outdated"
     }
-    function editorAnchorFor(id: string): var {
-        if (!editor) return null
-        const list = editor.conflictAnchors
-        for (let i = 0; i < list.length; ++i)
-            if (list[i].id === id) return list[i]
-        return null
+    function anchorOf(id: string): var {
+        return editor ? editor.conflictAnchors.find(anchor => anchor.id === id) ?? null : null
+    }
+    // Each card stands beside its sentence and moves with the page. Cards that would
+    // meet are pushed down in order.
+    function settle() {
+        if (!showingOutdated || !visible) return
+        const shift = editor && !alone ? editor.mapToItem(outdatedFlick, 0, 0).y + editor.contentY : 0
+        let end = 4
+        for (let i = 0; i < cards.count; ++i) {
+            const card = cards.itemAt(i) as OutdatedCard
+            if (!card) continue
+            const anchor = alone ? null : anchorOf(card.modelData.id)
+            card.y = Math.round(Math.max(end, anchor ? anchor.top + shift - card.sentenceTop : end))
+            end = card.y + card.height + 32
+        }
+        following = true
+        outdatedFlick.contentHeight = Math.max(end, editor && !alone ? editor.contentHeight + outdatedFlick.height - editor.height : 0)
+        if (editor && !alone)
+            outdatedFlick.contentY = Math.min(editor.contentY, Math.max(0, outdatedFlick.contentHeight - outdatedFlick.height))
+        following = false
+        bandTick++
+    }
+    // Brings the first sentence into view if none is.
+    function reveal() {
+        if (!showingOutdated || !visible) return
+        Qt.callLater(() => {
+            if (editor && !alone) {
+                const all = editor.conflictAnchors
+                if (all.length && !all.some(anchor => anchor.seen))
+                    editor.contentY += all[0].top - editor.height / 3
+            }
+            settle()
+        })
     }
 
     Rectangle {
-        visible: !panel.showingOutdated || panel.alone
+        visible: !panel.onGround
         width: Style.hairline
         height: parent.height
         color: Style.line
     }
     RowLayout {
         id: top
-        x: panel.showingOutdated && !panel.alone ? panel.gutter + 4 : 16
+        // The names of the tabs begin where the text below them does.
+        x: panel.hasConflicts ? panel.gutter - 9 : 16
         width: parent.width - x - 12
         height: Style.bar
-        spacing: 4
+        spacing: panel.hasConflicts ? 1 : 4
         Label {
             visible: !panel.hasConflicts
             text: qsTr("Linked from")
@@ -93,8 +127,8 @@ Rectangle {
             Accessible.role: Accessible.PageTab
             Accessible.selected: !panel.showingOutdated
             fill: !panel.showingOutdated
-                ? (panel.showingOutdated && !panel.alone ? Style.ground3 : Style.page3)
-                : hovered ? (panel.showingOutdated && !panel.alone ? Style.ground2 : Style.page2) : Style.clear
+                ? (panel.onGround ? Style.ground3 : Style.page3)
+                : hovered ? (panel.onGround ? Style.ground2 : Style.page2) : Style.clear
             foreground: !panel.showingOutdated || hovered ? Style.ink : Style.ink2
             onClicked: panel.tab = "links"
             contentItem: Row {
@@ -124,8 +158,8 @@ Rectangle {
             Accessible.selected: panel.showingOutdated
             Accessible.name: qsTr("Outdated (%1)").arg(panel.conflicts.length)
             fill: panel.showingOutdated
-                ? (panel.alone ? Style.page3 : Style.ground3)
-                : hovered ? Style.page2 : Style.clear
+                ? (panel.onGround ? Style.ground3 : Style.page3)
+                : hovered ? (panel.onGround ? Style.ground2 : Style.page2) : Style.clear
             foreground: panel.showingOutdated || hovered ? Style.ink : Style.ink2
             onClicked: panel.tab = "outdated"
             contentItem: Row {
@@ -157,13 +191,13 @@ Rectangle {
             objectName: "closeLinks"
             name: "x"
             size: Style.smallIcon
-            onPage: !panel.showingOutdated || panel.alone
+            onPage: !panel.onGround
             text: qsTr("Close")
             onClicked: panel.closed()
         }
     }
     Rectangle {
-        visible: !panel.showingOutdated || panel.alone
+        visible: !panel.onGround
         y: Style.bar - Style.hairline
         width: parent.width
         height: Style.hairline
@@ -181,20 +215,20 @@ Rectangle {
             id: hits
             objectName: "linkHits"
             anchors.fill: parent
-            anchors.leftMargin: 9
+            anchors.leftMargin: panel.onGround ? panel.gutter - 8 : 9
             anchors.rightMargin: 8
             topMargin: 8
             bottomMargin: 16
-            onPage: true
+            onPage: !panel.onGround
             model: panel.links
             Accessible.name: qsTr("Linked from")
             onOpened: panel.opened()
         }
         Column {
             visible: panel.links.count === 0
-            x: 17
+            x: panel.onGround ? panel.gutter : 17
             y: 14
-            width: parent.width - 34
+            width: parent.width - x - 17
             spacing: 6
             Label {
                 width: parent.width
@@ -214,268 +248,205 @@ Rectangle {
         }
     }
 
-    // Folded yellow bands connecting the note's sentences to cards in the Outdated tab.
     Repeater {
-        model: panel.showingOutdated && !panel.alone ? panel.conflicts : []
+        model: panel.showingOutdated && panel.onGround ? panel.conflicts : []
         Fold {
             id: band
             required property var modelData
             required property int index
             objectName: "outdatedBand-" + index
+            readonly property OutdatedCard card: cards.itemAt(index) as OutdatedCard
             readonly property var anchor: {
                 void panel.bandTick
-                return panel.editorAnchorFor(modelData.id)
+                return panel.anchorOf(modelData.id)
             }
-            readonly property OutdatedCard targetCard: outdatedRepeater.itemAt(index) as OutdatedCard
-            readonly property Item targetSentence: targetCard ? targetCard.sentenceItem : null
-            readonly property var fromRange: {
+            readonly property real begin: {
                 void panel.bandTick
-                if (!anchor || !panel.editor) return { y0: 0, y1: 0 }
-                const p0 = panel.editor.mapToItem(panel, 0, anchor.top)
-                const p1 = panel.editor.mapToItem(panel, 0, anchor.bottom)
-                return { y0: Math.max(Style.bar, p0.y), y1: Math.min(panel.height, p1.y) }
+                return panel.editor ? panel.editor.mapToItem(panel, 0, 0).y : 0
             }
-            readonly property var toRange: {
+            readonly property real middleTo: {
                 void panel.bandTick
-                if (!targetSentence) return { y0: 0, y1: 0 }
-                const p0 = targetSentence.mapToItem(panel, 0, 0)
-                const h = Math.min(targetSentence.height, 26)
-                return { y0: Math.max(Style.bar, p0.y), y1: Math.min(panel.height, p0.y + h) }
+                return card ? outdatedFlick.y + card.y + card.sentenceTop - outdatedFlick.contentY : 0
             }
             readonly property bool lit: Workspace.memory.activeConflictId === modelData.id
-            x: 0
-            y: 0
-            width: panel.gutter
+            function inside(y: real): real { return Math.max(Style.bar, Math.min(panel.height, y)) }
+            width: panel.gutter - 3
             height: panel.height
-            from0: fromRange.y0
-            from1: fromRange.y1
-            to0: toRange.y0
-            to1: toRange.y1
+            opacity: arrival.opacity
+            from0: anchor ? inside(begin + anchor.top) : 0
+            from1: anchor ? inside(begin + anchor.bottom) : 0
+            to0: inside(middleTo)
+            to1: card ? inside(middleTo + card.sentenceHeight) : 0
             colour: lit ? Style.hot2 : Style.hot
             back: lit ? Style.hot3 : Style.hot2
             visible: from1 - from0 > 2 && to1 - to0 > 2
         }
     }
 
-    // Outdated tab body
     Flickable {
         id: outdatedFlick
         objectName: "outdatedList"
         ScrollWheel { view: outdatedFlick }
         visible: panel.showingOutdated
-        x: panel.gutter
+        // The strip of colour stands out of the text on the left.
+        x: panel.gutter - 3
         y: Style.bar
         width: parent.width - x
         height: parent.height - y
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        activeFocusOnTab: true
         contentWidth: width
-        contentHeight: cardsColumn.implicitHeight + 32
         opacity: arrival.opacity
-        transform: arrival.shift
-        onContentYChanged: panel.bandTick++
+        onHeightChanged: Qt.callLater(panel.settle)
+        onContentYChanged: {
+            if (panel.following) return
+            if (panel.editor && !panel.alone) panel.editor.contentY = contentY
+            panel.bandTick++
+        }
+        Accessible.role: Accessible.Pane
+        Accessible.name: qsTr("Outdated")
 
-        Column {
-            id: cardsColumn
-            x: panel.alone ? 16 : 0
-            y: 12
-            width: parent.width - x - 16
-            spacing: 24
-
-            Repeater {
-                id: outdatedRepeater
-                model: panel.conflicts
-                OutdatedCard {}
-            }
+        Repeater {
+            id: cards
+            model: panel.conflicts
+            onItemAdded: Qt.callLater(panel.settle)
+            OutdatedCard {}
         }
     }
 
-    component OutdatedCard: Item {
+    component Beside: Label {
+        width: parent.width
+        visible: !!text
+        height: 22
+        color: Style.ink3
+    }
+
+    component OutdatedCard: Column {
         id: card
         required property var modelData
         required property int index
         readonly property var other: modelData.otherSide
         readonly property var mine: modelData.thisSide
-        readonly property Item sentenceItem: sentenceText
-        readonly property bool hovered: cardHover.hovered || Workspace.memory.activeConflictId === modelData.id
+        readonly property var both: [mine.note, other.note]
+        readonly property real sentenceTop: sentence.y
+        readonly property real sentenceHeight: Math.min(3, sentence.count) * sentence.pitch
+        readonly property bool lit: Workspace.memory.activeConflictId === modelData.id
         objectName: "outdatedCard-" + index
-        width: cardsColumn.width
-        implicitHeight: cardBody.implicitHeight
-        height: implicitHeight
+        x: 3
+        width: outdatedFlick.width - x - 20
+        onHeightChanged: Qt.callLater(panel.settle)
+        onSentenceTopChanged: Qt.callLater(panel.settle)
 
         HoverHandler {
-            id: cardHover
             onHoveredChanged: {
                 if (hovered) Workspace.memory.activeConflictId = card.modelData.id
-                else if (Workspace.memory.activeConflictId === card.modelData.id)
-                    Workspace.memory.activeConflictId = ""
+                else if (card.lit) Workspace.memory.activeConflictId = ""
             }
         }
 
-        Column {
-            id: cardBody
+        Row {
+            width: parent.width
+            height: 25
+            spacing: 9
+            NoteLink {
+                id: name
+                width: Math.min(implicitWidth, parent.width - when.implicitWidth - parent.spacing)
+                text: card.other.title
+                onClicked: {
+                    if (Workspace.openAt(card.other.note, card.other.line, card.other.from, card.other.to, !Settings.sameTab))
+                        panel.opened()
+                }
+            }
+            Label {
+                id: when
+                height: name.height
+                text: card.other.when
+                font: Style.smallFont
+                color: Style.ink2
+            }
+        }
+        Beside { text: card.other.above }
+        Streak {
+            id: sentence
+            width: parent.width
+            plain: card.other.sentence
+            marks: card.other.marks
+            size: 14
+            pitch: 22
+            colour: card.lit ? Style.hot2 : Style.hot
+        }
+        Beside { text: card.other.below }
+        Label {
+            width: parent.width
+            topPadding: 6
+            bottomPadding: 8
+            wrapMode: Text.Wrap
+            textFormat: Text.StyledText
+            lineHeight: 1.25
+            color: Style.ink2
+            function strong(value: string): string {
+                return `<font color="${Style.ink}">${value.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</font>`
+            }
+            text: {
+                const c = card.modelData
+                if (!c.orderKnown)
+                    return qsTr("Order is unknown. Choose which note to update.")
+                if (c.thisShort && c.otherShort)
+                    return (c.thisIsOlder ? qsTr("Here %1, there %2. The other note is newer.")
+                                          : qsTr("Here %1, there %2. This note is newer.")).arg(strong(c.thisShort)).arg(strong(c.otherShort))
+                return c.thisIsOlder ? qsTr("The other note is newer.") : qsTr("This note is newer.")
+            }
+        }
+        Flow {
             width: parent.width
             spacing: 6
 
-            RowLayout {
-                width: parent.width
-                spacing: 8
-                Pressable {
-                    id: noteLink
-                    Layout.maximumWidth: parent.width - whenLabel.implicitWidth - 12
-                    implicitHeight: 22
-                    leftPadding: 0
-                    rightPadding: 0
-                    fill: Style.clear
-                    text: card.other.title
-                    Accessible.name: qsTr("Open %1").arg(card.other.title)
-                    onClicked: {
-                        if (Workspace.openAt(card.other.note, card.other.line, card.other.from, card.other.to, !Settings.sameTab))
-                            panel.opened()
-                    }
-                    contentItem: Item {
-                        implicitWidth: titleText.implicitWidth
-                        implicitHeight: titleText.implicitHeight
-                        Label {
-                            id: titleText
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: noteLink.text
-                            font: Style.type(14, 620, 100)
-                            color: Style.ink
-                        }
-                        Rectangle {
-                            visible: noteLink.hovered
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            height: Style.hairline
-                            color: Style.ink
-                        }
-                    }
-                }
-                Label {
-                    id: whenLabel
-                    visible: !!text
-                    text: card.other.when
-                    font: Style.smallFont
-                    color: Style.ink2
-                }
-                Item { Layout.fillWidth: true }
-            }
-
-            Label {
-                width: parent.width
-                visible: !!text
-                text: card.other.heading
-                font: Style.type(12, 600, 100)
-                color: Style.ink3
-            }
-
-            Label {
-                width: parent.width
-                visible: !!text
-                text: card.other.previous
-                font: Style.smallFont
-                color: Style.ink3
-            }
-
-            ConflictText {
-                id: sentenceText
-                width: parent.width
-                plain: card.other.text
-                from: card.other.from
-                to: card.other.to
-                parts: card.other.parts
-                highlighted: card.hovered
-                onHeightChanged: panel.bandTick++
-            }
-
-            Label {
-                width: parent.width
-                visible: !!text
-                text: card.other.next
-                font: Style.smallFont
-                color: Style.ink3
-            }
-
-            Label {
-                width: parent.width
-                wrapMode: Text.Wrap
-                font: Style.smallFont
-                color: Style.ink2
-                text: {
-                    const c = card.modelData
-                    if (!c.orderKnown)
-                        return qsTr("Order is unknown. Choose which note to update.")
-                    if (c.thisShort && c.otherShort)
-                        return c.thisIsOlder
-                            ? qsTr("Here %1, there %2. The other note is newer.").arg(c.thisShort, c.otherShort)
-                            : qsTr("Here %1, there %2. This note is newer.").arg(c.thisShort, c.otherShort)
-                    return c.thisIsOlder ? qsTr("The other note is newer.") : qsTr("This note is newer.")
-                }
-            }
-
-            Flow {
-                width: parent.width
-                topPadding: 4
-                spacing: 6
-
-                Button {
-                    objectName: "conflictUpdate-" + card.index
-                    visible: card.modelData.orderKnown
-                    variant: "primary"
-                    enabled: !Workspace.memory.busy
-                    text: card.modelData.updateValue
-                        ? qsTr("Update to %1").arg(card.modelData.updateValue)
-                        : card.modelData.thisIsOlder
-                            ? qsTr("Update this note")
-                            : qsTr("Update “%1”").arg(card.other.title)
-                    onClicked: Workspace.memory.decide(
-                        card.modelData.id, "update", card.modelData.older,
-                        [card.mine.note, card.other.note])
-                }
-                Button {
-                    objectName: "conflictUpdateHere-" + card.index
-                    visible: !card.modelData.orderKnown
-                    onGround: !panel.alone
-                    enabled: !Workspace.memory.busy
-                    text: card.modelData.otherShort
-                        ? qsTr("Update here to %1").arg(card.modelData.otherShort)
-                        : qsTr("Update this note")
-                    onClicked: Workspace.memory.decide(
-                        card.modelData.id, "update", card.modelData.thisSideKey,
-                        [card.mine.note, card.other.note])
-                }
-                Button {
-                    objectName: "conflictUpdateOther-" + card.index
-                    visible: !card.modelData.orderKnown
-                    onGround: !panel.alone
-                    enabled: !Workspace.memory.busy
-                    text: card.modelData.thisShort
-                        ? qsTr("Update other to %1").arg(card.modelData.thisShort)
+            Button {
+                objectName: "conflictUpdate-" + card.index
+                visible: card.modelData.orderKnown
+                variant: "primary"
+                enabled: !Workspace.memory.busy
+                text: card.modelData.updateValue
+                    ? qsTr("Update to %1").arg(card.modelData.updateValue)
+                    : card.modelData.thisIsOlder
+                        ? qsTr("Update this note")
                         : qsTr("Update “%1”").arg(card.other.title)
-                    onClicked: Workspace.memory.decide(
-                        card.modelData.id, "update", card.modelData.otherSideKey,
-                        [card.mine.note, card.other.note])
-                }
-                Button {
-                    objectName: "conflictKeep-" + card.index
-                    onGround: !panel.alone
-                    enabled: !Workspace.memory.busy
-                    text: qsTr("Keep both")
-                    onClicked: Workspace.memory.decide(
-                        card.modelData.id, "keep", "",
-                        [card.mine.note, card.other.note])
-                }
-                Button {
-                    objectName: "conflictReject-" + card.index
-                    onGround: !panel.alone
-                    enabled: !Workspace.memory.busy
-                    text: qsTr("Not a contradiction")
-                    onClicked: Workspace.memory.decide(
-                        card.modelData.id, "reject", "",
-                        [card.mine.note, card.other.note])
-                }
+                onClicked: Workspace.memory.decide(card.modelData.id, "update", card.modelData.older, card.both)
+            }
+            Button {
+                objectName: "conflictUpdateHere-" + card.index
+                visible: !card.modelData.orderKnown
+                onGround: panel.onGround
+                enabled: !Workspace.memory.busy
+                text: card.modelData.otherShort
+                    ? qsTr("Update here to %1").arg(card.modelData.otherShort)
+                    : qsTr("Update this note")
+                onClicked: Workspace.memory.decide(card.modelData.id, "update", card.modelData.thisSideKey, card.both)
+            }
+            Button {
+                objectName: "conflictUpdateOther-" + card.index
+                visible: !card.modelData.orderKnown
+                onGround: panel.onGround
+                enabled: !Workspace.memory.busy
+                text: card.modelData.thisShort
+                    ? qsTr("Update other to %1").arg(card.modelData.thisShort)
+                    : qsTr("Update “%1”").arg(card.other.title)
+                onClicked: Workspace.memory.decide(card.modelData.id, "update", card.modelData.otherSideKey, card.both)
+            }
+            Button {
+                objectName: "conflictKeep-" + card.index
+                onGround: panel.onGround
+                enabled: !Workspace.memory.busy
+                text: qsTr("Keep both")
+                onClicked: Workspace.memory.decide(card.modelData.id, "keep", "", card.both)
+            }
+            Button {
+                objectName: "conflictReject-" + card.index
+                onGround: panel.onGround
+                enabled: !Workspace.memory.busy
+                text: qsTr("Not a contradiction")
+                onClicked: Workspace.memory.decide(card.modelData.id, "reject", "", card.both)
             }
         }
     }

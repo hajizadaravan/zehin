@@ -286,10 +286,6 @@
         <translation>Agentlər</translation>
     </message>
     <message>
-        <source>What agents changed in your notes. Choose a change to inspect it or put it back.</source>
-        <translation>Agentlərin qeydlərinizdə etdiyi dəyişikliklər. Baxmaq və ya geri almaq üçün birini seçin.</translation>
-    </message>
-    <message>
         <source>Filter by agent</source>
         <translation>Agentə görə süz</translation>
     </message>
@@ -306,12 +302,12 @@
         <translation>Agent dəyişiklikləri</translation>
     </message>
     <message>
-        <source>Loading…</source>
-        <translation>Yüklənir…</translation>
+        <source>What agents changed in your notes. Choose a change to read it or put it back.</source>
+        <translation>Agentlərin qeydlərində etdiyi dəyişikliklər. Oxumaq və ya geri almaq üçün birini seç.</translation>
     </message>
     <message>
-        <source>Load more</source>
-        <translation>Daha çox yüklə</translation>
+        <source>Loading…</source>
+        <translation>Yüklənir…</translation>
     </message>
     <message>
         <source>No changes match these filters.</source>
@@ -322,10 +318,6 @@
         <translation>Agent bu qovluqdakı qeydi dəyişəndə hər düzəliş burada görünür.</translation>
     </message>
     <message>
-        <source>Clear filters</source>
-        <translation>Süzgəcləri təmizlə</translation>
-    </message>
-    <message>
         <source>What changed</source>
         <translation>Nə dəyişdi</translation>
     </message>
@@ -334,8 +326,12 @@
         <translation>Dəyişiklik təfərrüatı</translation>
     </message>
     <message>
-        <source>Open %1</source>
-        <translation>%1 qeydini aç</translation>
+        <source>Show more</source>
+        <translation>Daha çox göstər</translation>
+    </message>
+    <message>
+        <source>All changes</source>
+        <translation>Bütün dəyişikliklər</translation>
     </message>
     <message>
         <source>from another computer</source>
@@ -366,20 +362,12 @@
         <translation>geri almaq olmur</translation>
     </message>
     <message>
-        <source>put back</source>
-        <translation>geri alındı</translation>
+        <source>%1, put back</source>
+        <translation>%1, geri alınıb</translation>
     </message>
     <message>
         <source>Line %1</source>
         <translation>Sətir %1</translation>
-    </message>
-    <message>
-        <source>Before</source>
-        <translation>Əvvəl</translation>
-    </message>
-    <message>
-        <source>After</source>
-        <translation>Sonra</translation>
     </message>
 </context>
 <context>
@@ -1324,10 +1312,6 @@
         <translation>Başqa qeyddə [[%1]] yazın, həmin sətir burada görünəcək.</translation>
     </message>
     <message>
-        <source>Open %1</source>
-        <translation>%1 qeydini aç</translation>
-    </message>
-    <message>
         <source>Order is unknown. Choose which note to update.</source>
         <translation>Hansının daha yeni olduğu məlum deyil. Yenilənəcək qeydi seç.</translation>
     </message>
@@ -1528,6 +1512,10 @@
         <translation>%1: %2, yoxsa %3?</translation>
     </message>
     <message>
+        <source>%1, or %2?</source>
+        <translation>%1, yoxsa %2?</translation>
+    </message>
+    <message>
         <source>%1 and %2</source>
         <translation>%1 və %2</translation>
     </message>
@@ -1659,6 +1647,10 @@
         <translation>Qərar gözləyir</translation>
     </message>
     <message>
+        <source>Nothing waits for a decision</source>
+        <translation>Qərar gözləyən heç nə yoxdur</translation>
+    </message>
+    <message>
         <source>A newer note disagrees with an older one. Nothing changes until you choose.</source>
         <translation>Yeni qeyd köhnəsi ilə düz gəlmir. Sən seçməyincə mətn dəyişmir.</translation>
     </message>
@@ -1675,12 +1667,40 @@
         <translation>Verilmiş qərarlar</translation>
     </message>
     <message>
-        <source>Open %1</source>
-        <translation>%1 qeydini aç</translation>
+        <source>updated</source>
+        <translation>yenilənib</translation>
+    </message>
+    <message>
+        <source>opened again</source>
+        <translation>yenidən açılıb</translation>
+    </message>
+    <message>
+        <source>both kept</source>
+        <translation>ikisi də qalıb</translation>
+    </message>
+    <message>
+        <source>not a contradiction</source>
+        <translation>ziddiyyət deyil</translation>
+    </message>
+    <message>
+        <source>The text is no longer available</source>
+        <translation>Mətn artıq yoxdur</translation>
+    </message>
+    <message>
+        <source>%1 and %2</source>
+        <translation>%1 və %2</translation>
+    </message>
+    <message>
+        <source>Open again</source>
+        <translation>Yenidən aç</translation>
     </message>
     <message>
         <source>newer</source>
         <translation>daha yeni</translation>
+    </message>
+    <message>
+        <source>%1, newer</source>
+        <translation>%1, daha yeni</translation>
     </message>
     <message>
         <source>Update to %1</source>
@@ -1703,40 +1723,8 @@
         <translation>Ziddiyyət deyil</translation>
     </message>
     <message>
-        <source>Updated</source>
-        <translation>yeniləndi</translation>
-    </message>
-    <message>
-        <source>Kept both (reopened)</source>
-        <translation>ikisi də qaldı (yenidən açıldı)</translation>
-    </message>
-    <message>
-        <source>Kept both</source>
-        <translation>ikisi də qaldı</translation>
-    </message>
-    <message>
-        <source>Dismissed (reopened)</source>
-        <translation>ziddiyyət deyil (yenidən açıldı)</translation>
-    </message>
-    <message>
-        <source>Reopened</source>
-        <translation>yenidən açıldı</translation>
-    </message>
-    <message>
         <source>From another computer</source>
         <translation>Başqa kompüterdən</translation>
-    </message>
-    <message>
-        <source>Text no longer available</source>
-        <translation>Mətn artıq əlçatan deyil</translation>
-    </message>
-    <message>
-        <source>Reopen</source>
-        <translation>Yenidən aç</translation>
-    </message>
-    <message>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
     </message>
 </context>
 <context>
@@ -1752,6 +1740,13 @@
     <message>
         <source>The folder is not reachable.</source>
         <translation>Qovluğa daxil olmaq olmur.</translation>
+    </message>
+</context>
+<context>
+    <name>NoteLink</name>
+    <message>
+        <source>Open %1</source>
+        <translation>%1 qeydini aç</translation>
     </message>
 </context>
 <context>
@@ -1916,16 +1911,16 @@
         <translation>    Proqram</translation>
     </message>
     <message>
-        <source>Agents may report contradictions</source>
-        <translation>Agentlər ziddiyyətləri bildirə bilər</translation>
-    </message>
-    <message>
-        <source>Key comparisons only</source>
-        <translation>Yalnız açar müqayisələri</translation>
-    </message>
-    <message>
         <source>    Trash</source>
         <translation>    Zibil qutusu</translation>
+    </message>
+    <message>
+        <source>The hall has %1 seats.</source>
+        <translation>Zalda %1 yer var.</translation>
+    </message>
+    <message>
+        <source>14 January</source>
+        <translation>14 yanvar</translation>
     </message>
     <message>
         <source>Zehin</source>

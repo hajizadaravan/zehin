@@ -55,7 +55,9 @@ class ChangesModel : public QAbstractListModel
         FirstLine,
         Restorable,
         Reason,
-        UndoOf
+        UndoOf,
+        Snippet,
+        Removed
     };
 
     struct Item
@@ -65,7 +67,9 @@ class ChangesModel : public QAbstractListModel
         qint64 timeMs = 0;
         bool remote = false;
         bool restorable = true;
+        bool removed = false;
         int firstLine = 0;
+        QString snippet;
         QVariantList hunks;
     };
 

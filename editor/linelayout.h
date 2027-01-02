@@ -52,6 +52,8 @@ struct Shown {
     void compose(const QString &composition, int at);
 };
 
+inline constexpr double conflictRoom = 3;
+
 struct LineConflict {
     int from = 0;
     int to = 0;

@@ -363,6 +363,117 @@ class MemoryWindowTest : public QObject
         QVERIFY(summary && summary->property("text").toString().contains("When two notes disagree"));
     }
 
+    void cardsStandBesideTheirSentencesAndShowWhatDiffers()
+    {
+        Folder notes;
+        QByteArray filler;
+        for (int i = 0; i < 60; ++i)
+            filler += "Paragraph " + QByteArray::number(i) + " of the plan.\n\n";
+        notes.write("Projects/Cinema/Plan.md", "# Plan\nDoors open. The **hall** has 96 seats.\n\n" + filler
+                    + "Selected seats are held for 15 minutes.\n\n" + filler);
+        notes.write("Projects/Cinema/Today.md", "# Today\nIntro line.\nNow the hall has 84 seats.\nSeats are held for 10 minutes.\n");
+        runZehin({"setup", "--folder", notes.file(""), "--apply"});
+        runZehin({"contradict", "Projects/Cinema/Plan.md:2", "96 seats", "Projects/Cinema/Today.md:3", "84 seats"},
+                 notes.file(""), {{"ZEHIN_SESSION", "claude-c1"}, {"ZEHIN_AGENT", "claude"}});
+        runZehin({"contradict", "Projects/Cinema/Plan.md:124", "Projects/Cinema/Today.md:4"},
+                 notes.file(""), {{"ZEHIN_SESSION", "claude-c1"}, {"ZEHIN_AGENT", "claude"}});
+
+        Window win;
+        win.frame->resize(1440, 900);
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+        QVERIFY(win.workspace->tabs()->open("Projects/Cinema/Plan.md"));
+        QTRY_COMPARE(win.workspace->memory()->noteConflicts().size(), 2);
+
+        // In the order of the note, without the signs of Markdown, with the numbers alone marked.
+        const auto first = win.workspace->memory()->noteConflicts().first().toMap();
+        const auto here = first["thisSide"].toMap();
+        QCOMPARE(here["sentence"].toString(), QString("The hall has 96 seats."));
+        const auto marks = here["marks"].toList();
+        QCOMPARE(marks.size(), 2);
+        QCOMPARE(here["sentence"].toString().mid(marks[0].toInt(), marks[1].toInt() - marks[0].toInt()), QString("96"));
+
+        auto *panel = qobject_cast<QQuickItem *>(win.item("linksPanel"));
+        auto *button = seek(win.frame->contentItem(), "outdatedButton");
+        QTest::mouseClick(win.frame, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+        QTRY_VERIFY(seek(panel, "outdatedCard-0") && seek(panel, "outdatedCard-0")->isVisible());
+        const auto apart = [&](int i) {
+            auto *card = seek(panel, QString("outdatedCard-%1").arg(i));
+            const QString id = win.workspace->memory()->noteConflicts().at(i).toMap()["id"].toString();
+            for (const auto &a : win.editor->conflictAnchors())
+                if (a.toMap()["id"].toString() == id)
+                    return qAbs(card->mapToScene({0, card->property("sentenceTop").toDouble()}).y()
+                                - win.editor->mapToScene({0, a.toMap()["top"].toDouble()}).y());
+            return 1e9;
+        };
+        QTRY_VERIFY2(apart(0) < 8, qPrintable(QString::number(apart(0))));
+        QTRY_VERIFY(seek(panel, "outdatedBand-0")->isVisible());
+        // The card goes along with the page.
+        win.editor->setProperty("contentY", 40.);
+        QTRY_VERIFY2(apart(0) < 8, qPrintable(QString::number(apart(0))));
+        win.editor->setProperty("contentY", win.editor->property("contentHeight").toDouble() / 2 - 300);
+        QTRY_VERIFY2(apart(1) < 8, qPrintable(QString::number(apart(1))));
+    }
+
+    void everyAgentHasItsLogoInTheColourOfTheTheme()
+    {
+        Window win;
+        const auto agents = QStringList{
+            "claude", "codex", "opencode", "antigravity", "copilot", "cursor", "grok", "pi", "someone-else" };
+        QSet<QString> seen;
+        for (const auto &agent : agents) {
+            QQmlComponent part(qmlEngine(win.frame));
+            part.setData("import Zehin\nAgentLogo { agent: \"" + agent.toUtf8() + "\"; color: \"#ff0000\"; size: 48 }", {});
+            QScopedPointer<QObject> logo(part.create(qmlContext(win.frame)));
+            QVERIFY2(logo, qPrintable(part.errorString()));
+            const auto source = logo->property("source").toUrl().toString();
+            QVERIFY2(!seen.contains(source), qPrintable(agent));
+            seen.insert(source);
+            QTRY_COMPARE(logo->property("status").toInt(), 1); // Image.Ready
+            const auto svg = QByteArray::fromPercentEncoding(
+                logo->property("source").toUrl().toEncoded().mid(int(qstrlen("data:image/svg+xml,"))));
+            QImage drawn(48, 48, QImage::Format_ARGB32_Premultiplied);
+            QVERIFY(drawn.loadFromData(svg, "svg"));
+            int red = 0;
+            for (int y = 0; y < drawn.height(); ++y)
+                for (int x = 0; x < drawn.width(); ++x)
+                    red += drawn.pixelColor(x, y) == QColor(Qt::red);
+            QVERIFY2(red > drawn.width() * drawn.height() / 20, qPrintable(agent));
+        }
+    }
+
+    void narrowAgentsPageShowsTheListOrOneChange()
+    {
+        Folder notes;
+        notes.write("Projects/Cinema/Cinema.md", "# Cinema\nOriginal line.\n");
+        runZehin({"setup", "--folder", notes.file(""), "--apply"});
+        runZehin({"note", "--project", "Cinema", "The **lobby** opens at noon."}, notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-n1"}, {"ZEHIN_AGENT", "claude"}});
+        Window win;
+        win.frame->resize(640, 620);
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+        win.frame->setProperty("mode", "agents");
+        auto *view = qobject_cast<QQuickItem *>(win.item("agentsView"));
+        QTRY_VERIFY(seek(view, "changeRow-0") && seek(view, "changeRow-0")->isVisible());
+        QVERIFY(win.workspace->memory()->changes()->at(0)["snippet"].toString().contains("The lobby opens at noon."));
+        const auto press = [&](const char *name) {
+            auto *item = seek(view, name);
+            QTest::mouseClick(win.frame, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        QVERIFY(!seek(view, "putBackButton") || !seek(view, "putBackButton")->isVisible());
+        press("changeRow-0");
+        QTRY_VERIFY(seek(view, "putBackButton") && seek(view, "putBackButton")->isVisible());
+        QVERIFY(!seek(view, "changeRow-0")->isVisible());
+        press("backToChanges");
+        QTRY_VERIFY(seek(view, "changeRow-0")->isVisible());
+        press("changeRow-0");
+        QTRY_VERIFY(seek(view, "openChangedNote")->isVisible());
+        press("openChangedNote");
+        QTRY_COMPARE(win.frame->property("mode").toString(), QString("notes"));
+        QCOMPARE(win.workspace->tabs()->title(), QString("Cinema"));
+    }
+
     void agentsPageFiltersPutBackUndoAndUnrestorable()
     {
         Folder notes;
@@ -657,31 +768,38 @@ class MemoryWindowTest : public QObject
 
         Folder notes;
         notes.write("Projects/Cinema/Ticket sales.md",
-            "A visitor picks a seat online and skips the queue. The website and box office share the same auditorium.\n"
+            "A visitor picks a seat at home and skips the queue. Paper tickets stay on sale, so the website and the "
+            "box office must show the **same auditorium**.\n"
             "\n"
             "## Auditorium\n"
-            "## 2026-01-01\n"
-            "Seats:: 96\n"
-            "The seating chart comes from the floor plan.\n"
+            "The seating chart comes from the floor plan. The hall has 96 seats: 8 rows, 12 seats in each row.\n"
             "\n"
             "## Prices\n"
             "| Screening | Adult | Student |\n"
             "| --- | ---: | ---: |\n"
-            "| Daytime | 6 ₼ | 4 ₼ |\n"
-            "| Evening | 9 ₼ | 5 ₼ |\n");
-        notes.write("Projects/Cinema/Today.md",
-            "## 2027-01-02\n"
-            "We removed the back row this morning.\n"
-            "Seats:: 84\n"
-            "A projector shelf will stand in its place.\n");
+            "| Daytime, until 17:00 | 6 ₼ | 4 ₼ |\n"
+            "| Evening | 9 ₼ | 5 ₼ |\n"
+            "| Weekend | 10 ₼ | 6 ₼ |\n"
+            "\n"
+            "Online buyers pay the price of the box office, without a fee.\n"
+            "\n"
+            "## Before the opening\n"
+            "- [x] Choosing a seat works on a phone\n"
+            "- [x] The box office and the website share one database\n"
+            "- [ ] Finish the refund rule\n"
+            "- [ ] Find out why the connection drops\n"
+            "- [ ] Try the site with 20 people\n");
+        notes.write("Projects/Cinema/14 January.md",
+            "Mike came and worked in the hall until noon.\n"
+            "We removed the back row, the hall has 84 seats: 7 rows, 12 seats in each row.\n"
+            "A projector shelf will stand in its place. Five of the twelve seats are still good.\n");
         notes.write("Projects/Cinema/Seat selection.md",
-            "Held seats appear grey until checkout.\n"
-            "Selected seats are held for 15 minutes.\n"
-            "The remaining time counts down at the top.\n");
+            "## Seats\n"
+            "- Selected seats are held for 15 minutes.\n"
+            "- The remaining time counts down at the top.\n");
         notes.write("Projects/Cinema/Site decisions.md",
-            "Updated checkout timing after load testing.\n"
-            "Selected seats are held for 10 minutes.\n"
-            "Short holds avoid blocking evening seats.\n");
+            "Updated the checkout after the load test.\n"
+            "Selected seats are held for 10 minutes. Evening screenings looked sold out too early.\n");
         notes.write("Projects/Cinema/Evening.md",
             "Doors open at 18:00.\n");
         notes.write("Projects/Cinema/Box office.md",
@@ -702,7 +820,12 @@ class MemoryWindowTest : public QObject
         runZehin({"note", "--project", "Cinema", "Initial lobby poster note that will be edited."},
                  notes.file(""),
                  {{"ZEHIN_SESSION", "claude-pic2"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
-        runZehin({"contradict", "Projects/Cinema/Seat selection.md:2", "Projects/Cinema/Site decisions.md:2", "--newer", "right"},
+        runZehin({"contradict", "Projects/Cinema/Ticket sales.md:4", "The hall has 96 seats: 8 rows, 12 seats in each row.",
+                  "Projects/Cinema/14 January.md:2", "the hall has 84 seats: 7 rows, 12 seats in each row.", "--newer", "right"},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-pic"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
+        runZehin({"contradict", "Projects/Cinema/Seat selection.md:2", "Selected seats are held for 15 minutes.",
+                  "Projects/Cinema/Site decisions.md:2", "Selected seats are held for 10 minutes.", "--newer", "right"},
                  notes.file(""),
                  {{"ZEHIN_SESSION", "claude-pic"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
         runZehin({"contradict", "Projects/Cinema/Evening.md:1", "Projects/Cinema/Box office.md:1"},
@@ -746,13 +869,22 @@ class MemoryWindowTest : public QObject
             QVERIFY2(img.save(file), qPrintable(file));
         };
 
+        // ZEHIN_MEMORY_ONLY=az-day-1440 takes one set.
+        const auto only = qEnvironmentVariable("ZEHIN_MEMORY_ONLY").split('-');
+        const auto wanted = [&](int part, const QString &value) { return only.size() != 3 || only[part] == value; };
         for (const QString &lang : { QString("en"), QString("az") }) {
+            if (!wanted(0, lang))
+                continue;
             settings->setProperty("language", lang);
             QTest::qWait(160);
             for (const QString &theme : { QString("day"), QString("night") }) {
+                if (!wanted(1, theme))
+                    continue;
                 style->setProperty("theme", theme);
                 settings->setProperty("theme", theme);
                 for (const QSize &sz : { QSize(1440, 900), QSize(640, 400) }) {
+                    if (!wanted(2, QString::number(sz.width())))
+                        continue;
                     win.frame->resize(sz);
                     settings->setProperty("sidebarShown", sz.width() >= 900);
                     QTest::qWait(120);

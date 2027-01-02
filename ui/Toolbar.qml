@@ -125,13 +125,14 @@ Rectangle {
         Pressable {
             id: outdated
             objectName: "outdatedButton"
-            visible: Workspace.memory.active && Workspace.memory.noteConflicts.length > 0
+            // The panel has the same word and number on its tab.
+            visible: Workspace.memory.active && Workspace.memory.noteConflicts.length > 0 && !bar.outdatedShown
             leftPadding: 7
             rightPadding: 6
             text: qsTr("Outdated")
             Accessible.name: qsTr("Outdated (%1)").arg(Workspace.memory.noteConflicts.length)
-            foreground: hovered || bar.outdatedShown ? Style.ink : Style.ink2
-            fill: down ? Style.page3 : hovered || bar.outdatedShown ? Style.page2 : Style.clear
+            foreground: hovered ? Style.ink : Style.ink2
+            fill: down ? Style.page3 : hovered ? Style.page2 : Style.clear
             onClicked: bar.toggleOutdated()
             contentItem: Row {
                 spacing: 6
