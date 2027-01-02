@@ -64,7 +64,7 @@ fn dated_notes_projects_and_session_entry() {
 #[test]
 fn rules_are_whole_pins_survive_compaction_and_agent_edits_wait() {
     let h = Home::new();
-    h.put(".zehin/memory.json", r#"{"page":850,"first":["Keep"]}"#);
+    h.put(".zehin/memory.json", r#"{"page":1000,"first":["Keep"]}"#);
     let mut lines = (0..300)
         .map(|i| format!("Only whole rules {i} əçğ"))
         .collect::<Vec<_>>();
@@ -75,7 +75,7 @@ fn rules_are_whole_pins_survive_compaction_and_agent_edits_wait() {
     h.put("Rules.md", &lines.join("\r\n"));
     for source in ["startup", "compact"] {
         let page = h.page("a", source);
-        assert!(page.chars().count() <= 850);
+        assert!(page.chars().count() <= 1000);
         assert!(page.contains("## Keep\nLast required"));
         for i in [0, 150, 299] {
             assert!(page.contains(&lines[i]))
@@ -462,7 +462,8 @@ fn a_moved_program_replaces_its_own_lines_only() {
     };
     success(out);
     let twice = fs::read_to_string(&path).unwrap();
-    assert!(once != twice && twice.contains(moved.to_str().unwrap()));
+    let moved = json!(moved).to_string();
+    assert!(once != twice && twice.contains(moved.trim_matches('"')));
     assert_eq!(
         once.matches("--agent").count(),
         twice.matches("--agent").count()
@@ -662,12 +663,17 @@ fn a_project_can_be_named_by_its_path() {
         "./Projects/Çörək/".into(),
         "Projects/Çörək/Çörək.md".into(),
         format!("{}/Projects/Çörək/Çörək.md", root.display()),
+        root.join("Projects").join("Çörək").display().to_string(),
     ] {
         h.output(&["note", &format!("From {name}"), "--project", &name]);
     }
     let text = fs::read_to_string(h.root.join("Projects/Çörək/Çörək.md")).unwrap();
-    assert_eq!(text.matches("From ").count(), 5);
+    assert_eq!(text.matches("From ").count(), 6);
     assert!(!h.root.join("Projects/Projects").exists());
+    // A folder beside the notes only begins with the same letters.
+    let beside = format!("{}2/Shop", root.display());
+    let out = h.cmd().args(["note", "x", "--project", &beside]).output();
+    assert!(!out.unwrap().status.success());
 }
 
 #[test]

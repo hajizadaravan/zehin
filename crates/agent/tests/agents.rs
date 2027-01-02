@@ -301,7 +301,12 @@ fn every_agent_on_this_computer_is_set_up_and_cleaned() {
     for path in own {
         // A sentence for the agent may use the short name.
         let text = read(path);
-        let calls = text.contains(exe.trim_matches('"')) || text.contains("zehin page");
+        let calls = [
+            exe.trim_matches('"'),
+            env!("CARGO_BIN_EXE_zehin-agent"),
+            "zehin page",
+        ];
+        let calls = calls.iter().any(|c| text.contains(c));
         assert!(calls, "{path}")
     }
     assert!(!read(own[0]).contains("ZEHIN\""));

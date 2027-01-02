@@ -95,11 +95,17 @@ pub fn inbox(m: &Memory, cwd: &Path) -> String {
 // What is called like this in a folder. Agents do not always repeat the
 // capitals of a name, and a path to it is as good as the name.
 fn named(m: &Memory, folder: &str, name: &str) -> io::Result<(String, bool)> {
-    let given = name.replace('\\', "/");
+    let given = shown(Path::new(name)).replace('\\', "/");
     let root = shown(&m.root).replace('\\', "/");
-    let name = match given.strip_prefix(&root) {
-        Some(rest) => rest,
-        None if Path::new(&given).is_absolute() => {
+    // Programs on Windows write the letter of a drive either way.
+    let inside = given.split_at_checked(root.len()).filter(|(a, rest)| {
+        let same = *a == root || cfg!(windows) && a.eq_ignore_ascii_case(&root);
+        same && (rest.is_empty() || rest.starts_with('/'))
+    });
+    let name = match inside {
+        Some((_, rest)) => rest,
+        // On Windows a path such as /etc has a root, but is not absolute.
+        None if Path::new(&given).is_absolute() || given.starts_with('/') => {
             return Err(invalid("Expected a name or a path in the notes folder"));
         }
         None => &given,

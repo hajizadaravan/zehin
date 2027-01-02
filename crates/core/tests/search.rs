@@ -177,6 +177,8 @@ fn damaged_cache_and_a_same_length_outside_write() {
         .set_modified(before.modified().unwrap())
         .unwrap();
     assert_eq!(search(&mut index, "before").notes, 1);
+    // Windows gives two writes within a few milliseconds the same time.
+    std::thread::sleep(std::time::Duration::from_millis(50));
     write(p, "a.md", "second");
     index.refresh(|| false).unwrap();
     assert_eq!(search(&mut index, "before").notes, 0);
