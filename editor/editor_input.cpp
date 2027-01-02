@@ -521,6 +521,11 @@ void Editor::keyPressEvent(QKeyEvent *event)
         emit menuWanted(cursorRect(caret).center());
         return;
     }
+    if (event->modifiers() == Qt::AltModifier && key == Qt::Key_I && showAuthorMarks
+        && !cursorAuthorText().isEmpty()) {
+        emit inspectAuthor();
+        return;
+    }
     if (reading)
         return leaf(event);
     if (event->matches(QKeySequence::Cut))
@@ -837,6 +842,33 @@ void Editor::mouseUngrabEvent()
 void Editor::hoverMoveEvent(QHoverEvent *e)
 {
     const auto p = e->position();
+    int hitMark = -1;
+    QRectF hitBox;
+    if (!held && showAuthorMarks && doc && left() >= 8.) {
+        const double mx = left() + authorMarkX();
+        if (p.x() >= mx - 5. && p.x() <= mx + 12.) {
+            const int i = heights.at(p.y() + scroll - header);
+            if (authorMarkKind(i) > 0 && !hidden(i)) {
+                auto &l = layout(i);
+                const double top = y(i);
+                if (p.y() >= top && p.y() <= top + l.height) {
+                    hitMark = i;
+                    hitBox = QRectF(mx, top, authorMarkKind(i) == 1 ? 6. : 5., l.height);
+                }
+            }
+        }
+    }
+    if (hitMark != hoveredMarkLine || hitBox != hoveredMarkBox) {
+        hoveredMarkLine = hitMark;
+        hoveredMarkBox = hitBox;
+        emit hoveredAuthorChanged();
+    }
+    if (hitMark >= 0) {
+        if (QQuickItem::cursor().shape() != Qt::ArrowCursor)
+            QQuickItem::setCursor(QCursor(Qt::ArrowCursor));
+        e->ignore();
+        return;
+    }
     const bool hand = !held
         && (buttonAt(p) != Button::None
             || !linkAt(p, e->modifiers().testFlag(Qt::ControlModifier)).target.isEmpty());
@@ -844,6 +876,11 @@ void Editor::hoverMoveEvent(QHoverEvent *e)
     if (QQuickItem::cursor().shape() != shape)
         QQuickItem::setCursor(QCursor(shape));
     e->ignore();
+}
+void Editor::hoverLeaveEvent(QHoverEvent *e)
+{
+    clearHoveredAuthor();
+    QQuickItem::hoverLeaveEvent(e);
 }
 QRectF Editor::grab(QPointF point)
 {

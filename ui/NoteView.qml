@@ -94,7 +94,9 @@ Item {
             closeBrackets: Settings.closeBrackets
             centerCursor: Settings.centerCursor
             lineNumbers: Settings.lineNumbers
+            showAuthors: Settings.authorMarks
             tabSize: Settings.tabSize
+            onInspectAuthor: if (authorMarkFocus.visible) authorMarkFocus.forceActiveFocus(Qt.TabFocusReason)
             motion: Style.normal
             wheelDuration: Style.wheelDuration
             scrollSpeed: Style.scrollSpeed
@@ -113,6 +115,7 @@ Item {
                 line: Style.line
                 link2: Style.link2
                 hot: Style.hot
+                hot2: Style.hot2
                 hotInk: Style.hotInk
                 selection: Style.selection
                 blue: Style.focus
@@ -229,6 +232,46 @@ Item {
                             else title.text = Workspace.tabs.title
                         }
                     }
+                }
+            }
+            // Keyboard-reachable handle over the current line's author mark.
+            Pressable {
+                id: authorMarkFocus
+                objectName: "authorMarkFocus"
+                readonly property rect mark: body.cursorAuthorRect
+                visible: body.showAuthors && body.cursorAuthorText !== "" && mark.width > 0 && mark.height > 0
+                x: Math.max(0, Math.min(body.width - width, mark.x - 4))
+                y: Math.max(0, Math.min(body.height - height, mark.y))
+                width: Math.min(body.width, Math.max(14, mark.width + 8))
+                height: Math.min(body.height, Math.max(18, mark.height))
+                text: body.cursorAuthorText
+                fill: Style.clear
+                hoverEnabled: false
+                Accessible.role: Accessible.StaticText
+                Accessible.name: body.cursorAuthorText
+                onClicked: body.forceActiveFocus()
+                Keys.onEscapePressed: body.forceActiveFocus()
+                Keys.onReturnPressed: body.forceActiveFocus()
+                Keys.onEnterPressed: body.forceActiveFocus()
+                contentItem: Item {}
+            }
+            Item {
+                id: authorAnchor
+                readonly property bool byFocus: authorMarkFocus.visible && authorMarkFocus.activeFocus
+                readonly property string info: byFocus ? body.cursorAuthorText : body.hoveredAuthorText
+                readonly property rect box: byFocus ? body.cursorAuthorRect : body.hoveredAuthorRect
+                x: Math.max(0, Math.min(body.width - width, box.x))
+                y: Math.max(0, Math.min(body.height - height, box.y))
+                width: Math.max(6, box.width)
+                height: Math.max(16, box.height)
+                Tooltip {
+                    id: authorTip
+                    objectName: "authorTooltip"
+                    visible: authorAnchor.info !== ""
+                    delay: authorAnchor.byFocus ? 0 : 180
+                    text: authorAnchor.info
+                    x: Math.max(-authorAnchor.x + Style.inset, Math.min(body.width - authorAnchor.x - width - Style.inset, authorAnchor.width + 8))
+                    y: Math.max(-authorAnchor.y + Style.inset, Math.min(body.height - authorAnchor.y - height - Style.inset, (authorAnchor.height - height) / 2))
                 }
             }
             Label {

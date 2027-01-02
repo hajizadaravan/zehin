@@ -108,6 +108,25 @@ void Note::copyFrom(const Note &other)
     edited(z_note_copy(other.handle, handle));
 }
 
+std::shared_ptr<ZMemoryText> Note::memoryText()
+{
+    prepareForEditing();
+    return { z_note_memory_text(handle), z_memory_text_close };
+}
+
+void Note::setAutosavePaused(bool paused)
+{
+    if (pausedAutosave == paused)
+        return;
+    pausedAutosave = paused;
+    if (paused) {
+        idle.stop();
+        deadline.stop();
+    } else if (dirty() && !missingFile && !saving()) {
+        schedule();
+    }
+}
+
 Note::Note(QString path, ZNote *note)
     : m_path(std::move(path))
     , handle(note)
@@ -245,7 +264,7 @@ void Note::checkJournal()
 
 void Note::schedule()
 {
-    if (missingFile)
+    if (missingFile || pausedAutosave)
         return;
     idle.start(500);
     if (!deadline.isActive())
@@ -298,7 +317,7 @@ void Note::flush()
 
 void Note::autosave()
 {
-    if (dirty() && !missingFile)
+    if (dirty() && !missingFile && !pausedAutosave)
         start(true);
 }
 
@@ -375,9 +394,10 @@ void Note::collect(bool wait)
         emit textRemoved(removed);
 
     if (event.kind == ZError) {
-        if (dirty() && !missingFile)
+        if (dirty() && !missingFile && !pausedAutosave)
             idle.start(1000);
         emit saveFailed(reason);
+        emit settled();
         return;
     }
     if (event.kind == ZMissing) {
@@ -389,15 +409,17 @@ void Note::collect(bool wait)
             deadline.stop();
             emit missing();
         } else {
-            if (dirty())
+            if (dirty() && !pausedAutosave)
                 idle.start(1000);
             emit saveFailed(tr("The folder is not reachable."));
         }
+        emit settled();
         return;
     }
     gone = missingFile = false;
-    if (dirty() && !saving() && !idle.isActive())
+    if (dirty() && !saving() && !idle.isActive() && !pausedAutosave)
         schedule();
     if (event.saved)
         emit saved();
+    emit settled();
 }

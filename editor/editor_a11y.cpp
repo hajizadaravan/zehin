@@ -214,13 +214,18 @@ public:
         if (type == QAccessible::Value)
             return content;
         if (type == QAccessible::Description && e->doc) {
+            QStringList parts;
             auto b = e->doc->block(int(e->caret.line));
             if (b.kind == ZHeading)
-                return Editor::tr("Heading %1").arg(b.level);
-            if (b.kind == ZTask)
-                return b.checked ? Editor::tr("Completed task") : Editor::tr("Open task");
-            if (b.callout)
-                return callout(b.callout, *e->look).name;
+                parts.append(Editor::tr("Heading %1").arg(b.level));
+            else if (b.kind == ZTask)
+                parts.append(b.checked ? Editor::tr("Completed task") : Editor::tr("Open task"));
+            else if (b.callout)
+                parts.append(callout(b.callout, *e->look).name);
+            const auto who = e->cursorAuthorText();
+            if (!who.isEmpty())
+                parts.append(who);
+            return parts.join(QStringLiteral(" · "));
         }
         return { };
     }

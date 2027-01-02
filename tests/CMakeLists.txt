@@ -38,6 +38,7 @@ editor_test(blocks)
 editor_test(table)
 editor_test(links)
 editor_test(access)
+editor_test(authors)
 
 qt_add_executable(editor_probe editor/probe.cpp)
 target_link_libraries(editor_probe PRIVATE zehin_editor Qt6::Test)

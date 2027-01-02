@@ -36,7 +36,10 @@ Editor::Editor(QQuickItem *parent)
     connect(this, &Editor::settingsChanged, this, [this] {
         if (!motion)
             settle();
+        updateAuthorFocus();
+        emit hoveredAuthorChanged();
     });
+    connect(this, &Editor::cursorMoved, this, &Editor::updateAuthorFocus);
 }
 Editor::~Editor()
 {
@@ -55,6 +58,8 @@ void Editor::setNote(Note *n)
     doc = n;
     if (doc)
         doc->prepareForEditing();
+    lineAuthors.clear();
+    clearHoveredAuthor();
     horizontal.clear();
     folds.clear();
     properties.reset();
@@ -74,6 +79,7 @@ void Editor::setNote(Note *n)
     held = false;
     setContentY(0);
     reset();
+    updateAuthorFocus();
     emit noteChanged();
     emit cursorMoved();
 }
@@ -152,6 +158,7 @@ void Editor::setContentY(double y)
         return;
     wheel.interrupt();
     scroll = y;
+    clearHoveredAuthor();
     emit contentYChanged();
     refresh();
 }
@@ -191,6 +198,17 @@ void Editor::itemChange(ItemChange change, const ItemChangeData &data)
 void Editor::geometryChange(const QRectF &now, const QRectF &before)
 {
     QQuickItem::geometryChange(now, before);
+    if (now.width() != before.width()) {
+        clearHoveredAuthor();
+        if (!lineAuthors.isEmpty()) {
+            const double mx = authorMarkX();
+            if (mx != lastMarkX) {
+                lastMarkX = mx;
+                for (auto &[_, l] : cache)
+                    l.revision = ++revision;
+            }
+        }
+    }
     // A centred column often moves without breaking a single extra word.
     // Keep the glyphs as long as their original unwrapped line still fits.
     if (now.width() != before.width() && doc) {
@@ -317,6 +335,18 @@ void Editor::documentChanged(ZChange c)
             moved[line] = shut;
     }
     folds = std::move(moved);
+    if (!lineAuthors.isEmpty()) {
+        const int first = qBound(0, int(c.first), int(lineAuthors.size()));
+        const int removeEnd = qBound(first, int(c.first + c.removed), int(lineAuthors.size()));
+        lineAuthors.remove(first, removeEnd - first);
+        LineAuthor replacement;
+        if (!doc->applyingDiskChanges()) {
+            replacement.kind = LineAuthor::You;
+            replacement.unsaved = true;
+        }
+        lineAuthors.insert(first, int(c.added), replacement);
+    }
+    clearHoveredAuthor();
     heights.splice(int(c.first), int(c.removed), std::vector<double>(c.added, estimate()));
     tables.clear();
     if (c.removed != c.added || wasMeta != inMeta())
@@ -340,6 +370,7 @@ void Editor::documentChanged(ZChange c)
         setContentY(header + heights.top(int(doc->mapPosition({ size_t(top), 0 }).line)) + offset);
     else if (size_t(top) >= c.first + c.removed)
         setContentY(header + heights.top(int(top - c.removed + c.added)) + offset);
+    invalidateAuthorLines(int(c.first) - 1, int(c.first + c.added));
     refresh();
     emit documentUpdated(c);
     emit cursorMoved();
@@ -611,6 +642,7 @@ void Editor::updatePolish()
     caretBox = { };
     if (int(caret.line) >= first && int(caret.line) <= lastVisible)
         caretBox = cursorRect(caret);
+    updateAuthorFocus();
     if (knownHeight != contentHeight()) {
         knownHeight = contentHeight();
         emit contentHeightChanged();

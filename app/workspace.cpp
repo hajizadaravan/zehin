@@ -62,6 +62,7 @@ Workspace::Workspace(bool watching) : watching(watching)
     poll.setInterval(5000);
     connect(&preferences, &Settings::failed, this, &Workspace::fail);
     connect(&pages, &Tabs::failed, this, &Workspace::fail);
+    connect(&mem, &MemoryController::toast, this, &Workspace::toast);
 }
 
 Workspace::~Workspace()
@@ -194,6 +195,7 @@ bool Workspace::openPath(const QString &argument)
         // Tabs need a base for relative paths, but the directory is never a
         // vault. Poll just the tab, including after an atomic replacement.
         root = item.absolutePath();
+        mem.close();
         pages.reset(root, {});
         if (!pages.open(item.fileName()))
         {
@@ -219,6 +221,7 @@ bool Workspace::openPath(const QString &argument)
     found.open(root, storage, &incoming);
     pages.reset(root, preferences.startEmpty() ? QJsonObject() : session);
     incoming.setPath(pages.path());
+    mem.open(root, storage, &pages, &files);
     reloadTrash();
     findDrafts();
     history.removeAll(root);
@@ -267,6 +270,7 @@ void Workspace::refresh()
     if (status == ZMerged)
         files.load(vault.get());
     checkOpenNotes();
+    mem.refresh();
 }
 
 void Workspace::checkOpenNotes()
@@ -488,6 +492,7 @@ void Workspace::filesChanged(const QStringList &paths)
     {
         found.refresh();
         checkOpenNotes();
+        mem.refresh();
     }
     else
         refresh();
@@ -520,6 +525,7 @@ void Workspace::watch()
 
 void Workspace::observe(Note *note)
 {
+    mem.observe(note);
     connect(note, &QObject::destroyed, this, [this, note] { issues.remove(note); });
     if (note->draftLeft())
         QMetaObject::invokeMethod(this, &Workspace::findDrafts, Qt::QueuedConnection);

@@ -21,6 +21,7 @@ class EditorStyle : public QObject
     Q_PROPERTY(QColor line MEMBER line NOTIFY changed)
     Q_PROPERTY(QColor link2 MEMBER link2 NOTIFY changed)
     Q_PROPERTY(QColor hot MEMBER hot NOTIFY changed)
+    Q_PROPERTY(QColor hot2 MEMBER hot2 NOTIFY changed)
     Q_PROPERTY(QColor hotInk MEMBER hotInk NOTIFY changed)
     Q_PROPERTY(QColor selection MEMBER selection NOTIFY changed)
     Q_PROPERTY(QColor blue MEMBER blue NOTIFY changed)
@@ -40,7 +41,7 @@ class EditorStyle : public QObject
 public:
     using QObject::QObject;
     QColor ink{ "#11161a" }, ink2{ "#404a53" }, ink3{ "#59646e" }, page{ "#ffffff" }, page2{ "#f0f3f5" },
-        line{ "#dde2e6" }, link2{ "#a7b3bd" }, hot{ "#ffdf3d" }, hotInk{ "#11161a" },
+        line{ "#dde2e6" }, link2{ "#a7b3bd" }, hot{ "#ffdf3d" }, hot2{ "#efb700" }, hotInk{ "#11161a" },
         selection{ "#a4dcf3" };
     QColor blue{ "#0079ad" }, green{ "#1a7f4b" }, amber{ "#8f6000" }, violet{ "#6b4fc4" }, red{ "#b8004c" };
     QString textFamily = "Archivo", codeFamily = "Martian Mono";

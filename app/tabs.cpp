@@ -96,6 +96,7 @@ void Tabs::attach(Editor *item)
         connect(editor, &Editor::contentYChanged, this, &Tabs::stateChanged);
     }
     present();
+    emit editorChanged();
 }
 
 void Tabs::goTo(int line)

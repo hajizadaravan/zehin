@@ -4,6 +4,7 @@
 
 #pragma once
 #include "folderlock.h"
+#include "memorymodel.h"
 #include "quickopen.h"
 #include "search.h"
 #include "tabs.h"
@@ -28,6 +29,7 @@ class Workspace : public QObject
     Q_PROPERTY(SearchModel *search READ search CONSTANT)
     Q_PROPERTY(LinksModel *links READ links CONSTANT)
     Q_PROPERTY(QuickOpen *quickOpen READ quickOpen CONSTANT)
+    Q_PROPERTY(MemoryController *memory READ memory CONSTANT)
     Q_PROPERTY(QString dailyFolder READ dailyFolder NOTIFY dailyChanged)
     Q_PROPERTY(QString dailyFormat READ dailyFormat NOTIFY dailyChanged)
     Q_PROPERTY(QVariantMap banner READ banner NOTIFY bannerChanged)
@@ -63,6 +65,8 @@ class Workspace : public QObject
     LinksModel *links() { return &incoming; }
 
     QuickOpen *quickOpen() { return &chooser; }
+
+    MemoryController *memory() { return &mem; }
 
     QString folder() const { return vault ? root : QString(); }
 
@@ -172,6 +176,7 @@ class Workspace : public QObject
     SearchModel found;
     LinksModel incoming;
     QuickOpen chooser{this};
+    MemoryController mem;
     QString root, problem, lastTrash, storage, sessionFile;
     QStringList history;
     QTimer checkpoint;

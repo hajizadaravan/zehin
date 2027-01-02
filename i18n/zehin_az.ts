@@ -507,6 +507,54 @@
         <translation>Başqa adlar</translation>
     </message>
     <message>
+        <source>Unknown agent</source>
+        <translation>Naməlum agent</translation>
+    </message>
+    <message>
+        <source>You, through %1</source>
+        <translation>Sən, %1 vasitəsilə</translation>
+    </message>
+    <message>
+        <source>an agent</source>
+        <translation>agent</translation>
+    </message>
+    <message>
+        <source>Edited outside Zehin</source>
+        <translation>Zehin-dən kənarda dəyişdirilib</translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation>%1 mənbəyindən</translation>
+    </message>
+    <message>
+        <source>From before memory</source>
+        <translation>Yaddaşdan əvvəlki mətn</translation>
+    </message>
+    <message>
+        <source>Unknown author</source>
+        <translation>Naməlum müəllif</translation>
+    </message>
+    <message>
+        <source>You · Unsaved</source>
+        <translation>Sən · Saxlanmayıb</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>Sən</translation>
+    </message>
+    <message>
+        <source>Today %1</source>
+        <translation>bu gün %1</translation>
+    </message>
+    <message>
+        <source>Yesterday %1</source>
+        <translation>dünən %1</translation>
+    </message>
+    <message>
+        <source>from another computer</source>
+        <translation>başqa kompüterdən</translation>
+    </message>
+    <message>
         <source>Summary</source>
         <translation>Xülasə</translation>
     </message>
@@ -1207,6 +1255,65 @@
     <message>
         <source>Hide from agents</source>
         <translation>Agentlərdən gizlət</translation>
+    </message>
+</context>
+<context>
+    <name>MemoryController</name>
+    <message>
+        <source>This changed before your action ran. The list has been refreshed; check it and try again.</source>
+        <translation>Əməliyyat işə düşməzdən əvvəl bu dəyişib. Siyahı yeniləndi, baxıb yenidən cəhd et.</translation>
+    </message>
+    <message>
+        <source>The note changed on disk before this could finish. Check the note and try again.</source>
+        <translation>Bu iş bitməzdən əvvəl qeyd diskdə dəyişib. Qeydə baxıb yenidən cəhd et.</translation>
+    </message>
+    <message>
+        <source>An agent or another command is still writing to this note. Wait a moment and try again.</source>
+        <translation>Bir agent və ya başqa əmr hələ bu qeydə yazır. Bir az gözləyib yenidən cəhd et.</translation>
+    </message>
+    <message>
+        <source>A later edit touched the same lines, so this change cannot be put back automatically. Edit the note by hand if you still want it back.</source>
+        <translation>Sonrakı dəyişiklik eyni sətirlərə toxunub, ona görə bu dəyişiklik avtomatik geri qaytarıla bilməz. İstəyirsənsə qeydi əl ilə düzəlt.</translation>
+    </message>
+    <message>
+        <source>This text appears in more than one place, or it is not clear which side to change. Open the note and update it by hand.</source>
+        <translation>Bu mətn birdən çox yerdə keçir və ya hansı tərəfin dəyişəcəyi aydın deyil. Qeydi açıb əl ilə yenilə.</translation>
+    </message>
+    <message>
+        <source>Rules notes cannot be changed from here. Open the note or run zehin approve in a terminal.</source>
+        <translation>Qayda qeydləri buradan dəyişdirilə bilməz. Qeydi aç və ya terminalda zehin approve işlət.</translation>
+    </message>
+    <message>
+        <source>Part of this note’s history is missing, so this change cannot be put back automatically. Edit the note by hand.</source>
+        <translation>Bu qeydin tarixçəsinin bir hissəsi çatmır, ona görə dəyişiklik avtomatik geri qaytarıla bilməz. Qeydi əl ilə düzəlt.</translation>
+    </message>
+    <message>
+        <source>This note or change is no longer there. Refresh to see the current list.</source>
+        <translation>Bu qeyd və ya dəyişiklik artıq yoxdur. İndiki siyahını görmək üçün yenilə.</translation>
+    </message>
+    <message>
+        <source>Memory is not turned on for this folder. Set up a second brain in Settings, under Files.</source>
+        <translation>Bu qovluq üçün yaddaş açıq deyil. Ayarlar, Fayllar bölməsində ikinci beyin qur.</translation>
+    </message>
+    <message>
+        <source>The memory history could not be read. Reopen the folder or run zehin status to check it.</source>
+        <translation>Yaddaş tarixçəsini oxumaq olmadı. Qovluğu yenidən aç və ya terminalda zehin status işlət.</translation>
+    </message>
+    <message>
+        <source>This request could not be completed. Refresh and try again.</source>
+        <translation>Bu sorğunu yerinə yetirmək olmadı. Yeniləyib təkrar cəhd et.</translation>
+    </message>
+    <message>
+        <source>Could not read or write the note on disk. Check free space and permissions, then try again.</source>
+        <translation>Qeydi diskdən oxumaq və ya ora yazmaq olmadı. Boş yeri və icazələri yoxlayıb yenidən cəhd et.</translation>
+    </message>
+    <message>
+        <source>Your change was saved, and another edit was kept in a copy beside the note. Check both before taking further action.</source>
+        <translation>Dəyişikliyin saxlandı, başqa bir düzəliş isə qeydin yanında nüsxədə qaldı. Davam etməzdən əvvəl ikisinə də bax.</translation>
+    </message>
+    <message>
+        <source>Could not complete this memory action. Try again.</source>
+        <translation>Bu yaddaş əməliyyatını tamamlamaq olmadı. Yenidən cəhd et.</translation>
     </message>
 </context>
 <context>

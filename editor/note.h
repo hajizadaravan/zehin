@@ -68,6 +68,9 @@ public:
     bool absent() const { return gone; }
     QString journalError() const;
     void prepareForEditing() { z_note_prepare_for_editing(handle); }
+    std::shared_ptr<ZMemoryText> memoryText();
+    void setAutosavePaused(bool paused);
+    bool autosavePaused() const { return pausedAutosave; }
     int lineCount() const { return int(z_note_line_count(handle)); }
     QString line(int i) const;
     QString slice(ZPos from, ZPos to) const;
@@ -134,6 +137,7 @@ signals:
     void recovered();
     void recoveryChanged();
     void merged();
+    void settled();
 
 private:
     Note(QString path, ZNote *note);
@@ -152,6 +156,7 @@ private:
     bool applyingDisk = false;
     bool gone = false;
     bool missingFile = false; // and its folder is there
+    bool pausedAutosave = false;
     QString lastJournalError;
     bool wasDamaged = false;
 };

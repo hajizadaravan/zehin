@@ -45,6 +45,7 @@ class Settings : public QObject
     Q_PROPERTY(int tabSize MEMBER tabSize NOTIFY changed)
     Q_PROPERTY(bool lineNumbers MEMBER lineNumbers NOTIFY changed)
     Q_PROPERTY(bool centerCursor MEMBER centerCursor NOTIFY changed)
+    Q_PROPERTY(bool authorMarks MEMBER authorMarks NOTIFY changed)
     Q_PROPERTY(bool beside MEMBER beside NOTIFY changed)
     Q_PROPERTY(bool takeOutsideChanges MEMBER takeOutsideChanges NOTIFY changed)
     Q_PROPERTY(bool askBeforeDeleting MEMBER askBeforeDeleting NOTIFY changed)
@@ -121,6 +122,7 @@ class Settings : public QObject
     int tabSize = 2;
     bool lineNumbers = false;
     bool centerCursor = false;
+    bool authorMarks = true;
     bool beside = true;
     bool takeOutsideChanges = true;
     bool askBeforeDeleting = false;

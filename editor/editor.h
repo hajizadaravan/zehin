@@ -41,7 +41,38 @@ class Editor : public QQuickItem
     Q_PROPERTY(int wheelDuration MEMBER wheelDuration NOTIFY wheelSettingsChanged)
     // How long a change takes to settle, in milliseconds. At 0 nothing moves.
     Q_PROPERTY(int motion MEMBER motion NOTIFY settingsChanged)
+    Q_PROPERTY(bool showAuthors READ showAuthors WRITE setShowAuthors NOTIFY showAuthorsChanged)
+    Q_PROPERTY(QString hoveredAuthorText READ hoveredAuthorText NOTIFY hoveredAuthorChanged)
+    Q_PROPERTY(QRectF hoveredAuthorRect READ hoveredAuthorRect NOTIFY hoveredAuthorChanged)
+    Q_PROPERTY(int hoveredAuthorLine READ hoveredAuthorLine NOTIFY hoveredAuthorChanged)
+    Q_PROPERTY(QString cursorAuthorText READ cursorAuthorText NOTIFY cursorAuthorChanged)
+    Q_PROPERTY(QRectF cursorAuthorRect READ cursorAuthorRect NOTIFY cursorAuthorChanged)
 public:
+    struct LineAuthor {
+        enum Kind : uint8_t { None, You, Through, Agent, Outside, Unknown };
+        Kind kind = None;
+        QString agent;
+        QString model;
+        QString session;
+        qint64 time = 0;
+        bool remote = false;
+        bool unsaved = false;
+        bool fromBefore = false;
+        bool operator==(const LineAuthor &) const = default;
+    };
+    static QString agentDisplayName(const QString &id);
+    static QString formatAuthor(const LineAuthor &author);
+    bool showAuthors() const { return showAuthorMarks; }
+    void setShowAuthors(bool);
+    void setAuthors(const QList<LineAuthor> &authors);
+    void clearAuthors();
+    Q_INVOKABLE QVariantMap lineAuthor(int line) const;
+    Q_INVOKABLE QRectF authorMarkRect(int line);
+    QString hoveredAuthorText() const;
+    QRectF hoveredAuthorRect() const { return hoveredMarkBox; }
+    int hoveredAuthorLine() const { return hoveredMarkLine; }
+    QString cursorAuthorText() const;
+    QRectF cursorAuthorRect() const { return cursorMarkBox; }
     Q_INVOKABLE void reloadImages();
     bool canUndo() const { return doc && doc->canUndo(); }
     bool canRedo() const { return doc && doc->canRedo(); }
@@ -122,6 +153,10 @@ signals:
     void settingsChanged();
     void wheelSettingsChanged();
     void vaultRootChanged();
+    void showAuthorsChanged();
+    void hoveredAuthorChanged();
+    void cursorAuthorChanged();
+    void inspectAuthor();
 
 protected:
     void keyPressEvent(QKeyEvent *) override;
@@ -132,6 +167,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent *) override;
     void mouseUngrabEvent() override;
     void hoverMoveEvent(QHoverEvent *) override;
+    void hoverLeaveEvent(QHoverEvent *) override;
 
     void itemChange(ItemChange, const ItemChangeData &) override;
     void geometryChange(const QRectF &, const QRectF &) override;
@@ -271,6 +307,20 @@ private:
     enum class Button { None, Fold, Copy, Task };
     Button buttonAt(QPointF);
     bool clickBlock(QPointF);
+    QList<LineAuthor> lineAuthors;
+    bool showAuthorMarks = true;
+    int hoveredMarkLine = -1;
+    QRectF hoveredMarkBox, cursorMarkBox;
+    QHash<quint64, QImage> hatchCache;
+    double hatchRatio = 0, lastMarkX = -20.;
+    QColor hatchColor, hatchSoftColor;
+    int authorMarkKind(int line) const;
+    double authorMarkX() const;
+    int adjacentVisible(int line, int step) const;
+    QImage authorHatch(int height, int kind);
+    void updateAuthorFocus();
+    void clearHoveredAuthor();
+    void invalidateAuthorLines(int first, int last);
     Note *doc = nullptr;
     EditorStyle defaults;
     EditorStyle *look = &defaults;

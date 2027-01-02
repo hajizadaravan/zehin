@@ -52,6 +52,7 @@ class Tabs : public QAbstractListModel
 
     void setCurrent(int i);
     Q_INVOKABLE void attach(Editor *editor);
+    Editor *attachedEditor() const { return editor; }
     Q_INVOKABLE bool open(const QString &path, bool inNew = true);
     Q_INVOKABLE bool close(int index);
     Q_INVOKABLE void reopen();
@@ -72,6 +73,7 @@ class Tabs : public QAbstractListModel
     void countChanged();
     void historyChanged();
     void opened(Note *note);
+    void editorChanged();
     void failed(QString reason);
     void stateChanged();
 

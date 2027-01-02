@@ -6,6 +6,7 @@
 #include "editor.h"
 #include "text.h"
 #include <QClipboard>
+#include <QDateTime>
 #include <QGuiApplication>
 #include <QDirListing>
 #include <QDir>
@@ -502,6 +503,27 @@ QSGNode *Editor::paintBlock(QSGNode *root, const LineLayout &l, int i)
         node->setRect(box.translated(pos));
         root->appendChildNode(node);
     };
+    if (const int mark = authorMarkKind(i); mark > 0 && left() >= 8. && l.height > 0) {
+        const int prev = adjacentVisible(i, -1);
+        const int next = adjacentVisible(i, 1);
+        const double topPad = prev >= 0 && authorMarkKind(prev) == mark ? 0. : qMin(4., l.height / 4.);
+        const double bottomPad = next >= 0 && authorMarkKind(next) == mark ? 0. : qMin(4., l.height / 4.);
+        const double markH = qMax(2., l.height - topPad - bottomPad);
+        const double x = authorMarkX();
+        if (mark == 3) {
+            rect({ x + 2., topPad, 2., markH }, look->link2);
+        } else {
+            const double w = mark == 1 ? 6. : 5.;
+            constexpr int tileMax = 252;
+            double drawn = 0;
+            while (drawn < markH) {
+                const double chunk = qMin(double(tileMax), markH - drawn);
+                const int hPx = qMax(1, qRound(chunk));
+                image({ x, topPad + drawn, w, chunk }, authorHatch(hPx, mark));
+                drawn += chunk;
+            }
+        }
+    }
     auto kind = l.block.kind;
     if (l.boxed)
         paintBox(l, rect, image);
@@ -569,4 +591,281 @@ QSGNode *Editor::paintBlock(QSGNode *root, const LineLayout &l, int i)
         return clip;
     }
     return root;
+}
+
+QString Editor::agentDisplayName(const QString &id)
+{
+    if (id == QStringLiteral("claude"))
+        return QStringLiteral("Claude Code");
+    if (id == QStringLiteral("codex"))
+        return QStringLiteral("Codex");
+    if (id == QStringLiteral("opencode"))
+        return QStringLiteral("OpenCode");
+    if (id == QStringLiteral("antigravity"))
+        return QStringLiteral("Antigravity");
+    if (id == QStringLiteral("copilot"))
+        return QStringLiteral("Copilot");
+    if (id == QStringLiteral("cursor"))
+        return QStringLiteral("Cursor");
+    if (id == QStringLiteral("grok"))
+        return QStringLiteral("Grok");
+    if (id == QStringLiteral("pi"))
+        return QStringLiteral("Pi");
+    return id;
+}
+
+QString Editor::formatAuthor(const LineAuthor &a)
+{
+    if (a.kind == LineAuthor::None)
+        return {};
+    const auto name = agentDisplayName(a.agent);
+    QStringList parts;
+    switch (a.kind) {
+    case LineAuthor::Agent:
+        parts.append(name.isEmpty() ? tr("Unknown agent") : name);
+        if (!a.model.isEmpty())
+            parts.append(a.model);
+        break;
+    case LineAuthor::Through:
+        parts.append(tr("You, through %1").arg(name.isEmpty() ? tr("an agent") : name));
+        if (!a.model.isEmpty())
+            parts.append(a.model);
+        break;
+    case LineAuthor::Outside:
+        parts.append(name.isEmpty() ? tr("Edited outside Zehin") : tr("From %1").arg(name));
+        break;
+    case LineAuthor::Unknown:
+        parts.append(a.fromBefore ? tr("From before memory") : tr("Unknown author"));
+        break;
+    case LineAuthor::You:
+        parts.append(a.unsaved ? tr("You · Unsaved") : tr("You"));
+        break;
+    case LineAuthor::None:
+        return {};
+    }
+    if (a.time > 0) {
+        const auto dt = QDateTime::fromMSecsSinceEpoch(a.time);
+        const auto today = QDate::currentDate();
+        const QLocale locale;
+        const auto clock = locale.toString(dt.time(), QLocale::ShortFormat);
+        if (dt.date() == today)
+            parts.append(tr("Today %1").arg(clock));
+        else if (dt.date() == today.addDays(-1))
+            parts.append(tr("Yesterday %1").arg(clock));
+        else if (dt.date().year() == today.year())
+            parts.append(locale.toString(dt.date(), QStringLiteral("d MMM")) + ' ' + clock);
+        else
+            parts.append(locale.toString(dt.date(), QLocale::ShortFormat) + ' ' + clock);
+    }
+    if (a.remote)
+        parts.append(tr("from another computer"));
+    return parts.join(QStringLiteral(" · "));
+}
+
+int Editor::authorMarkKind(int line) const
+{
+    if (!showAuthorMarks || !doc || line < 0 || line >= lineAuthors.size() || line >= doc->lineCount())
+        return 0;
+    const auto &a = lineAuthors[line];
+    if (a.kind == LineAuthor::Agent)
+        return 1;
+    if (a.kind == LineAuthor::Through)
+        return 2;
+    if (a.kind == LineAuthor::Outside)
+        return 3;
+    if (a.kind == LineAuthor::Unknown && !a.fromBefore && !doc->line(line).trimmed().isEmpty())
+        return 3;
+    return 0;
+}
+
+double Editor::authorMarkX() const
+{
+    const double margin = left();
+    if (margin >= 22.)
+        return -20.;
+    return -qMax(0., margin - 4.);
+}
+
+int Editor::adjacentVisible(int line, int step) const
+{
+    if (!doc)
+        return -1;
+    for (int j = line + step; j >= 0 && j < doc->lineCount(); j += step)
+        if (!hidden(j))
+            return j;
+    return -1;
+}
+
+QImage Editor::authorHatch(int height, int kind)
+{
+    const double ratio = window() ? window()->effectiveDevicePixelRatio() : 1.;
+    if (hatchRatio != ratio || hatchColor != look->ink3 || hatchSoftColor != look->link2) {
+        hatchCache.clear();
+        hatchRatio = ratio;
+        hatchColor = look->ink3;
+        hatchSoftColor = look->link2;
+    }
+    const quint64 key = (quint64(height) << 2) | quint64(kind & 3);
+    if (const auto it = hatchCache.constFind(key); it != hatchCache.constEnd())
+        return it.value();
+    if (hatchCache.size() >= 64)
+        hatchCache.clear();
+    const double w = kind == 1 ? 6. : 5.;
+    QImage img(qMax(1, qRound(w * ratio)), qMax(1, qRound(height * ratio)), QImage::Format_ARGB32_Premultiplied);
+    img.setDevicePixelRatio(ratio);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPen pen(kind == 1 ? look->ink3 : look->link2, kind == 1 ? 1.8 : 1.4);
+    pen.setCapStyle(Qt::FlatCap);
+    p.setPen(pen);
+    for (double y0 = -6.; y0 <= height + 6.; y0 += 6.)
+        p.drawLine(QPointF(-1., y0 + 7.), QPointF(7., y0 - 1.));
+    hatchCache.insert(key, img);
+    return img;
+}
+
+void Editor::invalidateAuthorLines(int first, int last)
+{
+    bool touched = false;
+    for (auto &[line, l] : cache) {
+        if (line >= first && line <= last) {
+            l.revision = ++revision;
+            touched = true;
+        }
+    }
+    if (touched)
+        update();
+}
+
+void Editor::setShowAuthors(bool on)
+{
+    if (showAuthorMarks == on)
+        return;
+    showAuthorMarks = on;
+    clearHoveredAuthor();
+    for (auto &[_, l] : cache)
+        l.revision = ++revision;
+    updateAuthorFocus();
+    emit showAuthorsChanged();
+    update();
+}
+
+void Editor::setAuthors(const QList<LineAuthor> &authors)
+{
+    if (lineAuthors == authors)
+        return;
+    const int n = int(qMax(lineAuthors.size(), authors.size()));
+    int first = n, last = -1;
+    for (int i = 0; i < n; ++i) {
+        const LineAuthor a = i < lineAuthors.size() ? lineAuthors[i] : LineAuthor{};
+        const LineAuthor b = i < authors.size() ? authors[i] : LineAuthor{};
+        if (a != b) {
+            first = qMin(first, i);
+            last = qMax(last, i);
+        }
+    }
+    lineAuthors = authors;
+    if (first <= last)
+        invalidateAuthorLines(qMax(0, first - 1), last + 1);
+    updateAuthorFocus();
+    if (hoveredMarkLine >= 0) {
+        if (authorMarkKind(hoveredMarkLine) <= 0)
+            clearHoveredAuthor();
+        else
+            emit hoveredAuthorChanged();
+    }
+}
+
+void Editor::clearAuthors()
+{
+    if (lineAuthors.isEmpty())
+        return;
+    lineAuthors.clear();
+    clearHoveredAuthor();
+    for (auto &[_, l] : cache)
+        l.revision = ++revision;
+    updateAuthorFocus();
+    update();
+}
+
+QVariantMap Editor::lineAuthor(int line) const
+{
+    if (line < 0 || line >= lineAuthors.size())
+        return {};
+    const auto &a = lineAuthors[line];
+    static constexpr const char *kinds[] = { "", "you", "through", "agent", "outside", "unknown" };
+    return {
+        { QStringLiteral("kind"), QString::fromLatin1(kinds[a.kind]) },
+        { QStringLiteral("agent"), a.agent },
+        { QStringLiteral("displayAgent"), agentDisplayName(a.agent) },
+        { QStringLiteral("model"), a.model },
+        { QStringLiteral("session"), a.session },
+        { QStringLiteral("time"), a.time },
+        { QStringLiteral("remote"), a.remote },
+        { QStringLiteral("unsaved"), a.unsaved },
+        { QStringLiteral("fromBefore"), a.fromBefore },
+        { QStringLiteral("marked"), authorMarkKind(line) > 0 },
+        { QStringLiteral("label"), formatAuthor(a) },
+    };
+}
+
+QRectF Editor::authorMarkRect(int line)
+{
+    if (!doc || authorMarkKind(line) <= 0 || hidden(line) || left() < 8.)
+        return {};
+    auto &l = layout(line);
+    if (l.height <= 0)
+        return {};
+    return QRectF(left() + authorMarkX(), y(line), authorMarkKind(line) == 1 ? 6. : 5., l.height);
+}
+
+QString Editor::hoveredAuthorText() const
+{
+    if (hoveredMarkLine < 0 || hoveredMarkLine >= lineAuthors.size() || authorMarkKind(hoveredMarkLine) <= 0)
+        return {};
+    return formatAuthor(lineAuthors[hoveredMarkLine]);
+}
+
+QString Editor::cursorAuthorText() const
+{
+    if (!doc || !showAuthorMarks)
+        return {};
+    const int line = int(caret.line);
+    if (line < 0 || line >= lineAuthors.size() || authorMarkKind(line) <= 0)
+        return {};
+    return formatAuthor(lineAuthors[line]);
+}
+
+void Editor::updateAuthorFocus()
+{
+    QRectF next;
+    if (doc && showAuthorMarks && left() >= 8.) {
+        const int line = int(caret.line);
+        if (authorMarkKind(line) > 0 && !hidden(line) && line >= firstVisibleLine()
+            && (lastVisible < 0 || line <= lastVisible)) {
+            auto it = cache.find(line);
+            const double h = it != cache.end() ? it->second.height : heights[line];
+            const double top = y(line);
+            if (h > 0 && top + h > 0 && top < height()) {
+                const double clampedTop = qMax(0., top);
+                const double clampedBottom = qMin(height(), top + h);
+                if (clampedBottom > clampedTop)
+                    next = QRectF(left() + authorMarkX(), clampedTop,
+                        authorMarkKind(line) == 1 ? 6. : 5., clampedBottom - clampedTop);
+            }
+        }
+    }
+    if (next != cursorMarkBox)
+        cursorMarkBox = next;
+    emit cursorAuthorChanged();
+}
+
+void Editor::clearHoveredAuthor()
+{
+    if (hoveredMarkLine < 0 && hoveredMarkBox.isEmpty())
+        return;
+    hoveredMarkLine = -1;
+    hoveredMarkBox = {};
+    emit hoveredAuthorChanged();
 }
