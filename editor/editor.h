@@ -4,6 +4,7 @@
 
 #pragma once
 #include "linelayout.h"
+#include "wheelmotion.h"
 #include <QQuickItem>
 #include <QElapsedTimer>
 #include <QVariantAnimation>
@@ -36,6 +37,8 @@ class Editor : public QQuickItem
     // The names of callouts and properties follow it.
     Q_PROPERTY(QString language MEMBER language NOTIFY settingsChanged)
     Q_PROPERTY(QString vaultRoot MEMBER vaultRoot NOTIFY vaultRootChanged)
+    Q_PROPERTY(double scrollSpeed MEMBER scrollSpeed NOTIFY wheelSettingsChanged)
+    Q_PROPERTY(int wheelDuration MEMBER wheelDuration NOTIFY wheelSettingsChanged)
     // How long a change takes to settle, in milliseconds. At 0 nothing moves.
     Q_PROPERTY(int motion MEMBER motion NOTIFY settingsChanged)
 public:
@@ -117,6 +120,7 @@ signals:
     void cursorMoved();
     void documentUpdated(ZChange);
     void settingsChanged();
+    void wheelSettingsChanged();
     void vaultRootChanged();
 
 protected:
@@ -188,6 +192,7 @@ private:
     int generation = 0;
     QHash<int, double> horizontal;
     struct Columns {
+        double overflow = 0;
         QList<double> widths;
         QList<Qt::Alignment> sides;
     };
@@ -237,6 +242,9 @@ private:
         int head = -1, next = 0;
         double from = 0;
     } slide;
+    WheelMotion wheel;
+    int wheelDuration = 0;
+    double scrollSpeed = 1;
     QVariantAnimation slip, tick;
     int motion = 0, ticked = -1;
     void settle();
@@ -255,7 +263,10 @@ private:
     bool reading = false;
     bool inside(const ZBlock &b) const { return shown >= int(b.first) && shown < int(b.first + b.count); }
     void giveRoom();
-    bool scrollCode(int line, double dx);
+    struct ScrollRange {
+        double low = 0, high = 0;
+    };
+    ScrollRange scrollLine(int line, double dx, double x = -1);
     QSGNode *paintBlock(QSGNode *, const LineLayout &, int);
     enum class Button { None, Fold, Copy, Task };
     Button buttonAt(QPointF);

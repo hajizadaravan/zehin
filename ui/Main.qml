@@ -52,6 +52,8 @@ WindowFrame {
         Updates.restarting = true
         close()
     }
+    Binding { target: Style; property: "scrollSpeed"; value: Settings.scrollSpeed }
+    Binding { target: Style; property: "smoothScrolling"; value: Settings.smoothScrolling }
     Binding { target: Style; property: "animation"; value: Settings.animation }
     Binding { target: Style; property: "row"; value: Settings.density }
     Binding { target: Style; property: "sidebar"; value: Settings.sidebarWidth }

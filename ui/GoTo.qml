@@ -62,6 +62,7 @@ Sheet {
         }
         ListView {
             id: list
+            ScrollWheel { view: list; line: sheet.rowHeight }
             objectName: "goToList"
             width: parent.width
             height: Math.min(contentHeight, sheet.rowHeight * 10, sheet.room)

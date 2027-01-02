@@ -28,6 +28,8 @@ class Settings : public QObject
     Q_PROPERTY(bool toolbar MEMBER toolbar NOTIFY changed)
     Q_PROPERTY(bool statusBar MEMBER statusBar NOTIFY changed)
     Q_PROPERTY(QString titleButtons MEMBER titleButtons NOTIFY changed)
+    Q_PROPERTY(bool smoothScrolling MEMBER smoothScrolling NOTIFY changed)
+    Q_PROPERTY(double scrollSpeed MEMBER scrollSpeed NOTIFY changed)
     Q_PROPERTY(QString animation MEMBER animation NOTIFY changed)
     Q_PROPERTY(QString mathFace MEMBER mathFace NOTIFY changed)
     Q_PROPERTY(bool mathFaces READ mathFaces CONSTANT)
@@ -103,6 +105,8 @@ class Settings : public QObject
     bool toolbar = true;
     bool statusBar = true;
     QString titleButtons = "system";
+    bool smoothScrolling = true;
+    double scrollSpeed = 1;
     QString animation = "full";
     QString mathFace = "zehin";
     QString fontFamily = "archivo";

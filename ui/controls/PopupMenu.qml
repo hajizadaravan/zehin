@@ -218,6 +218,7 @@ T.Popup {
 
     contentItem: ListView {
         id: scroll
+        ScrollWheel { view: scroll }
         focus: true
         clip: true
         // Only now is the height limited to the room above or below the button.

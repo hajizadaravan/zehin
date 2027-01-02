@@ -306,6 +306,7 @@ Item {
 
     Flickable {
         id: form
+        ScrollWheel { view: form }
         objectName: "firstDayForm"
         width: parent.width - page.panel
         height: parent.height - bar.height
@@ -483,6 +484,8 @@ Item {
                     color: Style.link
                 }
                 Flickable {
+                    id: details
+                    ScrollWheel { view: details }
                     anchors.fill: parent
                     anchors.topMargin: 16
                     anchors.bottomMargin: 16

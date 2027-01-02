@@ -216,6 +216,8 @@ Item {
     Rectangle { y: 39; height: 1; width: form.width; color: Style.line }
     Flickable {
         id: form
+        objectName: "settingsForm"
+        ScrollWheel { view: form }
         y: 40
         width: parent.width - page.panel
         height: parent.height - y
@@ -367,6 +369,8 @@ Item {
             transform: licenses.lift
             Label { text: qsTr("Rust crates"); font: Style.headingFont }
             Flickable {
+                id: details
+                ScrollWheel { view: details }
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true

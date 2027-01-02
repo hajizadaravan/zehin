@@ -97,7 +97,7 @@ Column {
                 Rectangle {
                     width: parent.width
                     height: body.implicitHeight + 10
-                    readonly property bool emphasis: ["bodySize","fontFamily","lineWidth","lineHeight","markers","paragraphGap"].includes(sample.key)
+                    readonly property bool emphasis: ["bodySize","fontFamily","mathFace","lineWidth","lineHeight","markers","paragraphGap"].includes(sample.key)
                     color: Style.clear
                     Label {
                         id: body
@@ -203,7 +203,7 @@ Column {
                 Row {
                     width: parent.width
                     Rectangle {
-                        readonly property bool emphasis: ["sidebarWidth","density"].includes(sample.key)
+                        readonly property bool emphasis: ["sidebarWidth","density","scrollSpeed","smoothScrolling"].includes(sample.key)
                         color: emphasis ? Style.clear : Style.ground
                         width: parent.width * Settings.sidebarWidth / 820
                         height: 180

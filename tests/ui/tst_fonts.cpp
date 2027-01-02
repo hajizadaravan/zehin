@@ -5,7 +5,7 @@
 #include <QRawFont>
 #include <QtTest>
 
-class Fonts : public QObject
+class FontsTest : public QObject
 {
     Q_OBJECT
 
@@ -21,5 +21,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(Fonts)
+QTEST_MAIN(FontsTest)
 #include "tst_fonts.moc"

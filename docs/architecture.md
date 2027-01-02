@@ -22,7 +22,7 @@ The core splits a note into lines and tells the editor what each one is: heading
 
 ## What moves
 
-Everything is at its new place, readable and clickable, in the first frame. Only the picture arrives later: a position in the layout never waits for an animation.
+Everything is at its new place, readable and clickable, in the first frame. Only the picture arrives later: a position in the layout never waits for an animation. Smooth wheel scrolling is the exception. It moves the scroll position itself and stops on input so a click lands on what was visible.
 
 `Style` holds the one curve and the durations, and `Style.moves` says whether anything may move. A moving picture is worked out from a progress between 0 and 1, and that progress counts as 1 while `moves` is false. So turning animations off also stops what is under way. `Arrival` brings something in from a side, `Glide` is the sheet that slides from one row or tab to another. `tests/app/tst_motion.cpp` goes through every change with animations on and off; a new one belongs in its list.
 

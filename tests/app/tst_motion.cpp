@@ -135,6 +135,16 @@ class Motion : public QObject
                  section("editor");
              }},
             {"a switch", [=] { row("setting-closeBrackets", 46); }},
+            {"appearances", [=] { section("appearance"); }},
+            {"scroll settings", [=] {
+                 auto *form = item("settingsForm");
+                 const auto at = form->mapToScene({ 80, 120 });
+                 QWheelEvent event(at, frame->mapToGlobal(at), {}, { 0, -120 },
+                     Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                 QCoreApplication::sendEvent(frame, &event);
+                 // The row under the pointer lights up a frame later.
+                 point(frame, aside);
+             }},
             {"trash", [=, &win] {
                  win.workspace->trash("Site/Payments.md");
                  win.workspace->trash("Site/Payment test.md");

@@ -25,6 +25,8 @@ QtObject {
          off:"none",on:() => page.speed},
         {key:"animationSpeed",setting:"animation",label:qsTr("Speed"),kind:"segments",
          choices:[qsTr("Normal"),qsTr("Fast")],values:["full","short"]},
+        {group:qsTr("Scrolling"),key:"smoothScrolling",label:qsTr("Smooth scrolling")},
+        {key:"scrollSpeed",label:qsTr("Scroll speed"),kind:"slider",min:0.5,max:3,step:0.1,unit:"×"},
         {group:qsTr("Window"),key:"density",label:qsTr("Row spacing"),hint:qsTr("In the folder tree"),kind:"segments",
          choices:[qsTr("Compact"),qsTr("Normal"),qsTr("Airy")],values:[26,30,35]},
         {key:"sidebarWidth",label:qsTr("Sidebar width"),kind:"slider",min:200,max:300},

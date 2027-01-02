@@ -34,6 +34,7 @@ Sheet {
         }
         ListView {
             id: list
+            ScrollWheel { view: list }
             objectName: "hiddenList"
             width: parent.width
             visible: count > 0

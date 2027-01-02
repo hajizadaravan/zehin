@@ -96,6 +96,8 @@ Item {
             lineNumbers: Settings.lineNumbers
             tabSize: Settings.tabSize
             motion: Style.normal
+            wheelDuration: Style.wheelDuration
+            scrollSpeed: Style.scrollSpeed
             language: Qt.uiLanguage
             Keys.onPressed: event => {
                 if (Settings.isEditorShortcut(event.key,event.modifiers)) event.accepted = true

@@ -64,6 +64,7 @@ Item {
             spacing: 0
             ListView {
                 id: list
+                ScrollWheel { view: list; line: 56 }
                 Layout.fillHeight: true
                 Layout.preferredWidth: Math.round(parent.width * 0.48)
                 clip: true
@@ -110,6 +111,7 @@ Item {
                     Label { Layout.fillWidth: true; text: shelf.item?.name ?? ""; font: Style.headingFont }
                     Flickable {
                         id: page
+                        ScrollWheel { view: page }
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true

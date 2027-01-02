@@ -328,37 +328,58 @@ void Editor::prepareBlock(LineLayout &l, int i)
     }
 }
 
-bool Editor::scrollCode(int line, double dx)
+Editor::ScrollRange Editor::scrollLine(int line, double dx, double x)
 {
     auto &l = layout(line);
+    const int key = int(l.block.first);
+    const double table = l.table() ? columns(key).overflow : 0;
+    ScrollRange range;
     auto pan = [&](TextPart &part) {
-        bool wide = false;
         for (auto &slot : part.formulas) {
-            if (slot.overflow() <= 0)
+            const double at = x - part.origin.x();
+            if (slot.overflow() <= 0
+                || (table && (x < 0 || at < slot.box.left() || at > slot.box.right())))
                 continue;
+            range.low = qMin(range.low, -slot.scroll);
+            range.high = qMax(range.high, slot.overflow() - slot.scroll);
             slot.scroll = qBound(0., slot.scroll + dx, slot.overflow());
-            wide = true;
         }
-        return wide;
     };
-    bool wide = pan(l);
+    pan(l);
     for (auto &[_, part] : l.parts)
-        wide |= pan(part);
-    if (wide) {
-        l.revision = ++revision;
-        refresh();
-        return true;
+        pan(part);
+    if (range.low < range.high) {
+        if (dx) {
+            l.revision = ++revision;
+            refresh();
+        }
+        return range;
+    }
+    if (table > 0) {
+        const double before = horizontal.value(key);
+        const double offset = qBound(0., before + dx, table);
+        if (before != offset) {
+            horizontal[key] = offset;
+            for (auto &[_, row] : cache)
+                if (row.table() && int(row.block.first) == key) {
+                    for (auto &[_, cell] : row.parts)
+                        cell.origin.rx() += before - offset;
+                    row.revision = ++revision;
+                }
+            refresh();
+        }
+        return { -before, table - before };
     }
     if (l.block.kind != ZCode || !l.text)
-        return false;
-    int key = int(l.block.first);
+        return { };
     double limit = 0;
     for (auto &[_, row] : cache)
         if (row.block.kind == ZCode && int(row.block.first) == key && row.text)
             limit = qMax(limit, row.text->maximumWidth() + row.codeInset + 16 - pageWidth());
+    range = { -horizontal.value(key), limit - horizontal.value(key) };
     double offset = qBound(0., horizontal.value(key) + dx, limit);
     if (offset == horizontal.value(key))
-        return limit > 0;
+        return range;
     horizontal[key] = offset;
     for (auto &[_, row] : cache)
         if (row.block.kind == ZCode && int(row.block.first) == key) {
@@ -366,7 +387,7 @@ bool Editor::scrollCode(int line, double dx)
             row.revision = ++revision;
         }
     refresh();
-    return true;
+    return range;
 }
 QRectF Editor::chevron(const LineLayout &l) const
 {
@@ -531,6 +552,13 @@ QSGNode *Editor::paintBlock(QSGNode *root, const LineLayout &l, int i)
         node->setColor(kind == ZCode ? look->ink3 : look->ink);
         node->addTextLayout(pos + l.label.origin, l.label.text.get());
         root->appendChildNode(node);
+    }
+    if (l.table() && tables.value(int(l.block.first)).overflow > 0) {
+        auto clip = new QSGClipNode;
+        clip->setIsRectangular(true);
+        clip->setClipRect(QRectF(pos, QSizeF(pageWidth(), l.height)));
+        root->appendChildNode(clip);
+        return clip;
     }
     if (kind == ZCode || kind == ZFence) {
         auto clip = new QSGClipNode;

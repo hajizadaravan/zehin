@@ -338,6 +338,18 @@
         <translation>Sürətli</translation>
     </message>
     <message>
+        <source>Scrolling</source>
+        <translation>Sürüşdürmə</translation>
+    </message>
+    <message>
+        <source>Smooth scrolling</source>
+        <translation>Hamar sürüşdürmə</translation>
+    </message>
+    <message>
+        <source>Scroll speed</source>
+        <translation>Sürüşdürmə sürəti</translation>
+    </message>
+    <message>
         <source>Window</source>
         <translation>Pəncərə</translation>
     </message>

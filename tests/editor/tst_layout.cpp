@@ -9,6 +9,84 @@ class LayoutTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void mouseWheel()
+    {
+        View v(QByteArray("one two three\n").repeated(300), 640, 400);
+        auto &e = v.editor;
+        auto turn = [&](int angle, int pixels = 0) {
+            QWheelEvent event({ 80, 140 }, {}, { 0, pixels }, { 0, angle },
+                Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&e, &event);
+        };
+        const auto *style = e.style();
+        const double notch = 5 * (style->bodySize * style->lineHeight + style->paragraphGap);
+        turn(-120);
+        QCOMPARE(e.contentY(), notch);
+        e.setProperty("scrollSpeed", 3.);
+        turn(-30);
+        QCOMPARE(e.contentY(), 1.75 * notch);
+        e.setProperty("wheelDuration", 120);
+        turn(120, -10);
+        QCOMPARE(e.contentY(), 1.75 * notch + 10);
+        if (QGuiApplication::styleHints()->accessibility()->motionPreference() == Qt::MotionPreference::ReducedMotion)
+            return;
+        e.setContentY(0);
+        e.setProperty("scrollSpeed", 1.);
+        turn(-120);
+        QVERIFY(e.contentY() > 0 && e.contentY() < notch);
+        turn(-120);
+        turn(-60);
+        QTRY_VERIFY(qFuzzyCompare(e.contentY(), 2.5 * notch));
+        turn(-120);
+        const auto before = e.contentY();
+        turn(120);
+        QVERIFY(e.contentY() < before);
+        QTRY_VERIFY(qFuzzyCompare(e.contentY(), before - notch));
+        turn(-120);
+        const auto point = QPoint(80, 140);
+        const auto at = e.hit(point);
+        QTest::mouseClick(&v.window, Qt::LeftButton, {}, point);
+        QCOMPARE(e.cursor().line, at.line);
+        const auto stopped = e.contentY();
+        QTest::qWait(160);
+        QCOMPARE(e.contentY(), stopped);
+        turn(-120);
+        e.showMatch(120, 0, 3);
+        const auto jump = e.contentY();
+        QTest::qWait(160);
+        QCOMPARE(e.contentY(), jump);
+        turn(-120);
+        e.setProperty("wheelDuration", 0);
+        const auto here = e.contentY();
+        turn(-120);
+        QCOMPARE(e.contentY(), here + notch);
+        QTest::qWait(160);
+        QCOMPARE(e.contentY(), here + notch);
+    }
+
+    void sidewaysWheel()
+    {
+        View v("x\n$$a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z$$\n"
+               "| a | b | c | d | e | f | g | h |\n|---|---|---|---|---|---|---|---|\n"
+               "| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |\n", 240, 450);
+        auto &e = v.editor;
+        e.setProperty("scrollSpeed", 0.5);
+        auto sideways = [&](int line) {
+            const auto point = e.cursorRect({ size_t(line), 2 }).center();
+            QWheelEvent event(point, {}, {}, { 0, -60 }, Qt::NoButton, Qt::ShiftModifier,
+                Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&e, &event);
+        };
+        const auto *style = e.style();
+        const double distance = 1.25 * (style->bodySize * style->lineHeight + style->paragraphGap);
+        sideways(1);
+        QCOMPARE(e.layout(1).formulas.first().scroll, distance);
+        sideways(2);
+        QCOMPARE(e.layout(2).parts.at(0).origin.x(), -distance);
+        QCOMPARE(e.layout(4).parts.at(0).origin.x(), -distance);
+        QVERIFY(!v.frame().isNull());
+    }
+
     void externalChangesOnBothSides()
     {
         QByteArray lines;

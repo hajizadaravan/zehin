@@ -51,16 +51,87 @@ class SettingsTest : public QObject
         {
             Settings settings(nullptr);
             settings.setProperty("density", 35);
+            settings.setProperty("smoothScrolling", false);
+            settings.setProperty("scrollSpeed", 2.5);
+            settings.setProperty("mathFace", "classic");
             QCOMPARE(settings.assign("newNote", Qt::Key_J, Qt::ControlModifier), "");
         }
         Settings settings(nullptr);
         QCOMPARE(settings.property("density").toInt(), 35);
         QCOMPARE(settings.shortcuts()["newNote"], "Ctrl+J");
+        QCOMPARE(settings.property("smoothScrolling"), false);
+        QCOMPARE(settings.property("scrollSpeed"), 2.5);
+        QCOMPARE(settings.property("mathFace"), "classic");
         settings.reset();
+        QCOMPARE(settings.property("smoothScrolling"), true);
+        QCOMPARE(settings.property("scrollSpeed"), 1.);
+        QCOMPARE(settings.property("mathFace"), "zehin");
         QFile file(path());
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(QJsonDocument::fromJson(file.readAll())["future"]["layout"].toInt(), 123);
         QCOMPARE(settings.property("density").toInt(), 30);
+    }
+
+    void wheelInListsAndPages()
+    {
+        Folder f;
+        for (int i = 0; i < 80; ++i)
+            f.write(QString("Note %1.md").arg(i));
+        Window win;
+        QVERIFY(win.workspace->openFolder(f.url()));
+        win.frame->resize(800, 490);
+        auto *settings = win.engine.singletonInstance<Settings *>("Zehin.App", "Settings");
+        settings->setProperty("animation", "none");
+        settings->setProperty("scrollSpeed", 2.);
+        QTest::qWait(100);
+        auto turn = [&](const char *name) {
+            auto *item = qobject_cast<QQuickItem *>(win.item(name));
+            const auto at = item->mapToScene(QPointF(24, 55));
+            QWheelEvent event(at, win.frame->mapToGlobal(at), {}, {0, -60}, Qt::NoButton,
+                              Qt::NoModifier, Qt::NoScrollPhase, false);
+            const auto y = item->property("contentY").toDouble();
+            QCoreApplication::sendEvent(win.frame, &event);
+            QCOMPARE(item->property("contentY").toDouble() - y, 5. * settings->property("density").toInt());
+        };
+        turn("folderTree");
+        win.frame->setProperty("mode", "settings");
+        win.item("settingsView")->setProperty("section", "appearance");
+        QTest::qWait(80);
+        turn("settingsForm");
+    }
+
+    void settingsPages()
+    {
+        if (qEnvironmentVariableIsEmpty("ZEHIN_PICTURES"))
+            return;
+        Folder f;
+        fillFolder(f);
+        Window win;
+        openSample(win, f);
+        auto *settings = win.engine.singletonInstance<Settings *>("Zehin.App", "Settings");
+        win.frame->setProperty("mode", "settings");
+        auto *page = win.item("settingsView");
+        auto *form = qobject_cast<QQuickItem *>(win.item("settingsForm"));
+        for (QString language : {"en", "az"})
+        {
+            settings->setProperty("language", language);
+            for (QString section : {"appearance", "text"})
+            {
+                page->setProperty("section", section);
+                for (auto size : {QSize(1440, 900), QSize(640, 400)})
+                {
+                    win.frame->resize(size);
+                    QTest::qWait(240);
+                    if (section == "appearance" && size.width() == 640)
+                    {
+                        auto *row = seek(form, "setting-smoothScrolling");
+                        QVERIFY(row);
+                        form->setProperty("contentY", row->mapToItem(form, QPointF()).y() - 80);
+                    }
+                    win.picture("settings-" + section + "-" + language);
+                }
+            }
+        }
     }
 
     void aboutShowsUpdates()
@@ -230,6 +301,8 @@ class SettingsTest : public QObject
         row("toolbar", false, "toolbar", "visible");
         row("statusBar", false, "frame", "statusVisible");
         row("titleButtons", "hidden", "frame", "windowButtons");
+        row("scrollSpeed", 2.5, "editor", "scrollSpeed");
+        row("smoothScrolling", false, "editor", "wheelDuration", 0);
         row("animation", "none", "style", "fast", 0);
         row("fontFamily", "mono", "look", "textFamily", "Martian Mono");
         row("mathFace", "classic", "look", "classicMath", true);

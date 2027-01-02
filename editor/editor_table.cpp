@@ -259,7 +259,11 @@ const Editor::Columns &Editor::columns(int first)
     }
     Columns columns;
     // The last column needs no room after it.
-    const double page = pageWidth() + columnGap;
+    // Keep a few letters visible in each column even on a narrow page.
+    const double page = qMax(pageWidth() + columnGap, n * (columnGap + 2.5 * look->bodySize));
+    columns.overflow = page - columnGap - pageWidth();
+    if (horizontal.contains(first))
+        horizontal[first] = qMin(horizontal[first], columns.overflow);
     QList<double> ample(n);
     double words = 0, natural = 0, full = 0, text = 0;
     for (int j = 0; j < n; ++j) {
@@ -317,7 +321,7 @@ void Editor::prepareTable(LineLayout &l, int i)
     const auto all = cells(l.source);
     const auto spans = doc->spans(i);
     const auto font = look->font(header ? 12.5 : look->bodySize - 1, header ? 500 : 450);
-    double x = 0, h = l.spacing;
+    double x = -horizontal.value(first), h = l.spacing;
     for (int j = 0; j < all.size() && j < columns.widths.size(); ++j) {
         auto &cell = l.parts[j];
         const bool active = i == shown && j == shownCell;
@@ -346,7 +350,7 @@ QRectF Editor::cellRect(ZPos p)
     const auto &widths = columns(first).widths;
     const int j = qMin(cellOf(p), int(widths.size()) - 1);
     const double x = l.parts.at(j).origin.x();
-    const double end = qMin(pageWidth(), x + widths[j] - columnGap);
+    const double end = x + widths[j] - columnGap;
     const double below = i == first + int(l.block.count) - 1 ? 15 : 1;
     return QRectF(left() + x - 8, y(i), end - x + 16, l.height - below);
 }

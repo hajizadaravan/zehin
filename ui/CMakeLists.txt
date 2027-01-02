@@ -7,7 +7,7 @@ qt_add_qml_module(zehin_ui
     STATIC
     NO_PLUGIN
     URI Zehin
-    SOURCES fonts.h
+    SOURCES fonts.h wheel.h
     QML_FILES
         Style.qml
         WindowFrame.qml
@@ -42,6 +42,7 @@ qt_add_qml_module(zehin_ui
         settings/Preview.qml
         settings/KeyboardPicture.qml
         settings/Swatches.qml
+        controls/ScrollWheel.qml
         controls/Label.qml
         controls/Marked.qml
         controls/Logo.qml

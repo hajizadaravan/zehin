@@ -32,6 +32,7 @@ Editor::Editor(QQuickItem *parent)
             it->second.revision = ++revision;
         update();
     });
+    connect(this, &Editor::wheelSettingsChanged, &wheel, &WheelMotion::stop);
     connect(this, &Editor::settingsChanged, this, [this] {
         if (!motion)
             settle();
@@ -114,6 +115,7 @@ double Editor::drop() const
 }
 void Editor::reset()
 {
+    wheel.stop();
     settle();
     int top = firstVisibleLine();
     double offset = scroll - header - heights.top(top);
@@ -148,6 +150,7 @@ void Editor::setContentY(double y)
     y = std::clamp(y, 0., qMax(0., contentHeight() - height()));
     if (scroll == y)
         return;
+    wheel.interrupt();
     scroll = y;
     emit contentYChanged();
     refresh();
@@ -232,6 +235,7 @@ ZPos Editor::valid(ZPos p) const
 }
 void Editor::select(ZPos a, ZPos c)
 {
+    wheel.stop();
     if (!doc)
         return;
     finishComposition();
@@ -274,6 +278,7 @@ void Editor::show(int line)
 }
 void Editor::documentChanged(ZChange c)
 {
+    wheel.stop();
     settle();
     int top = firstVisibleLine();
     double offset = scroll - header - heights.top(top);
@@ -555,7 +560,15 @@ void Editor::reveal()
     if (doc && doc->block(int(caret.line)).kind == ZCode) {
         const double min = left() + layout(int(caret.line)).codeInset;
         const double max = left() + pageWidth() - 14;
-        scrollCode(int(caret.line), box.x() - qBound(min, box.x(), qMax(min, max)));
+        scrollLine(int(caret.line), box.x() - qBound(min, box.x(), qMax(min, max)));
+    } else if (doc && !held && isRow(int(caret.line)) && layout(int(caret.line)).table()
+        && columns(int(doc->block(int(caret.line)).first)).overflow > 0) {
+        // Keep the whole active cell in reach when tabbing across a wide table.
+        const auto cell = cellRect(caret).adjusted(8, 0, -8, 0);
+        const double x = cell.width() > pageWidth() ? box.x()
+            : cell.left() < left() ? cell.left() : cell.right();
+        if (x < left() || x > left() + pageWidth())
+            scrollLine(int(caret.line), x - qBound(left(), x, left() + pageWidth()));
     }
     // While the mouse selects, only its own way past the edge moves the page.
     if (held)
@@ -852,19 +865,28 @@ QSGNode *Editor::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 }
 void Editor::wheelEvent(QWheelEvent *event)
 {
-    const auto delta = event->pixelDelta();
-    if (doc
-        && (delta.x() || event->angleDelta().x() || event->modifiers().testFlag(Qt::ShiftModifier))) {
+    const auto pixels = event->pixelDelta();
+    const auto angle = event->angleDelta();
+    const int duration = pixels.isNull() ? wheelDuration : 0;
+    if (!pixels.isNull())
+        wheel.stop();
+    // One notch is 120 eighths of a degree, or five lines.
+    const double unit = estimate() * scrollSpeed / 24.;
+    if (doc && (pixels.x() || angle.x() || event->modifiers().testFlag(Qt::ShiftModifier))) {
         const int line = heights.at(event->position().y() + scroll - header);
-        double x = delta.isNull() ? event->angleDelta().x() / 2. : delta.x();
-        if (x == 0)
-            x = delta.isNull() ? event->angleDelta().y() / 2. : delta.y();
-        if (scrollCode(line, -x)) {
+        const double x = event->position().x() - left();
+        const auto range = scrollLine(line, 0, x);
+        if (range.low < range.high) {
+            const auto delta = pixels.isNull() ? angle : pixels;
+            const double distance = (delta.x() ? delta.x() : delta.y()) * (pixels.isNull() ? unit : 1);
+            wheel.move(window(), duration, line, -distance, range.low, range.high,
+                [this, line, x](double dx) { scrollLine(line, dx, x); });
             event->accept();
             return;
         }
     }
-    double distance = delta.isNull() ? event->angleDelta().y() * estimate() / 40. : delta.y();
-    setContentY(scroll - distance);
+    const double distance = pixels.isNull() ? angle.y() * unit : pixels.y();
+    wheel.move(window(), duration, -1, -distance, -scroll,
+        qMax(0., contentHeight() - height()) - scroll, [this](double dy) { setContentY(scroll + dy); });
     event->accept();
 }

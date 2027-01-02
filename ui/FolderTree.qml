@@ -9,6 +9,7 @@ import Zehin.App
 
 ListView {
     id: tree
+    ScrollWheel { view: tree }
     objectName: "folderTree"
     readonly property bool inNewTab: !Settings.sameTab
     signal selected()

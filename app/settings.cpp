@@ -114,6 +114,8 @@ bool valid(const QString &name, const QJsonValue &value, const QJsonValue &fallb
         return n >= 200 && n <= 300 && n == int(n);
     if (name == "bodySize")
         return n >= 13 && n <= 21 && n == int(n);
+    if (name == "scrollSpeed")
+        return n >= 0.5 && n <= 3;
     if (name == "lineHeight")
         return n >= 1.4 && n <= 1.95;
     if (name == "lineWidth")

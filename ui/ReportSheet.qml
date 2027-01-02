@@ -44,6 +44,7 @@ Sheet {
             radius: Style.smallRadius
             Flickable {
                 id: page
+                ScrollWheel { view: page }
                 objectName: "reportPage"
                 anchors.fill: parent
                 anchors.margins: Style.toastPadding

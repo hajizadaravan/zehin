@@ -58,6 +58,7 @@ Item {
         }
         ListView {
             id: list
+            ScrollWheel { view: list; horizontal: true }
             objectName: "tabs"
             Layout.fillWidth: true
             Layout.preferredWidth: Math.max(contentWidth,0)
@@ -80,14 +81,6 @@ Item {
             // Tabs that are opening or closing.
             property int turning: 0
             onContentWidthChanged: if (turning) positionViewAtIndex(currentIndex,ListView.Contain)
-            WheelHandler {
-                orientation: Qt.Vertical
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => {
-                    const end = list.originX + Math.max(0,list.contentWidth - list.width)
-                    list.contentX = Math.max(list.originX,Math.min(end,list.contentX - event.angleDelta.y / 2))
-                }
-            }
             delegate: Rectangle {
                 id: tab
                 required property int index

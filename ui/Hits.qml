@@ -9,6 +9,7 @@ import Zehin.App
 // Notes, and under each of them the lines that were found in it.
 ListView {
     id: hits
+    ScrollWheel { view: hits }
     property bool onPage: false
     signal opened()
     // Above the first row.

@@ -100,6 +100,8 @@ All of them can be changed in Settings, under Shortcuts. The picture beside them
 
 Tabs, folders, menus and pages slide into place. Nothing waits for it: you can click and type at once. To keep everything still, open Settings, Appearance and turn off **Animations**. Under it, **Speed** makes them twice as fast.
 
+Under **Scrolling**, use **Scroll speed** to change how far the mouse wheel moves notes, lists and pages. At 1× each notch moves five lines. Hold Shift to move sideways in a wide table or formula. Turn off **Smooth scrolling** for an immediate jump. A touchpad that reports movement in pixels keeps its usual speed.
+
 ## Updates
 
 Open **Settings → About** to see the version and check GitHub for a newer one. **Install update** downloads the release, checks its signature and installs it in the background. **Restart Zehin** then saves your writing and opens the new version. You can also keep writing: the next time you open Zehin, it is the new one. If you see **View release**, follow the instructions on the release page.

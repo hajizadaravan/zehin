@@ -6,6 +6,8 @@
 // The note is copied first, and settings, tabs and drafts go to a temporary folder.
 
 #include "editor.h"
+#include "settings.h"
+#include <QWheelEvent>
 #include "memory.h"
 #include "tabs.h"
 #include "workspace.h"
@@ -195,14 +197,28 @@ int main(int argc, char *argv[])
     result["letterShown"] = spread(late);
     result["longestBlock"] = round1(blocked);
 
+    const bool wheel = qEnvironmentVariableIsSet("ZEHIN_BENCH_WHEEL");
+    if (wheel) {
+        auto *settings = engine.singletonInstance<Settings *>("Zehin.App", "Settings");
+        settings->setProperty("scrollSpeed", 3.);
+        settings->setProperty("bodySize", 21);
+    }
     editor->setContentY(0);
     wait(200);
     const double hz = frame->screen()->refreshRate();
+    int steps = 0;
     bool moving = true;
     QObject::connect(frame, &QQuickWindow::afterAnimating, frame, [&] {
         if (moving)
         {
-            editor->setContentY(editor->contentY() + 24);
+            if (!wheel)
+                editor->setContentY(editor->contentY() + 24);
+            else if (steps++ % 16 == 0)
+            {
+                QWheelEvent event({100, 100}, {}, {}, {0, -120}, Qt::NoButton,
+                                  Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(editor, &event);
+            }
             frame->update();
         }
     });
@@ -237,6 +253,8 @@ int main(int argc, char *argv[])
                                    {"dropped", dropped},
                                    {"work", round1(spent / std::max<qsizetype>(1, frames.size()))},
                                    {"gap", spread(gaps)}};
+    if (wheel)
+        result["wheelDistance"] = editor->contentY();
     result["memoryAfter"] = round1(memory());
     fputs(QJsonDocument(result).toJson(), stdout);
     workspace->finish();
