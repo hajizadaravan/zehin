@@ -4,6 +4,7 @@
 
 #pragma once
 #include <QColor>
+#include "formula.h"
 #include <QFont>
 #include <QtQml/qqmlregistration.h>
 #include <QObject>
@@ -27,6 +28,7 @@ class EditorStyle : public QObject
     Q_PROPERTY(QColor amber MEMBER amber NOTIFY changed)
     Q_PROPERTY(QColor violet MEMBER violet NOTIFY changed)
     Q_PROPERTY(QColor red MEMBER red NOTIFY changed)
+    Q_PROPERTY(bool classicMath MEMBER classicMath NOTIFY changed)
     Q_PROPERTY(QString textFamily MEMBER textFamily NOTIFY changed)
     Q_PROPERTY(QString codeFamily MEMBER codeFamily NOTIFY changed)
     Q_PROPERTY(int bodySize MEMBER bodySize NOTIFY changed)
@@ -42,6 +44,9 @@ public:
         selection{ "#a4dcf3" };
     QColor blue{ "#0079ad" }, green{ "#1a7f4b" }, amber{ "#8f6000" }, violet{ "#6b4fc4" }, red{ "#b8004c" };
     QString textFamily = "Archivo", codeFamily = "Martian Mono";
+    bool classicMath = false;
+    mutable FormulaCache formulas;
+    double ratio = 1;
     int bodySize = 16;
     double lineHeight = 1.65;
     int lineWidth = 620, paragraphGap = 6, headingWidth = 112;

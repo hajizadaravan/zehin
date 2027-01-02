@@ -1965,6 +1965,14 @@
         <translation>Bərabər enli</translation>
     </message>
     <message>
+        <source>Formulas</source>
+        <translation>Düsturlar</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Klassik</translation>
+    </message>
+    <message>
         <source>Size</source>
         <translation>Ölçü</translation>
     </message>

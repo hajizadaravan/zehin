@@ -11,6 +11,21 @@
 extern "C" {
 #endif
 
+// Formula commands and their font names are borrowed only during the callback.
+typedef struct {
+    double width, above, below;
+} ZMathSize;
+enum ZMathKind { ZGlyph, ZMathRule, ZRectangle, ZPath, ZMove, ZLine, ZQuad, ZCubic, ZClose };
+typedef struct {
+    uint32_t kind, code;
+    const uint8_t *font;
+    size_t length;
+    double values[6];
+    float rgba[4];
+} ZMathOp;
+bool z_formula(const uint8_t *, size_t, bool, void *, bool (*)(void *, uint32_t, ZMathSize *),
+    bool (*)(void *, const ZMathOp *), ZMathSize *);
+
 // Each handle has one owner. Copy borrowed results before the next call on it.
 // Text is UTF-8, lengths are bytes, columns count UTF-16 units.
 typedef struct ZNote ZNote;
@@ -23,7 +38,7 @@ typedef struct { size_t line, col; } ZPos;
 typedef struct { size_t first, removed, added; ZPos cursor; } ZChange;
 // `quote` is set for a line in a quote, `kind` then says what is in it. In a
 // callout, `first` and `count` are the lines of the whole box.
-typedef struct { uint8_t kind, level; bool checked, quote; uint8_t callout, fold; uint32_t prefix, first, count; } ZBlock;
+typedef struct { uint8_t kind, level; bool checked, quote; uint8_t callout, fold; uint32_t prefix, first, count, mathFirst, mathCount; } ZBlock;
 // The values are separated by line breaks. `line` holds the last of them.
 typedef struct { ZText name, values; uint32_t line; bool list; } ZProperty;
 typedef struct { uint32_t from, to; uint16_t style; } ZSpan;
@@ -37,7 +52,7 @@ typedef struct { ZText text; bool ok; } ZAnswer;
 enum ZKind { ZTextBlock, ZHeading, ZBullet, ZNumber, ZTask, ZQuote, ZFence, ZCode, ZRule, ZTable, ZImage, ZMeta };
 enum ZCallout { ZNoCallout, ZNoteBox, ZAbstract, ZInfo, ZTodo, ZTip, ZImportant, ZSuccess, ZQuestion, ZWarning, ZFailure, ZDanger, ZBug, ZExample, ZQuoteBox };
 enum ZFold { ZNoFold, ZOpen, ZClosed };
-enum ZStyle { ZMarker=1, ZBold=2, ZItalic=4, ZStrike=8, ZHighlight=16, ZInlineCode=32, ZLink=64, ZTag=128 };
+enum ZStyle { ZMarker=1, ZBold=2, ZItalic=4, ZStrike=8, ZHighlight=16, ZInlineCode=32, ZLink=64, ZTag=128, ZMath=256, ZDisplay=512 };
 enum ZResult { ZError, ZSame, ZMerged, ZConflict, ZMissing, ZPending };
 enum ZName { ZValid, ZEmpty, ZReserved, ZTaken };
 
@@ -58,6 +73,8 @@ void z_note_prepare_for_editing(ZNote *);
 size_t z_note_line_count(const ZNote *);
 ZText z_note_line(const ZNote *, size_t);
 ZText z_note_slice(ZNote *, ZPos, ZPos);
+void z_excerpt(ZText, ZText heading, void *, void (*)(void *, ZText, ZSpans));
+void z_math_ranges(ZText, void *, void (*)(void *, uint32_t, uint32_t));
 ZBlock z_note_block(const ZNote *, size_t);
 ZSpans z_note_spans(ZNote *, size_t);
 // Where the link at this place leads, or an empty target. `wiki` if it names a

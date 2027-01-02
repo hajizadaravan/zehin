@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "editor.h"
+#include "text.h"
 #include <QFontMetricsF>
 #include <QRegularExpression>
 #include <cmath>
@@ -23,6 +24,12 @@ struct Cell {
 QList<Cell> cells(const QString &s)
 {
     QList<Cell> result;
+    QList<std::pair<int,int>> math;
+    if (s.contains('$'))
+        z_math_ranges(view(s.toUtf8()), &math, [](void *context, uint32_t from, uint32_t to) {
+            static_cast<QList<std::pair<int,int>> *>(context)->append({ int(from), int(to) });
+        });
+    int current = 0;
     bool escaped = false;
     int start = 0;
     while (start < s.size() && s[start].isSpace())
@@ -31,7 +38,10 @@ QList<Cell> cells(const QString &s)
         ++start;
     for (int i = start; i <= s.size(); ++i) {
         const bool closed = i < s.size();
-        const bool text = escaped || (closed && s[i] != '|');
+        while (current < math.size() && i >= math[current].second)
+            ++current;
+        const bool text = escaped || (closed && s[i] != '|')
+            || (current < math.size() && i >= math[current].first);
         escaped = closed && s[i] == '\\' && !escaped;
         if (closed && text)
             continue;
@@ -317,7 +327,8 @@ void Editor::prepareTable(LineLayout &l, int i)
             to = qMax(to, int(caret.col));
         cell.origin = { x, top };
         cell.start = all[j].from;
-        Shown shown(l.source, spans, cell.start, to, font, *look, active);
+        Shown shown(l.source, spans, cell.start, to, font, *look, active, false, qMax(1., columns.widths[j] - columnGap));
+        cell.formulas = std::move(shown.formulas);
         if (active && !composition.isEmpty())
             shown.compose(composition, int(caret.col));
         cell.toSource = std::move(shown.toSource);

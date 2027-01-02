@@ -47,7 +47,7 @@ Copy-Item build\zehin.exe $package
 Copy-Item "$ssl\bin\libcrypto-3-x64.dll" $package
 Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC143.CRT\*.dll" $package
 windeployqt --release --no-compiler-runtime --no-translations --qmldir ui "$package\zehin.exe"
-Copy-Item LICENSE,app\crates.txt,ui\fonts\*-OFL.txt,packaging\windows\libraries.txt "$package\licenses"
+Copy-Item LICENSE,app\crates.txt,app\licenses\math.txt,ui\fonts\*-OFL.txt,packaging\windows\libraries.txt "$package\licenses"
 Copy-Item packaging\windows\licenses\*.txt "$package\licenses"
 if (!(Test-Path "$package\tls\qschannelbackend.dll")) { throw 'Windows TLS plugin missing' }
 

@@ -90,6 +90,8 @@ pub mod style {
     pub const CODE: u16 = 32;
     pub const LINK: u16 = 64;
     pub const TAG: u16 = 128;
+    pub const MATH: u16 = 256;
+    pub const DISPLAY: u16 = 512;
 }
 use style::*;
 
@@ -255,14 +257,176 @@ fn fence(s: &str) -> Option<(char, usize)> {
     (n >= 3 && (ch != '`' || !rest.contains(ch))).then_some((ch, n))
 }
 
+/// Source byte ranges including both delimiters. A math atom shields its
+/// contents from emphasis, link and table parsing.
+pub fn math_ranges(s: &str) -> Vec<Range<usize>> {
+    if !s.contains('$') {
+        return vec![];
+    }
+    let mut excluded = addresses(s);
+    if s.contains('`') {
+        for (event, range) in Parser::new(s).into_offset_iter() {
+            if matches!(event, Event::Code(_)) {
+                excluded.push(range);
+            }
+        }
+        excluded.sort_by_key(|r| r.start);
+    }
+    let mut spans = Vec::new();
+    let mut open = None;
+    let mut skip = 0;
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        while skip < excluded.len() && excluded[skip].end <= i {
+            skip += 1;
+        }
+        if let Some(r) = excluded.get(skip)
+            && r.start <= i
+        {
+            open = None;
+            i = r.end;
+            continue;
+        }
+        match bytes[i] {
+            b'\\' => {
+                i += 2;
+                continue;
+            }
+            b'$' => {}
+            _ => {
+                i += 1;
+                continue;
+            }
+        }
+        let start = i;
+        while i < bytes.len() && bytes[i] == b'$' {
+            i += 1;
+        }
+        let n = i - start;
+        if n > 2 {
+            open = None;
+            continue;
+        }
+        let before = &s[..start];
+        let after = &s[i..];
+        if let Some((from, width)) = open
+            && n == width
+            && start > from + n
+            && (n == 2
+                || (!before.ends_with(char::is_whitespace)
+                    && !after.starts_with(|c: char| c.is_ascii_digit())))
+        {
+            spans.push(from..i);
+            open = None;
+            continue;
+        }
+        if n == 2 || (!after.starts_with(char::is_whitespace) && !after.is_empty()) {
+            open = Some((start, n));
+        }
+    }
+    spans
+}
+
+fn display_body(s: &str, block: Block) -> &str {
+    let offset = byte_at(s, block.prefix as usize);
+    s[offset..].trim()
+}
+
+impl Markdown {
+    // Only unmatched display delimiters can join several lines. Keep
+    // their row numbers separately so ordinary keystrokes do not scan
+    // a long file for a closing dollar.
+    fn update_displays(&mut self, lines: &[Line], first: usize, removed: usize, added: usize) {
+        let changes = first..first + added;
+        let mut dirty = false;
+        self.delimiters.retain_mut(|line| {
+            if *line < first {
+                return true;
+            }
+            if *line < first + removed {
+                dirty = true;
+                return false;
+            }
+            if added != removed {
+                *line = *line - removed + added;
+                dirty = true;
+            }
+            true
+        });
+        for i in changes.clone() {
+            let s = lines[i].text.trim();
+            if s.contains("$$") && s.match_indices("$$").count() == 1 {
+                self.delimiters.push(i);
+                dirty = true;
+            }
+        }
+        if self.delimiters.is_empty() {
+            self.displays.clear();
+            return;
+        }
+        if dirty {
+            self.delimiters.sort_unstable();
+        }
+        self.displays.clear();
+        let mut open = None;
+        for &i in &self.delimiters {
+            let b = self.rows[i].block;
+            if matches!(b.kind, Kind::Code | Kind::Fence | Kind::Meta | Kind::Table) {
+                open = None;
+                continue;
+            }
+            let s = display_body(&lines[i].text, b);
+            if let Some(first) = open.take()
+                && s.ends_with("$$")
+                && !s.ends_with(r"\$$")
+                && i - first <= 256
+            {
+                let rows = &self.rows[first..=i];
+                if rows.iter().all(|r| {
+                    r.block.quote == b.quote
+                        && !matches!(
+                            r.block.kind,
+                            Kind::Code | Kind::Fence | Kind::Meta | Kind::Table
+                        )
+                }) {
+                    self.displays.push(first..i + 1);
+                    continue;
+                }
+            }
+            if s.starts_with("$$") {
+                open = Some(i);
+            }
+        }
+    }
+}
+
+impl Document {
+    pub fn display_math(&self, line: usize) -> Range<usize> {
+        let all = &self.markdown.displays;
+        let i = all.partition_point(|r| r.end <= line);
+        all.get(i)
+            .filter(|r| r.contains(&line))
+            .cloned()
+            .unwrap_or_default()
+    }
+}
+
 fn cells(s: &str) -> impl Iterator<Item = &str> {
     let s = s.trim();
     let s = s.strip_prefix('|').unwrap_or(s);
     let mut escaped = false;
+    let math = math_ranges(s);
+    let mut at = 0;
+    let mut index = 0;
     s.strip_suffix('|')
         .unwrap_or(s)
-        .split(move |c| {
-            let split = c == '|' && !escaped;
+        .split(move |c: char| {
+            while index < math.len() && math[index].end <= at {
+                index += 1;
+            }
+            let split = c == '|' && !escaped && !math.get(index).is_some_and(|m| m.contains(&at));
+            at += c.len_utf8();
             escaped = c == '\\' && !escaped;
             split
         })
@@ -333,6 +497,8 @@ impl Row {
 #[derive(Default)]
 pub(crate) struct Markdown {
     rows: Vec<Row>,
+    delimiters: Vec<usize>,
+    displays: Vec<Range<usize>>,
     // Includes every cached row. Only rows in pending may still need counting.
     total: Cell<usize>,
     pending: Cell<Range<usize>>,
@@ -396,6 +562,7 @@ impl Markdown {
             }
             i += b.count as usize;
         }
+        self.update_displays(lines, first, removed, added);
         let pending = self.pending.get_mut();
         if pending.start == pending.end {
             *pending = changed;
@@ -619,12 +786,30 @@ fn inline_flags(s: &str, b: Block) -> Vec<u16> {
     }
     let mut flags = vec![0; s.len()];
     flags[..offset].fill(MARKER);
-    inline(&s[offset..], &mut flags[offset..]);
+    let body = &s[offset..];
+    let math = math_ranges(body);
+    if math.is_empty() {
+        inline(body, &mut flags[offset..]);
+    } else {
+        let mut plain = body.to_owned();
+        for range in &math {
+            plain.replace_range(range.clone(), &"x".repeat(range.len()));
+        }
+        inline(&plain, &mut flags[offset..]);
+        for range in math {
+            let style = if body[range.clone()].starts_with("$$") {
+                DISPLAY
+            } else {
+                MATH
+            };
+            flags[offset..][range].fill(style);
+        }
+    }
     if b.kind == Kind::Table {
         // A bar that belongs to the text, not to the table.
         let mut escaped = false;
         for (at, c) in s.char_indices() {
-            if c == '|' && escaped {
+            if c == '|' && escaped && flags[at] & (MATH | DISPLAY) == 0 {
                 flags[at - 1] |= MARKER;
             }
             escaped = c == '\\' && !escaped;

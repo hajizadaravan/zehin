@@ -10,10 +10,21 @@
 #include <map>
 #include <QImage>
 
+struct FormulaSlot {
+    int at, from, to;
+    FormulaImage picture;
+    QRectF box;
+    double scroll = 0;
+    double overflow() const { return qMax(0., picture.image.deviceIndependentSize().width() - box.width()); }
+};
+
 // One shaped run of wrapped text. Very long paragraphs keep a sparse set
 // of these, indexed by chunk. The source offsets stay paragraph-relative.
 struct TextPart {
     std::unique_ptr<QTextLayout> text;
+    QList<FormulaSlot> formulas;
+    int rowAt(double y, double spacing) const;
+    int columnAt(QPointF point, double spacing, bool selecting) const;
     QPointF origin;
     double height = 0;
     int start = 0;
@@ -29,11 +40,13 @@ struct TextPart {
 
 // A piece of a line the way it is shown, with hidden signs left out.
 struct Shown {
+    QList<FormulaSlot> formulas;
     QString text;
     QList<QTextLayout::FormatRange> formats;
     std::vector<int> toSource;
     Shown(const QString &source, const QList<ZSpan> &spans, int from, int to, const QFont &font,
-        const EditorStyle &style, bool signs, bool boxed = false);
+        const EditorStyle &style, bool signs, bool boxed = false, double width = 0,
+        const QString &display = { });
     // Puts in what an input method is writing.
     void compose(const QString &composition, int at);
 };
@@ -59,6 +72,7 @@ struct LineLayout : TextPart {
     // The front matter as names and values. `parts` holds them in turn, and
     // each knows the line it comes from.
     bool strip = false;
+    QString includedNote;
     struct Target {
         int part, from, to;
         QString text;

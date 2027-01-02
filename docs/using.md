@@ -28,6 +28,20 @@ There is no save button. A note is saved half a second after you stop typing, an
 
 A quote that starts with `[!note]` is a box with a coloured edge and a sign of its own. The other kinds are `important`, `tip`, `info`, `todo`, `summary`, `done`, `question`, `warning`, `failure`, `danger`, `bug`, `example` and `quote`. Lists, tasks and headings work inside it. With a minus or a plus after the bracket, `[!note]-`, it can be folded: click the arrow, or press Ctrl+Enter on its first line. The minus means that it starts out folded.
 
+### Formulas
+
+Write LaTeX between single dollar signs for a formula in a sentence, as in `$x^2 + y^2$`. Put double dollar signs around a formula to give it more room. You can put them on separate lines.
+
+```
+$$
+\int_0^1 x^2\,dx = \frac{1}{3}
+$$
+```
+
+Click a formula to edit it. Move the cursor away to see it typeset again. Copying keeps the LaTeX and the dollar signs. Use Shift and the mouse wheel to pan a wide formula. For a literal dollar sign, type `\$`. A formula Zehin cannot draw stays visible as source with a dotted underline.
+
+A line such as `![[Lesson]]` shows a short preview of that note, including its formulas. Click the preview to open the note. Use `![[Lesson#Example]]` to start at a heading.
+
 ### Links
 
 Click a link to open it. On the line with the cursor, where the signs are visible, a click puts the cursor into the link instead; hold Ctrl to open it from there.

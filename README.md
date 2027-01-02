@@ -209,7 +209,7 @@ These notes are conversations in English, so with your own it may come out diffe
 
 | Works today | Comes next, in this order |
 |---|---|
-| Headings, lists, tasks, quotes, code, images, and boxes that fold | Who wrote what, shown in the app |
+| Headings, lists, tasks, quotes, code, images, [LaTeX formulas](docs/using.md#formulas) and boxes that fold | Who wrote what, shown in the app |
 | Tables you edit in their cells, links to notes and websites, a reading mode | A sign at an old note when a new one contradicts it |
 | Search in all notes, links to a note, daily notes | Tags, templates, a graph, one list of the tasks from all notes |
 | Folders, tabs, a trash, properties at the top of a note | Free encrypted sync between your own computers |

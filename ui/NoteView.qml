@@ -118,6 +118,7 @@ Item {
                 amber: Style.amber
                 violet: Style.violet
                 red: Style.bad
+                classicMath: Settings.mathFace === "classic"
                 textFamily: Settings.fontFamily === "mono" ? Style.codeFamily
                           : Settings.fontFamily === "system" ? Settings.systemFont() : Style.textFamily
                 codeFamily: Style.codeFamily

@@ -232,6 +232,7 @@ class SettingsTest : public QObject
         row("titleButtons", "hidden", "frame", "windowButtons");
         row("animation", "none", "style", "fast", 0);
         row("fontFamily", "mono", "look", "textFamily", "Martian Mono");
+        row("mathFace", "classic", "look", "classicMath", true);
         row("bodySize", 20, "look", "bodySize");
         row("lineHeight", 1.8, "look", "lineHeight");
         row("lineWidth", 740, "look", "lineWidth");

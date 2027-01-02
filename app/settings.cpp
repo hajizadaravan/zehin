@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "settings.h"
+#include "formula.h"
 #include "workspace.h"
 #include <QDesktopServices>
 #include <QFontDatabase>
@@ -95,6 +96,7 @@ bool valid(const QString &name, const QJsonValue &value, const QJsonValue &fallb
         {"palette", {"ink", "bloom", "grey", "contrast", "system"}},
         {"titleButtons", {"system", "right", "left", "hidden"}},
         {"animation", {"full", "short", "none"}},
+        {"mathFace", {"zehin", "classic"}},
         {"fontFamily", {"archivo", "system", "mono"}},
         {"headings", {"wide", "normal", "narrow"}},
         {"markers", {"cursor", "always"}},
@@ -331,10 +333,19 @@ void Settings::showSource()
         emit failed(tr("The page with the source code could not be opened."));
 }
 
+bool Settings::mathFaces() const
+{
+    return FormulaCache::hasZehinFace();
+}
+
 QString Settings::licenses() const
 {
     QFile file(":/licenses/crates.txt");
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    return QString::fromUtf8(file.readAll());
+    auto list = QString::fromUtf8(file.readAll());
+    QFile math(":/licenses/math.txt");
+    if (math.open(QIODevice::ReadOnly))
+        list += "\n" + QString::fromUtf8(math.readAll());
+    return list;
 }

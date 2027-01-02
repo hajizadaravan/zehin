@@ -129,6 +129,7 @@ protected:
     void mouseUngrabEvent() override;
     void hoverMoveEvent(QHoverEvent *) override;
 
+    void itemChange(ItemChange, const ItemChangeData &) override;
     void geometryChange(const QRectF &, const QRectF &) override;
     void updatePolish() override;
     QSGNode *updatePaintNode(QSGNode *, UpdatePaintNodeData *) override;
@@ -176,6 +177,8 @@ private:
     void finishComposition();
 
     struct Picture {
+        struct Row { QString text; QList<ZSpan> spans; };
+        QList<Row> excerpt;
         QImage pixels;
         bool worker = false;
     };

@@ -5,6 +5,7 @@
 //! The caller owns each handle and serializes access to it. ZText inputs are
 //! valid UTF-8 for the duration of the call. Copy returned data before calling
 //! into the same handle again. Watch callbacks run on the watcher thread.
+mod math;
 use std::{
     cell::RefCell,
     ffi::c_void,
@@ -120,6 +121,8 @@ pub struct ZBlock {
     prefix: u32,
     first: u32,
     count: u32,
+    math_first: u32,
+    math_count: u32,
 }
 #[repr(C)]
 pub struct ZSpan {
@@ -180,6 +183,7 @@ pub extern "C" fn z_note_block(n: &ZNote, i: usize) -> ZBlock {
         return ZBlock::default();
     }
     let b = n.inner.document().block(i);
+    let group = n.inner.document().display_math(i);
     ZBlock {
         kind: b.kind as u8,
         level: b.level,
@@ -190,6 +194,8 @@ pub extern "C" fn z_note_block(n: &ZNote, i: usize) -> ZBlock {
         prefix: b.prefix,
         first: b.first,
         count: b.count,
+        math_first: group.start as u32,
+        math_count: group.len() as u32,
     }
 }
 #[unsafe(no_mangle)]

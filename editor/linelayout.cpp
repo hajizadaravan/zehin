@@ -20,6 +20,35 @@ QFont EditorStyle::font(double size, int weight, int width, bool mono) const
     return f;
 }
 
+int TextPart::rowAt(double y, double spacing) const
+{
+    const int last = text->lineCount() - 1;
+    if (formulas.isEmpty())
+        return qBound(0, int(y / spacing), last);
+    int lo = 0, hi = last;
+    while (lo < hi) {
+        const int mid = (lo + hi + 1) / 2;
+        const auto next = text->lineAt(mid);
+        const auto before = text->lineAt(mid - 1);
+        if (y < (before.y() + before.height() + next.y()) / 2)
+            hi = mid - 1;
+        else
+            lo = mid;
+    }
+    return lo;
+}
+
+int TextPart::columnAt(QPointF point, double spacing, bool selecting) const
+{
+    for (const auto &slot : formulas)
+        if (slot.box.contains(point)) {
+            if (selecting)
+                return point.x() < slot.box.center().x() ? slot.from : slot.to;
+            return slot.from + 1;
+        }
+    return sourceColumn(text->lineAt(rowAt(point.y(), spacing)).xToCursor(point.x()));
+}
+
 void TextPart::shape(QString string, const QFont &font, double width, double spacing,
     const QList<QTextLayout::FormatRange> &formats, bool wrap, Qt::Alignment alignment, double tab,
     Qt::LayoutDirection direction)
@@ -39,19 +68,33 @@ void TextPart::shape(QString string, const QFont &font, double width, double spa
     text->setCacheEnabled(true);
     text->beginLayout();
     height = 0;
+    int next = 0;
     for (;;) {
         auto row = text->createLine();
         if (!row.isValid())
             break;
         row.setLineWidth(qMax(1., width));
-        row.setPosition({ 0, height + (spacing - row.height()) / 2 });
-        height += spacing;
+        double above = row.ascent() + (spacing - row.height()) / 2;
+        double below = spacing - above;
+        const int first = next;
+        while (next < formulas.size() && formulas[next].at < row.textStart() + row.textLength()) {
+            const auto &picture = formulas[next++].picture;
+            above = qMax(above, picture.baseline);
+            below = qMax(below, picture.image.deviceIndependentSize().height() - picture.baseline);
+        }
+        row.setPosition({ 0, height + above - row.ascent() });
+        for (int k = first; k < next; ++k) {
+            auto &slot = formulas[k];
+            const double x = qMin(row.cursorToX(slot.at), row.cursorToX(slot.at, QTextLine::Trailing));
+            slot.box.moveTo(x, height + above - slot.picture.baseline);
+        }
+        height += above + below;
     }
     text->endLayout();
 }
 
 Shown::Shown(const QString &source, const QList<ZSpan> &spans, int from, int to, const QFont &font,
-    const EditorStyle &s, bool signs, bool boxed)
+    const EditorStyle &s, bool signs, bool boxed, double width, const QString &display)
 {
     int last = from;
     auto append = [&](int end) {
@@ -71,6 +114,32 @@ Shown::Shown(const QString &source, const QList<ZSpan> &spans, int from, int to,
             continue;
         }
         QTextCharFormat f;
+        if ((flags & (ZMath | ZDisplay)) && !signs && width > 0) {
+            const int delimiter = flags & ZDisplay ? 2 : 1;
+            const auto tex = display.isNull()
+                ? source.mid(first + delimiter, end - first - 2 * delimiter)
+                : display;
+            auto image = s.formulas.get(tex, delimiter == 2, font, s.ink, s.ratio, s.classicMath);
+            if (image.image.isNull()) {
+                f.setUnderlineStyle(QTextCharFormat::DotLine);
+                f.setUnderlineColor(s.ink3);
+            } else {
+                // A single nonbreaking space gives Qt an indivisible advance.
+                // Its two cursor stops bracket the entire source range.
+                const auto size = image.image.deviceIndependentSize();
+                const double advance = qMin(width, size.width());
+                const int at = int(text.size());
+                formulas.append({ at, first, end, image, { 0, 0, advance, size.height() } });
+                const QChar space(0xa0);
+                f.setFontLetterSpacingType(QFont::AbsoluteSpacing);
+                f.setFontLetterSpacing(advance - QFontMetricsF(font).horizontalAdvance(space));
+                formats.append({ at, 1, f });
+                text += space;
+                toSource.push_back(first);
+                last = end;
+                continue;
+            }
+        }
         if (flags & ZMarker)
             f.setForeground(s.ink3);
         if (flags & ZBold) {
@@ -101,7 +170,8 @@ Shown::Shown(const QString &source, const QList<ZSpan> &spans, int from, int to,
         append(end);
     }
     append(to);
-    toSource.push_back(text.isEmpty() ? last : toSource.back() + 1);
+    const bool endsWithMath = !formulas.isEmpty() && formulas.last().at + 1 == text.size();
+    toSource.push_back(endsWithMath ? formulas.last().to : text.isEmpty() ? last : toSource.back() + 1);
 }
 
 void Shown::compose(const QString &composition, int at)
@@ -247,11 +317,43 @@ void LineLayout::build(Note &note, int i, const EditorStyle &s, double width, bo
         return;
     }
 
-    Shown shown(source, note.spans(line), 0, int(source.size()), font, s, show, boxed);
+    auto spans = note.spans(line);
+    QString display;
+    if (block.mathCount && !show) {
+        if (uint32_t(line) == block.mathFirst) {
+            display = QStringLiteral("");
+            for (uint32_t j = 0; j < block.mathCount; ++j) {
+                const int row = line + int(j);
+                auto part = note.line(row);
+                if (block.quote)
+                    part = part.sliced(part.indexOf('>') + 1);
+                else if (!j)
+                    part = part.mid(block.prefix);
+                if (j)
+                    display += '\n';
+                display += part;
+                if (display.size() > 4096)
+                    break;
+            }
+            display = display.trimmed();
+            if (display.size() >= 4 && display.endsWith("$$"))
+                display = display.mid(2, display.size() - 4);
+            else
+                display = QStringLiteral("");
+            spans = { { 0, block.prefix, ZMarker }, { block.prefix, uint32_t(source.size()), ZDisplay } };
+        } else {
+            // A failed display keeps its source legible, including every underscore.
+            spans = { { 0, block.prefix, ZMarker } };
+        }
+    }
+    Shown shown(source, spans, 0, int(source.size()), font, s, show, boxed, available, display);
+    formulas = std::move(shown.formulas);
+    const bool centered = formulas.size() == 1 && shown.text.trimmed().isEmpty()
+        && source.mid(formulas.first().from).startsWith("$$");
     if (!composition.isEmpty())
         shown.compose(composition, at);
     toSource = std::move(shown.toSource);
-    shape(shown.text, font, available, spacing, shown.formats, true, Qt::AlignLeft, 0,
+    shape(shown.text, font, available, spacing, shown.formats, true, centered ? Qt::AlignHCenter : Qt::AlignLeft, 0,
         rtl ? Qt::RightToLeft : Qt::LeftToRight);
     height += top + bottom;
     if (block.quote && !boxed && !show) {

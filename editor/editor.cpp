@@ -5,6 +5,7 @@
 #include "editor.h"
 #include <QQuickWindow>
 #include <QSGTextNode>
+#include <QSGImageNode>
 #include <QSGRectangleNode>
 #include <QWheelEvent>
 #include <cmath>
@@ -177,6 +178,13 @@ void Editor::setReading(bool value)
     refresh();
     emit readingChanged();
 }
+void Editor::itemChange(ItemChange change, const ItemChangeData &data)
+{
+    QQuickItem::itemChange(change, data);
+    if (change == ItemDevicePixelRatioHasChanged && doc)
+        reset();
+}
+
 void Editor::geometryChange(const QRectF &now, const QRectF &before)
 {
     QQuickItem::geometryChange(now, before);
@@ -191,7 +199,7 @@ void Editor::geometryChange(const QRectF &now, const QRectF &before)
             tables.clear();
             std::erase_if(cache, [&](auto &p) {
                 auto &l = p.second;
-                if (!l.text || l.text->lineCount() != 1 || l.block.kind > ZQuote || l.block.callout
+                if (!l.formulas.isEmpty() || !l.text || l.text->lineCount() != 1 || l.block.kind > ZQuote || l.block.callout
                     || l.text->textOption().textDirection() == Qt::RightToLeft)
                     return true;
                 l.to = pageWidth();
@@ -251,6 +259,8 @@ void Editor::show(int line)
     // The front matter and the line under the head of a table change the lines around them.
     const auto whole = [&](int i) {
         const auto b = i < 0 ? ZBlock{ } : doc->block(i);
+        if (b.mathCount)
+            return int(b.mathFirst);
         return b.kind == ZMeta || (b.kind == ZTable && i == int(b.first) + 1) ? int(b.first) : -1;
     };
     if (whole(shown) != whole(line))
@@ -313,6 +323,7 @@ void Editor::documentChanged(ZChange c)
             auto &l = pair.second;
             // The lines next to a change can depend on it: a heading, or the bar of a quote.
             return (i + 1 >= c.first && i <= c.first + c.added) || b.kind != l.block.kind || b.kind == ZTable
+                || b.mathCount || l.block.mathCount
                 || b.first != l.block.first || b.count != l.block.count || b.callout != l.block.callout
                 || b.quote != l.block.quote || b.fold != l.block.fold
                 || ((b.callout || b.kind == ZMeta) && c.first >= b.first && c.first < b.first + b.count)
@@ -353,6 +364,11 @@ bool Editor::stripShown() const
 bool Editor::hidden(int i) const
 {
     const auto b = doc->block(i);
+    if (!sourceView && b.mathCount && uint32_t(i) != b.mathFirst) {
+        const auto head = cache.find(int(b.mathFirst));
+        if (head != cache.end() && !head->second.formulas.isEmpty())
+            return true;
+    }
     if (sourceView || uint32_t(i) == b.first)
         return false;
     if (b.kind == ZMeta)
@@ -398,11 +414,16 @@ LineLayout &Editor::layout(int i)
     if (created) {
         const bool active = i == shown, writing = size_t(i) == caret.line;
         auto b = doc->block(i);
+        look->ratio = window() ? window()->effectiveDevicePixelRatio() : 1;
+        const bool inDisplay = b.mathCount && shown >= int(b.mathFirst)
+            && shown < int(b.mathFirst + b.mathCount);
+        if (!sourceView && !inDisplay && b.mathCount && uint32_t(i) != b.mathFirst)
+            layout(int(b.mathFirst));
         if (b.kind != ZTable && hidden(i))
             l.hide(*doc, i, *look);
         else {
             const bool source = sourceView || isText(b) || (b.kind == ZMeta && !stripShown());
-            l.build(*doc, i, *look, pageWidth(), source || (active && b.kind != ZTable),
+            l.build(*doc, i, *look, pageWidth(), source || inDisplay || (active && b.kind != ZTable),
                 sourceView      ? LineLayout::NoBox
                     : closed(b) ? LineLayout::ShutBox
                                 : LineLayout::OpenBox,
@@ -454,14 +475,18 @@ ZPos Editor::hit(QPointF point)
     if (l.table() && !l.parts.empty()) {
         const auto &cell = cellUnder(l, point.x() - left());
         auto local = point - QPointF(left(), y(i)) - cell.origin;
-        auto row = cell.text->lineAt(qBound(0, int(local.y() / l.spacing), cell.text->lineCount() - 1));
-        return { size_t(i), size_t(cell.sourceColumn(row.xToCursor(local.x()))) };
+        return { size_t(i), size_t(cell.columnAt(local, l.spacing, held || reading)) };
     }
     auto &part = l.chunk(l.chunks.at(point.y() - y(i) - l.origin.y()), *look);
     auto local = point - QPointF(left(), y(i)) - part.origin;
-    int k = qBound(0, int(local.y() / l.spacing), part.text->lineCount() - 1);
-    int col = part.text->lineAt(k).xToCursor(local.x());
-    return { size_t(i), size_t(l.sourceColumn(col + part.start)) };
+    if (l.block.mathCount && !l.formulas.isEmpty() && l.formulas.first().box.contains(local)) {
+        const auto &box = l.formulas.first().box;
+        if ((held || reading) && local.x() > box.center().x())
+            return endOf(int(l.block.mathFirst + l.block.mathCount - 1));
+        if (!held && !reading && l.source.trimmed().endsWith("$$"))
+            return { size_t(i + 1), size_t(doc->block(i + 1).prefix) };
+    }
+    return { size_t(i), size_t(part.columnAt(local, l.spacing, held || reading)) };
 }
 Note::Link Editor::linkAt(QPointF point, bool always)
 {
@@ -475,7 +500,7 @@ Note::Link Editor::linkAt(QPointF point, bool always)
     // The letter under the pointer, or -1 beside the text.
     const auto letter = [&](const TextPart &part) {
         const auto p = at - part.origin;
-        const int k = int(std::floor(p.y() / l.spacing));
+        const int k = part.text && !part.formulas.isEmpty() ? part.rowAt(p.y(), l.spacing) : int(std::floor(p.y() / l.spacing));
         if (!part.text || k < 0 || k >= part.text->lineCount())
             return -1;
         const auto row = part.text->lineAt(k);
@@ -489,6 +514,8 @@ Note::Link Editor::linkAt(QPointF point, bool always)
             return t.text.startsWith("[[")
                 ? Note::Link{ t.text.sliced(2).chopped(2).section('|', 0, 0).trimmed(), true }
                 : Note::Link{ t.text };
+    if (!l.includedNote.isEmpty())
+        return { l.includedNote, true };
     if (l.hideText && !l.table())
         return { };
     bool signs = l.markers;
@@ -752,7 +779,7 @@ QSGNode *Editor::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
             const QPointF pos = QPointF(left(), y(i)) + p.origin;
             int first = qMax(0, int(-pos.y() / l.spacing) - 1);
             int last = qMin(p.text->lineCount(), int((height() - pos.y()) / l.spacing) + 2);
-            if (reuse) {
+            if (reuse || !p.formulas.isEmpty()) {
                 first = 0;
                 last = p.text->lineCount();
             }
@@ -776,6 +803,23 @@ QSGNode *Editor::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
                     if (!all && from < to)
                         marked(pos, p, k, from, to);
                 }
+            }
+            for (const auto &slot : p.formulas) {
+                auto box = slot.box.translated(pos);
+                const auto &image = slot.picture.image;
+                const double ratio = image.devicePixelRatio();
+                box.moveTopLeft(QPointF(qRound(box.x() * ratio), qRound(box.y() * ratio)) / ratio);
+                if (selected && size_t(i) >= a.line && size_t(i) <= b.line
+                    && (a.line < size_t(i) || a.col < size_t(slot.to))
+                    && (b.line > size_t(i) || b.col > size_t(slot.from)))
+                    fill(box);
+                auto node = window()->createImageNode();
+                node->setOwnsTexture(true);
+                node->setTexture(window()->createTextureFromImage(image));
+                node->setSourceRect({ slot.scroll * ratio, 0, box.width() * ratio, double(image.height()) });
+                node->setRect(box);
+                node->setFiltering(QSGTexture::Linear);
+                parent->appendChildNode(node);
             }
         };
         if (!l.hideText)

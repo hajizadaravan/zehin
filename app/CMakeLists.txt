@@ -13,6 +13,7 @@ qt_add_qml_module(zehin_app
 target_compile_definitions(zehin_app PRIVATE ZEHIN_VERSION="${ZEHIN_VERSION}" ZEHIN_SOURCE="${PROJECT_HOMEPAGE_URL}"
     ZEHIN_REPORTS="${ZEHIN_REPORTS}")
 qt_add_resources(zehin_app licenses PREFIX "/licenses" FILES crates.txt)
+qt_add_resources(zehin_app math_notices PREFIX "/" FILES licenses/math.txt)
 if(COMMAND qt_add_translations)
     qt_add_translations(TARGETS zehin_app
         TS_FILES "${PROJECT_SOURCE_DIR}/i18n/zehin_az.ts"
@@ -66,7 +67,7 @@ qt_add_resources(zehin appIcon PREFIX "/packaging" BASE "${PROJECT_SOURCE_DIR}/p
 
 include(GNUInstallDirs)
 install(TARGETS zehin RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/zehin")
+install(FILES licenses/math.txt "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/zehin")
 if(UNIX AND NOT APPLE)
     install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/zehin.desktop"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")

@@ -4,6 +4,7 @@
 
 #include "callout.h"
 #include "editor.h"
+#include "text.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QDirListing>
@@ -75,6 +76,27 @@ void Editor::prepareImage(LineLayout &l)
     if (auto picture = pictures.object(key)) {
         l.image = picture->pixels;
         l.decodedOnWorker = picture->worker;
+        if (!picture->excerpt.isEmpty()) {
+            l.includedNote = name;
+            l.hideText = true;
+            l.spacing = look->bodySize * look->lineHeight;
+            const double room = qMax(1., pageWidth() - 36);
+            const auto font = look->font(look->bodySize);
+            double y = 12;
+            int row = 0;
+            for (const auto &entry : picture->excerpt) {
+                auto &part = l.parts[row++];
+                Shown text(entry.text, entry.spans, 0, int(entry.text.size()), font, *look, false, false, room);
+                part.formulas = std::move(text.formulas);
+                part.origin = { 18, y };
+                part.shape(text.text, font, room, l.spacing, text.formats);
+                y += part.height;
+                if (y > 1600)
+                    break;
+            }
+            l.height = y + 12;
+            return;
+        }
     } else if (!loading.contains(key) && !name.contains(':')) {
         loading.insert(key);
         auto watcher = new QFutureWatcher<Picture>(this);
@@ -86,7 +108,7 @@ void Editor::prepareImage(LineLayout &l)
             loading.remove(key);
             auto result = watcher->result();
             pictures.insert(
-                key, new Picture(result), qMax<qsizetype>(1024, result.pixels.sizeInBytes()));
+                key, new Picture(result), result.excerpt.isEmpty() ? qMax<qsizetype>(1024, result.pixels.sizeInBytes()) : 65536);
             std::erase_if(cache, [&](const auto &p) { return p.second.imageKey == key; });
             refresh();
         });
@@ -95,7 +117,31 @@ void Editor::prepareImage(LineLayout &l)
         watcher->setFuture(QtConcurrent::run([base, root, name, wiki, width] {
             Picture result;
             result.worker = !QThread::isMainThread();
-            auto path = findImage(base, root, name, wiki);
+            auto file = name.section('#', 0, 0);
+            if (wiki && QFileInfo(file).suffix().isEmpty())
+                file += ".md";
+            auto path = findImage(base, root, file, wiki);
+            if (wiki && file.endsWith(".md", Qt::CaseInsensitive) && !path.isEmpty()) {
+                // A link may name another folder or a symlink. Never expand
+                // note contents outside the folder the user opened.
+                const auto folder = QFileInfo(root.isEmpty() ? base : root).canonicalFilePath();
+                const auto real = QFileInfo(path).canonicalFilePath();
+                if (folder.isEmpty() || !real.startsWith(folder + '/'))
+                    return result;
+                QFile input(real);
+                if (!input.open(QIODevice::ReadOnly))
+                    return result;
+                auto data = input.read(65536);
+                if (!input.atEnd())
+                    data.truncate(qMax(qsizetype(0), data.lastIndexOf('\n')));
+                if (!data.isValidUtf8())
+                    return result;
+                z_excerpt(view(data), view(name.section('#', 1).toUtf8()), &result, [](void *c, ZText text, ZSpans spans) {
+                    auto &rows = static_cast<Picture *>(c)->excerpt;
+                    rows.append({ copyText(text), QList<ZSpan>(spans.ptr, spans.ptr + spans.len) });
+                });
+                return result;
+            }
             if (path.isEmpty())
                 return result;
             QImageReader reader(path);
@@ -285,6 +331,24 @@ void Editor::prepareBlock(LineLayout &l, int i)
 bool Editor::scrollCode(int line, double dx)
 {
     auto &l = layout(line);
+    auto pan = [&](TextPart &part) {
+        bool wide = false;
+        for (auto &slot : part.formulas) {
+            if (slot.overflow() <= 0)
+                continue;
+            slot.scroll = qBound(0., slot.scroll + dx, slot.overflow());
+            wide = true;
+        }
+        return wide;
+    };
+    bool wide = pan(l);
+    for (auto &[_, part] : l.parts)
+        wide |= pan(part);
+    if (wide) {
+        l.revision = ++revision;
+        refresh();
+        return true;
+    }
     if (l.block.kind != ZCode || !l.text)
         return false;
     int key = int(l.block.first);
@@ -432,7 +496,9 @@ QSGNode *Editor::paintBlock(QSGNode *root, const LineLayout &l, int i)
             image(l.marker, taskIcon(l, i));
         if (kind == ZImage) {
             rect({ 0, 0, pageWidth(), l.height }, look->page2);
-            if (!l.image.isNull())
+            if (!l.includedNote.isEmpty())
+                rect({ 0, 0, 3, l.height }, look->link2);
+            else if (!l.image.isNull())
                 image(l.figure, l.image);
             else {
                 for (double x = 0; x < pageWidth(); x += 8)

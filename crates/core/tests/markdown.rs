@@ -534,3 +534,56 @@ fn front_matter_is_read_as_properties() {
     }
     assert_eq!(doc("text").properties(), None);
 }
+
+#[test]
+fn formulas_are_source_ranges() {
+    let d = doc("😀 $x_i^2$ və $$a_b$$\n> $y$\n# $q$\n- $a$\n| $|x|$ | z |\n|--|--|");
+    assert_eq!(
+        d.spans(0),
+        vec![
+            Span {
+                from: 3,
+                to: 10,
+                style: MATH
+            },
+            Span {
+                from: 14,
+                to: 21,
+                style: DISPLAY
+            }
+        ]
+    );
+    for i in 1..=4 {
+        assert!(d.spans(i).iter().any(|s| s.style == MATH));
+    }
+    assert_eq!(d.block(4).kind, Table);
+    for input in [
+        r"5$ and 10$",
+        r"\$x\$",
+        r"$ a $",
+        r"$$",
+        r"$x$3",
+        "    x",
+        "~~~\n$x$\n~~~",
+    ] {
+        let d = doc(input);
+        for i in 0..d.line_count() {
+            assert!(
+                !d.spans(i).iter().any(|s| s.style & (MATH | DISPLAY) != 0),
+                "{input}"
+            );
+        }
+    }
+}
+
+#[test]
+fn displays_follow_edits_and_respect_fences() {
+    let mut d = doc("$$\nx_1\n$$\n> [!note]\n> $$a\n> +b$$\n~~~\n$$\ny\n$$\n~~~");
+    assert_eq!(d.display_math(1), 0..3);
+    assert_eq!(d.display_math(4), 4..6);
+    assert!(d.display_math(8).is_empty());
+    d.replace(Pos { line: 0, col: 0 }, Pos { line: 0, col: 2 }, "");
+    assert!(d.display_math(1).is_empty());
+    d.undo().unwrap();
+    assert_eq!(d.display_math(1), 0..3);
+}

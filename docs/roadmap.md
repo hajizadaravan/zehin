@@ -11,7 +11,7 @@ The parts come in this order. One is finished before the next begins, and there 
 
 ## Later
 
-macOS · Android and iOS · calendar · import from Notion and Word · export to PDF · plugins · Canvas and Bases · math and diagrams · publishing notes as a website
+macOS · Android and iOS · calendar · import from Notion and Word · export to PDF · plugins · Canvas and Bases · diagrams · publishing notes as a website
 
 ## Not planned
 

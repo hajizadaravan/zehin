@@ -29,6 +29,8 @@ class Settings : public QObject
     Q_PROPERTY(bool statusBar MEMBER statusBar NOTIFY changed)
     Q_PROPERTY(QString titleButtons MEMBER titleButtons NOTIFY changed)
     Q_PROPERTY(QString animation MEMBER animation NOTIFY changed)
+    Q_PROPERTY(QString mathFace MEMBER mathFace NOTIFY changed)
+    Q_PROPERTY(bool mathFaces READ mathFaces CONSTANT)
     Q_PROPERTY(QString fontFamily MEMBER fontFamily NOTIFY changed)
     Q_PROPERTY(int bodySize MEMBER bodySize NOTIFY changed)
     Q_PROPERTY(double lineHeight MEMBER lineHeight NOTIFY changed)
@@ -59,6 +61,7 @@ class Settings : public QObject
     QString version() const;
     static bool automaticUpdatesAllowed();
     QString licenses() const;
+    bool mathFaces() const;
     Q_INVOKABLE void reset();
     Q_INVOKABLE QString assign(QString command, int key, int modifiers);
     Q_INVOKABLE bool isEditorShortcut(int key, int modifiers) const;
@@ -101,6 +104,7 @@ class Settings : public QObject
     bool statusBar = true;
     QString titleButtons = "system";
     QString animation = "full";
+    QString mathFace = "zehin";
     QString fontFamily = "archivo";
     int bodySize = 16;
     double lineHeight = 1.65;
