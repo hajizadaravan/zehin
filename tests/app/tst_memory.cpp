@@ -528,6 +528,125 @@ class MemoryWindowTest : public QObject
         QTRY_COMPARE(changes->rowCount(), 100);
         QVERIFY(changes->hasMore());
     }
+
+    void settingsSwitchesToggleAuthorMarksAndAgentReview()
+    {
+        Folder notes;
+        setupMemoryFolder(notes);
+
+        {
+            Window win;
+            QVERIFY(win.workspace->openFolder(notes.url()));
+            QTRY_VERIFY(win.workspace->memory()->active());
+            QVERIFY(win.workspace->tabs()->open("Projects/Cinema/Cinema.md"));
+
+            int claudeLine = -1;
+            for (int i = 0; i < win.editor->note()->lineCount(); ++i)
+                if (win.editor->note()->line(i).contains("Claude wrote"))
+                    claudeLine = i;
+            QVERIFY(claudeLine >= 0);
+            QTRY_VERIFY(win.editor->lineAuthor(claudeLine)["marked"].toBool());
+            QCOMPARE(win.workspace->memory()->reviewEnabled(), true);
+
+            // Toggle "Show who wrote a line" in Settings -> Editor.
+            win.frame->setProperty("mode", "settings");
+            auto *settingsView = win.item("settingsView");
+            settingsView->setProperty("section", "editor");
+            QTest::qWait(80);
+            auto *marksRow = seek(win.frame->contentItem(), "setting-authorMarks");
+            QVERIFY(marksRow && marksRow->isVisible());
+            const auto clickRight = [&](QQuickItem *row) {
+                const auto pt = row->mapToScene(QPointF(row->width() - 46, row->height() / 2)).toPoint();
+                QTest::mouseClick(win.frame, Qt::LeftButton, {}, pt);
+            };
+            clickRight(marksRow);
+            auto *settings = win.engine.singletonInstance<Settings *>("Zehin.App", "Settings");
+            QTRY_COMPARE(settings->property("authorMarks").toBool(), false);
+            QCOMPARE(win.editor->showAuthors(), false);
+            win.frame->setProperty("mode", "notes");
+            QTest::qWait(80);
+            QVERIFY(!win.editor->lineAuthor(claudeLine)["marked"].toBool());
+
+            // Toggle back on and verify marks reappear in the note.
+            win.frame->setProperty("mode", "settings");
+            settingsView->setProperty("section", "editor");
+            QTest::qWait(80);
+            marksRow = seek(win.frame->contentItem(), "setting-authorMarks");
+            QVERIFY(marksRow && marksRow->isVisible());
+            clickRight(marksRow);
+            QTRY_COMPARE(settings->property("authorMarks").toBool(), true);
+            QCOMPARE(win.editor->showAuthors(), true);
+            win.frame->setProperty("mode", "notes");
+            QTRY_VERIFY(win.editor->lineAuthor(claudeLine)["marked"].toBool());
+
+            // Toggle "Let agents report contradictions" in Settings -> Files.
+            win.frame->setProperty("mode", "settings");
+            settingsView->setProperty("section", "files");
+            QTest::qWait(80);
+            auto *reviewRow = seek(win.frame->contentItem(), "setting-agentReview");
+            QVERIFY(reviewRow && reviewRow->isVisible());
+            clickRight(reviewRow);
+            QTRY_COMPARE(win.workspace->memory()->reviewEnabled(), false);
+            QTest::qWait(150);
+        }
+
+        // Reopen in a fresh window and verify z_memory_review persisted as false.
+        {
+            Window win;
+            QVERIFY(win.workspace->openFolder(notes.url()));
+            QTRY_VERIFY(win.workspace->memory()->active());
+            QTRY_COMPARE(win.workspace->memory()->reviewEnabled(), false);
+
+            // Turn back on via Settings -> Files and verify.
+            win.frame->setProperty("mode", "settings");
+            win.item("settingsView")->setProperty("section", "files");
+            QTest::qWait(80);
+            auto *reviewRow = seek(win.frame->contentItem(), "setting-agentReview");
+            QVERIFY(reviewRow && reviewRow->isVisible());
+            QTest::mouseClick(win.frame, Qt::LeftButton, {},
+                              reviewRow->mapToScene(QPointF(reviewRow->width() - 46, reviewRow->height() / 2)).toPoint());
+            QTRY_COMPARE(win.workspace->memory()->reviewEnabled(), true);
+            QTest::qWait(120);
+        }
+
+        // In a plain folder without memory, the agent review switch stays disabled.
+        {
+            Folder plain;
+            plain.write("Plain.md", "Hello.\n");
+            Window win;
+            QVERIFY(win.workspace->openFolder(plain.url()));
+            QVERIFY(!win.workspace->memory()->active());
+            win.frame->setProperty("mode", "settings");
+            win.item("settingsView")->setProperty("section", "files");
+            QTest::qWait(80);
+            auto *reviewRow = seek(win.frame->contentItem(), "setting-agentReview");
+            QVERIFY(reviewRow && reviewRow->isVisible());
+            QCOMPARE(reviewRow->property("spec").toMap()["disabled"].toBool(), true);
+        }
+    }
+
+    void reducedMotionStopsAnimationInMemoryAndAgentsViews()
+    {
+        Folder notes;
+        setupMemoryFolder(notes);
+        notes.write("Projects/Cinema/Plan.md", "## 2026-01-01\nSeats:: 96\n");
+        notes.write("Projects/Cinema/Today.md", "## 2027-01-02\nSeats:: 84\n");
+
+        Window win;
+        auto *settings = win.engine.singletonInstance<Settings *>("Zehin.App", "Settings");
+        settings->setProperty("animation", "none");
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+        QTRY_VERIFY(win.workspace->memory()->conflictCount() >= 1);
+
+        for (auto mode : { "memory", "agents", "notes" }) {
+            win.frame->setProperty("mode", mode);
+            QTest::qWait(80);
+            const QImage first = win.frame->grabWindow();
+            QTest::qWait(120);
+            QCOMPARE(first, win.frame->grabWindow());
+        }
+    }
 };
 
 QTEST_MAIN(MemoryWindowTest)

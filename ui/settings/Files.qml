@@ -16,6 +16,11 @@ QtObject {
         {key:"hidden",label:qsTr("Hidden from agents"),disabled:!Workspace.folder,
          hint:Workspace.tree.hidden.join(", ") || qsTr("Agents can find every folder."),
          kind:"action",action:qsTr("Choose folders…")},
+        {key:"agentReview",setting:"reviewEnabled",memory:true,label:qsTr("Let agents report contradictions"),
+         disabled:!Workspace.memory.active,
+         hint:Workspace.memory.active
+             ? qsTr("Agents may flag sentences that disagree with another note. Key comparisons stay on.")
+             : qsTr("Turn on a second brain for this folder to change this setting.")},
         {group:qsTr("Outside changes"),key:"takeOutsideChanges",label:qsTr("Take outside changes"),
          hint:qsTr("Update open notes when another app edits them. Zehin also checks before saving.")},
         {group:qsTr("Deleting"),key:"askBeforeDeleting",label:qsTr("Ask before deleting"),hint:qsTr("Confirm before moving a note or folder to the trash.")}

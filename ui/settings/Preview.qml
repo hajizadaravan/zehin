@@ -118,6 +118,31 @@ Column {
                     value: Settings.closeBrackets ? qsTr("Seats (96)") : qsTr("Seats (96")
                     emphasis: ["closeBrackets","centerCursor"].includes(sample.key)
                 }
+                Rectangle {
+                    visible: sample.section === "editor"
+                    width: parent.width
+                    height: authorSample.implicitHeight + 10
+                    readonly property bool emphasis: sample.key === "authorMarks"
+                    color: Style.clear
+                    Rectangle {
+                        visible: Settings.authorMarks
+                        x: 6
+                        y: 6
+                        width: 4
+                        height: authorSample.implicitHeight - 2
+                        radius: 1
+                        color: Style.ink3
+                    }
+                    Label {
+                        id: authorSample
+                        x: Settings.authorMarks ? 16 : 6
+                        y: 5
+                        width: parent.width - x - 6
+                        font: Style.bodyFont
+                        wrapMode: Text.Wrap
+                        text: qsTr("The last row was removed, leaving 84 seats.")
+                    }
+                }
                 Line {
                     value: (Settings.lineNumbers ? "1  " : "") + "if (sold) {\n" + (Settings.lineNumbers ? "2  " : "")
                          + " ".repeat(Settings.tabSize) + "return false\n" + (Settings.lineNumbers ? "3  " : "") + "}"
@@ -152,6 +177,13 @@ Column {
                 Line { value: qsTr("        Ticket sales.md") }
                 Line { value: (Settings.beside ? "        " : "    ") + qsTr("Untitled.md"); emphasis: sample.key === "beside" }
                 Line { value: qsTr("    Programme"); emphasis: sample.key === "hidden"; ink: emphasis ? Style.ink3 : Style.ink }
+                Line {
+                    visible: sample.key === "agentReview"
+                    emphasis: true
+                    value: Workspace.memory.reviewEnabled
+                        ? qsTr("Agents may report contradictions")
+                        : qsTr("Key comparisons only")
+                }
                 Line { value: qsTr("    Trash"); emphasis: sample.key === "askBeforeDeleting" }
             }
             Column {

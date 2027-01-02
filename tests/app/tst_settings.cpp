@@ -322,6 +322,7 @@ class SettingsTest : public QObject
         row("tabSize", 4, "editor", "tabSize");
         row("lineNumbers", true, "editor", "lineNumbers");
         row("centerCursor", true, "editor", "centerCursor");
+        row("authorMarks", false, "editor", "showAuthors");
         row("language", "az", "engine", "uiLanguage");
         row("askBeforeDeleting", true, "frame", "confirmDeletion");
         row("sameTab", true, "folderTree", "inNewTab", false);

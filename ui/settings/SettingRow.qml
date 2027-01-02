@@ -11,7 +11,7 @@ Rectangle {
     required property var spec
     required property DailyNotes notes
     required property bool selected
-    readonly property var config: Settings
+    readonly property var config: spec.memory ? Workspace.memory : Settings
     readonly property string field: spec.setting ?? spec.key
     readonly property var value: config[field]
     readonly property bool samples: spec.kind === "theme" || spec.kind === "palette"

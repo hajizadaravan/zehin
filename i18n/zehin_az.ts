@@ -800,6 +800,14 @@
         <translation>Yazdıqca səhifə sürüşür</translation>
     </message>
     <message>
+        <source>Show who wrote a line</source>
+        <translation>Sətri kimin yazdığını göstər</translation>
+    </message>
+    <message>
+        <source>Mark lines written by an agent in the margin</source>
+        <translation>Agentin yazdığı sətirləri kənarda işarələ</translation>
+    </message>
+    <message>
         <source>Code blocks</source>
         <translation>Kod blokları</translation>
     </message>
@@ -877,6 +885,18 @@
     <message>
         <source>Choose folders…</source>
         <translation>Qovluqları seç…</translation>
+    </message>
+    <message>
+        <source>Let agents report contradictions</source>
+        <translation>Agentlər ziddiyyətləri bildirə bilsin</translation>
+    </message>
+    <message>
+        <source>Agents may flag sentences that disagree with another note. Key comparisons stay on.</source>
+        <translation>Agentlər başqa qeydlə düz gəlməyən cümlələri işarələyə bilər. Açar müqayisələri həmişə açıq qalır.</translation>
+    </message>
+    <message>
+        <source>Turn on a second brain for this folder to change this setting.</source>
+        <translation>Bu ayarı dəyişmək üçün bu qovluqda ikinci beyni yandırın.</translation>
     </message>
     <message>
         <source>Outside changes</source>
@@ -1850,6 +1870,10 @@
         <translation>Yerlər (96</translation>
     </message>
     <message>
+        <source>The last row was removed, leaving 84 seats.</source>
+        <translation>Axırıncı sıra söküldü, zalda 84 yer qaldı.</translation>
+    </message>
+    <message>
         <source>Today’s note</source>
         <translation>Bugünkü qeyd</translation>
     </message>
@@ -1880,6 +1904,14 @@
     <message>
         <source>    Programme</source>
         <translation>    Proqram</translation>
+    </message>
+    <message>
+        <source>Agents may report contradictions</source>
+        <translation>Agentlər ziddiyyətləri bildirə bilər</translation>
+    </message>
+    <message>
+        <source>Key comparisons only</source>
+        <translation>Yalnız açar müqayisələri</translation>
     </message>
     <message>
         <source>    Trash</source>
