@@ -37,7 +37,7 @@ Sheet {
             objectName: "hiddenList"
             width: parent.width
             visible: count > 0
-            height: Math.min(contentHeight, Math.max(Style.row, sheet.parent.height - 300))
+            height: Math.min(contentHeight, Math.max(Style.row, (sheet.parent?.height ?? 0) - 300))
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: Workspace.tree.hidden
