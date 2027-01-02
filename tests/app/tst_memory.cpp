@@ -647,6 +647,183 @@ class MemoryWindowTest : public QObject
             QCOMPARE(first, win.frame->grabWindow());
         }
     }
+
+    void capturePictures()
+    {
+        const QString outDir = qEnvironmentVariable("ZEHIN_MEMORY_PICTURES");
+        if (outDir.isEmpty())
+            return;
+        QDir().mkpath(outDir);
+
+        Folder notes;
+        notes.write("Projects/Cinema/Ticket sales.md",
+            "A visitor picks a seat online and skips the queue. The website and box office share the same auditorium.\n"
+            "\n"
+            "## Auditorium\n"
+            "## 2026-01-01\n"
+            "Seats:: 96\n"
+            "The seating chart comes from the floor plan.\n"
+            "\n"
+            "## Prices\n"
+            "| Screening | Adult | Student |\n"
+            "| --- | ---: | ---: |\n"
+            "| Daytime | 6 ₼ | 4 ₼ |\n"
+            "| Evening | 9 ₼ | 5 ₼ |\n");
+        notes.write("Projects/Cinema/Today.md",
+            "## 2027-01-02\n"
+            "We removed the back row this morning.\n"
+            "Seats:: 84\n"
+            "A projector shelf will stand in its place.\n");
+        notes.write("Projects/Cinema/Seat selection.md",
+            "Held seats appear grey until checkout.\n"
+            "Selected seats are held for 15 minutes.\n"
+            "The remaining time counts down at the top.\n");
+        notes.write("Projects/Cinema/Site decisions.md",
+            "Updated checkout timing after load testing.\n"
+            "Selected seats are held for 10 minutes.\n"
+            "Short holds avoid blocking evening seats.\n");
+        notes.write("Projects/Cinema/Evening.md",
+            "Doors open at 18:00.\n");
+        notes.write("Projects/Cinema/Box office.md",
+            "Doors open at 19:00.\n");
+        notes.write("Projects/Cinema/Cinema.md",
+            "Opening week notes for the cinema.\n"
+            "Owner wrote this baseline line before agents arrived.\n");
+        notes.write("Projects/Cinema/HoldOld.md", "## 2026-01-01\nHold:: 20 min\n");
+        notes.write("Projects/Cinema/HoldNew.md", "## 2027-01-02\nHold:: 10 min\n");
+
+        runZehin({"setup", "--folder", notes.file(""), "--apply"});
+        runZehin({"note", "--project", "Cinema", "Payment test sent 24 transactions: 23 passed, 1 timed out."},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-pic"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
+        runZehin({"note", "--project", "Cinema", "--said", "Online tickets use the exact box-office price with no extra fee."},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "codex-pic"}, {"ZEHIN_AGENT", "codex"}, {"ZEHIN_MODEL", "gpt-5"}});
+        runZehin({"note", "--project", "Cinema", "Initial lobby poster note that will be edited."},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-pic2"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
+        runZehin({"contradict", "Projects/Cinema/Seat selection.md:2", "Projects/Cinema/Site decisions.md:2", "--newer", "right"},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "claude-pic"}, {"ZEHIN_AGENT", "claude"}, {"ZEHIN_MODEL", "claude-sonnet-4-5"}});
+        runZehin({"contradict", "Projects/Cinema/Evening.md:1", "Projects/Cinema/Box office.md:1"},
+                 notes.file(""),
+                 {{"ZEHIN_SESSION", "codex-pic"}, {"ZEHIN_AGENT", "codex"}, {"ZEHIN_MODEL", "gpt-5"}});
+
+        // Overwrite the third agent line so one change in Agents cannot be put back automatically.
+        QString cinemaTxt = notes.read("Projects/Cinema/Cinema.md");
+        cinemaTxt.replace("Initial lobby poster note that will be edited.",
+                          "Owner rewrote the lobby poster schedule by hand.");
+        notes.write("Projects/Cinema/Cinema.md", cinemaTxt.toUtf8());
+
+        Window win;
+        auto *settings = win.engine.singletonInstance<Settings *>("Zehin.App", "Settings");
+        auto *style = win.engine.singletonInstance<QObject *>("Zehin", "Style");
+        settings->setProperty("animation", "none");
+        QVERIFY(win.workspace->openFolder(notes.url()));
+        QTRY_VERIFY(win.workspace->memory()->active());
+        QTRY_VERIFY(win.workspace->memory()->conflictCount() >= 4);
+
+        // Resolve Hold contradiction via Keep both so Decisions made is populated on Memory page.
+        for (const auto &v : win.workspace->memory()->conflicts()) {
+            const auto c = v.toMap();
+            if (c["key"].toString() == "hold") {
+                win.workspace->memory()->decide(c["id"].toString(), "keep", "",
+                                                {"Projects/Cinema/HoldOld.md", "Projects/Cinema/HoldNew.md"});
+                QTRY_VERIFY(!win.workspace->memory()->busy());
+                break;
+            }
+        }
+        QTRY_VERIFY(win.workspace->memory()->decisions().size() >= 1);
+        // Dismiss the setup toast so it does not cover screenshots.
+        win.item("notice")->setProperty("visible", false);
+        win.workspace->tree()->reveal("Projects/Cinema/Ticket sales.md");
+
+        auto snap = [&](const QString &part, const QString &lang, const QString &theme, int w) {
+            QTest::qWait(80);
+            const QImage img = win.frame->grabWindow();
+            QVERIFY(!img.isNull());
+            const QString file = QString("%1/%2-%3-%4-%5.png").arg(outDir, part, lang, theme).arg(w);
+            QVERIFY2(img.save(file), qPrintable(file));
+        };
+
+        for (const QString &lang : { QString("en"), QString("az") }) {
+            settings->setProperty("language", lang);
+            QTest::qWait(160);
+            for (const QString &theme : { QString("day"), QString("night") }) {
+                style->setProperty("theme", theme);
+                settings->setProperty("theme", theme);
+                for (const QSize &sz : { QSize(1440, 900), QSize(640, 400) }) {
+                    win.frame->resize(sz);
+                    settings->setProperty("sidebarShown", sz.width() >= 900);
+                    QTest::qWait(120);
+
+                    // 1. Open note with margin author marks + tooltip on Claude's mark.
+                    win.frame->setProperty("mode", "notes");
+                    win.frame->setProperty("linked", false);
+                    QVERIFY(win.workspace->tabs()->open("Projects/Cinema/Cinema.md"));
+                    int claudeLine = -1;
+                    for (int i = 0; i < win.editor->note()->lineCount(); ++i)
+                        if (win.editor->note()->line(i).contains("Payment test"))
+                            claudeLine = i;
+                    QVERIFY(claudeLine >= 0);
+                    QTRY_VERIFY(win.editor->lineAuthor(claudeLine)["marked"].toBool());
+                    win.editor->setCursor(claudeLine, 0);
+                    const QRectF markRect = win.editor->authorMarkRect(claudeLine);
+                    const QPoint pt = win.editor->mapToScene(markRect.center()).toPoint();
+                    QTest::mouseMove(win.frame, pt);
+                    QTest::qWait(260);
+                    snap("1-note-marks", lang, theme, sz.width());
+                    QTest::mouseMove(win.frame, QPoint(sz.width() - 8, sz.height() - 8));
+
+                    // 2. Open note with Outdated tab + yellow highlight + folded yellow band.
+                    QVERIFY(win.workspace->tabs()->open("Projects/Cinema/Ticket sales.md"));
+                    QTRY_VERIFY(win.workspace->memory()->noteConflicts().size() >= 1);
+                    auto *panel = qobject_cast<QQuickItem *>(win.item("linksPanel"));
+                    QVERIFY(QMetaObject::invokeMethod(panel, "openOutdated"));
+                    win.frame->setProperty("linked", true);
+                    QTest::qWait(140);
+                    snap("2-outdated", lang, theme, sz.width());
+                    win.frame->setProperty("linked", false);
+
+                    // 3. Memory page (open contradictions + yellow band + decisions made).
+                    win.frame->setProperty("mode", "memory");
+                    QTest::qWait(160);
+                    snap("3-memory", lang, theme, sz.width());
+
+                    // 4. Agents page (grouped changes + diff + folded blue band + Put back).
+                    win.frame->setProperty("mode", "agents");
+                    QTRY_VERIFY(win.workspace->memory()->changes()->rowCount() >= 3);
+                    QTest::qWait(160);
+                    snap("4-agents", lang, theme, sz.width());
+
+                    // 5a. Settings -> Editor (authorMarks highlighted).
+                    win.frame->setProperty("mode", "settings");
+                    auto *sv = win.item("settingsView");
+                    auto *sform = qobject_cast<QQuickItem *>(win.item("settingsForm"));
+                    sv->setProperty("section", "editor");
+                    sv->setProperty("currentKey", "authorMarks");
+                    QTest::qWait(100);
+                    if (sz.width() < 760 && sform) {
+                        if (auto *row = seek(sform, "setting-authorMarks"))
+                            sform->setProperty("contentY", std::max(0.0, row->mapToItem(sform, QPointF()).y() - 40));
+                    }
+                    QTest::qWait(60);
+                    snap("5-settings-editor", lang, theme, sz.width());
+
+                    // 5b. Settings -> Files (agentReview highlighted).
+                    sv->setProperty("section", "files");
+                    sv->setProperty("currentKey", "agentReview");
+                    QTest::qWait(100);
+                    if (sz.width() < 760 && sform) {
+                        if (auto *row = seek(sform, "setting-agentReview"))
+                            sform->setProperty("contentY", std::max(0.0, row->mapToItem(sform, QPointF()).y() - 40));
+                    }
+                    QTest::qWait(60);
+                    snap("5-settings-files", lang, theme, sz.width());
+                }
+            }
+        }
+    }
 };
 
 QTEST_MAIN(MemoryWindowTest)

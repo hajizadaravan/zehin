@@ -158,7 +158,7 @@ Item {
             : width
         readonly property int listHeight: page.wide
             ? height
-            : Math.max(160, Math.round(height * 0.5))
+            : Math.max(132, Math.round(height * 0.42))
 
         // Left (wide) or top (narrow) pane: header, filters, day-grouped change list.
         Rectangle {
@@ -173,14 +173,15 @@ Item {
                 id: listHeader
                 readonly property int pad: page.wide ? 32 : 16
                 x: pad
-                y: page.wide ? 22 : 12
+                y: page.wide ? 22 : 8
                 width: parent.width - pad * 2
-                spacing: page.wide ? 8 : 6
+                spacing: page.wide ? 8 : 4
 
                 Label {
+                    visible: page.wide
                     width: parent.width
                     text: qsTr("Agents")
-                    font: page.wide ? Style.type(26, 640, 112) : Style.headingFont
+                    font: Style.type(26, 640, 112)
                 }
                 Label {
                     visible: page.wide
@@ -385,7 +386,7 @@ Item {
                     void page.bandTick
                     if (!targetItem) return { y0: 0, y1: 0 }
                     const top = targetItem.mapToItem(gutter, 0, 0).y
-                    const h = Math.min(targetItem.height, 34)
+                    const h = Math.min(targetItem.height, 44)
                     const clipTop = detailFlick.mapToItem(gutter, 0, 0).y
                     const clipBot = detailFlick.mapToItem(gutter, 0, detailFlick.height).y
                     return { y0: Math.max(clipTop, top), y1: Math.min(clipBot, top + h) }
@@ -414,7 +415,7 @@ Item {
             Label {
                 id: detailHeading
                 visible: page.wide
-                x: 16
+                x: 0
                 y: 16
                 text: qsTr("What changed")
                 font: Style.type(12, 620, 100)
@@ -433,7 +434,7 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
                 activeFocusOnTab: true
                 contentWidth: width
-                contentHeight: detailBody.implicitHeight + 32
+                contentHeight: detailBody.implicitHeight + (page.wide ? 32 : 16)
                 Accessible.role: Accessible.Pane
                 Accessible.name: qsTr("Change details")
 
@@ -442,16 +443,18 @@ Item {
 
                 Column {
                     id: detailBody
-                    readonly property int pad: page.wide ? 16 : 16
-                    x: pad
-                    y: page.wide ? 8 : 12
-                    width: Math.max(120, detailFlick.width - pad * 2)
-                    spacing: 10
+                    x: page.wide ? 0 : 16
+                    y: page.wide ? 8 : 8
+                    width: Math.max(120, detailFlick.width - (page.wide ? 20 : 32))
+                    spacing: page.wide ? 10 : 6
                     visible: page.hasSelection
+                    onImplicitHeightChanged: page.bandTick++
 
                     Flow {
+                        id: detailMetaFlow
                         width: parent.width
                         spacing: 8
+                        onHeightChanged: page.bandTick++
 
                         Pressable {
                             id: detailNoteBtn
@@ -499,6 +502,7 @@ Item {
                         wrapMode: Text.Wrap
                         font: Style.smallFont
                         color: Style.ink2
+                        onHeightChanged: page.bandTick++
                         text: {
                             if (!page.hasSelection) return ""
                             const parts = []
@@ -513,8 +517,11 @@ Item {
                     }
 
                     Column {
+                        id: hunksCol
                         width: parent.width
-                        spacing: 12
+                        spacing: page.wide ? 12 : 6
+                        onYChanged: page.bandTick++
+                        onHeightChanged: page.bandTick++
 
                         Repeater {
                             id: hunksRepeater
@@ -713,6 +720,8 @@ Item {
             visible: hunk.beforeText !== ""
             width: parent.width
             spacing: 2
+            onYChanged: page.bandTick++
+            onHeightChanged: page.bandTick++
 
             Label {
                 text: qsTr("Before")
@@ -726,6 +735,8 @@ Item {
                 height: implicitHeight
                 color: Style.page
                 radius: Style.smallRadius
+                onYChanged: page.bandTick++
+                onHeightChanged: page.bandTick++
 
                 Rectangle {
                     x: 0
@@ -753,6 +764,8 @@ Item {
             visible: hunk.afterText !== ""
             width: parent.width
             spacing: 2
+            onYChanged: page.bandTick++
+            onHeightChanged: page.bandTick++
 
             Label {
                 text: qsTr("After")
@@ -765,9 +778,15 @@ Item {
                 implicitHeight: afterLbl.implicitHeight + 12
                 height: implicitHeight
                 color: Style.src
-                radius: Style.smallRadius
+                topLeftRadius: page.wide ? 0 : Style.smallRadius
+                bottomLeftRadius: page.wide ? 0 : Style.smallRadius
+                topRightRadius: Style.smallRadius
+                bottomRightRadius: Style.smallRadius
+                onYChanged: page.bandTick++
+                onHeightChanged: page.bandTick++
 
                 Rectangle {
+                    visible: !page.wide
                     x: 0
                     y: 0
                     width: 3
@@ -776,9 +795,9 @@ Item {
                 }
                 Label {
                     id: afterLbl
-                    x: 11
+                    x: page.wide ? 8 : 11
                     y: 6
-                    width: parent.width - 19
+                    width: parent.width - x - 8
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     text: hunk.afterText

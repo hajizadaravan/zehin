@@ -15,7 +15,7 @@ Item {
 
     readonly property var conflicts: Workspace.memory.conflicts
     readonly property var decisions: Workspace.memory.decisions
-    readonly property bool wide: width >= 620
+    readonly property bool wide: width >= 700
 
     onVisibleChanged: {
         if (visible) {
@@ -232,13 +232,18 @@ Item {
             width: parent.width
             implicitHeight: words.implicitHeight
             height: implicitHeight
+            TextMetrics {
+                id: prefixMetrics
+                font: words.font
+                text: (side.sideData.text ?? "").slice(0, side.sideData.from ?? 0)
+            }
             // Continue the yellow band cleanly to the fold when the sentence ends early.
             Rectangle {
-                visible: side.leadRight && words.implicitHeight > 0
-                x: Math.max(0, Math.min(parent.width, words.paintedWidth - 2))
-                y: 0
+                visible: side.leadRight && words.implicitHeight > 0 && (side.sideData.to ?? 0) > (side.sideData.from ?? 0)
+                x: Math.max(0, Math.min(parent.width, prefixMetrics.advanceWidth))
+                y: 1
                 width: Math.max(0, parent.width - x)
-                height: Math.min(parent.height, 26)
+                height: Math.min(Math.max(0, parent.height - 2), 24)
                 color: side.highlighted ? Style.hot2 : Style.hot
             }
             ConflictText {
@@ -311,10 +316,10 @@ Item {
             Fold {
                 id: pairBand
                 objectName: "memoryBand-" + pair.index
-                readonly property real f0: leftBlock.sentenceItem.y
-                readonly property real f1: f0 + Math.min(leftBlock.sentenceItem.height, 26)
-                readonly property real t0: rightBlock.sentenceItem.y
-                readonly property real t1: t0 + Math.min(rightBlock.sentenceItem.height, 26)
+                readonly property real f0: leftBlock.sentenceItem.y + 1
+                readonly property real f1: f0 + Math.min(Math.max(0, leftBlock.sentenceItem.height - 2), 24)
+                readonly property real t0: rightBlock.sentenceItem.y + 1
+                readonly property real t1: t0 + Math.min(Math.max(0, rightBlock.sentenceItem.height - 2), 24)
                 x: leftBlock.width
                 y: 0
                 width: pair.gutterW
@@ -470,7 +475,7 @@ Item {
             spacing: 12
 
             Label {
-                Layout.preferredWidth: 78
+                Layout.preferredWidth: 108
                 text: drow.modelData.when ?? ""
                 font: Style.smallFont
                 color: Style.ink3
@@ -493,10 +498,16 @@ Item {
                     color: Style.ink3
                 }
                 Label {
-                    visible: drow.modelData.available && !!drow.modelData.newValue && (drow.modelData.action === "update" || !drow.modelData.oldValue)
+                    visible: drow.modelData.available && drow.modelData.action !== "update" && !!drow.modelData.oldValue && !!drow.modelData.newValue
+                    text: "·"
+                    font: Style.bodyFont
+                    color: Style.ink3
+                }
+                Label {
+                    visible: drow.modelData.available && !!drow.modelData.newValue
                     Layout.fillWidth: true
                     text: drow.modelData.newValue ?? ""
-                    font: Style.type(13, 620, 100)
+                    font: drow.modelData.action === "update" ? Style.type(13, 620, 100) : Style.bodyFont
                     color: Style.ink
                 }
                 Label {

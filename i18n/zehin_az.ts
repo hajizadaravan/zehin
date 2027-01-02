@@ -1514,6 +1514,16 @@
         <translation>Əvvəllər</translation>
     </message>
     <message>
+        <source>Today</source>
+        <comment>day heading</comment>
+        <translation>Bu gün</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <comment>day heading</comment>
+        <translation>Dünən</translation>
+    </message>
+    <message>
         <source>%1: %2, or %3?</source>
         <translation>%1: %2, yoxsa %3?</translation>
     </message>

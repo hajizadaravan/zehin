@@ -108,9 +108,9 @@ QString formatDayHeading(qint64 timeMs)
     const auto date = QDateTime::fromMSecsSinceEpoch(timeMs).date();
     const auto today = QDate::currentDate();
     if (date == today)
-        return MemoryController::tr("Today");
+        return MemoryController::tr("Today", "day heading");
     if (date == today.addDays(-1))
-        return MemoryController::tr("Yesterday");
+        return MemoryController::tr("Yesterday", "day heading");
     const QLocale locale;
     if (date.year() == today.year())
         return locale.toString(date, QStringLiteral("d MMMM"));
@@ -203,11 +203,49 @@ QVariantMap parseSide(const QJsonObject &o, const QString &source)
         if (!value.isEmpty() && value.size() <= 24 && !value.contains('\n'))
             shortVal = value;
     } else if (partCount == 1 && firstP1 <= text.size()) {
-        const auto diff = text.mid(firstP0, firstP1 - firstP0).trimmed();
+        int s0 = firstP0;
+        int s1 = firstP1;
+        auto tokenChar = [](QChar c) {
+            return c.isLetterOrNumber() || c == ':' || c == '.' || c == '%' || c == '-' || c == '/';
+        };
+        while (s0 > from && tokenChar(text[s0 - 1]))
+            --s0;
+        while (s1 < to && tokenChar(text[s1]))
+            ++s1;
+        while (s1 > s0 && (text[s1 - 1] == '.' || text[s1 - 1] == ':'))
+            --s1;
+        const auto diff = text.mid(s0, s1 - s0).trimmed();
         if (!diff.isEmpty() && diff.size() <= 20 && !diff.contains('\n'))
             shortVal = diff;
     } else if (!value.isEmpty() && value.size() <= 20 && !value.contains('\n')) {
         shortVal = value;
+    }
+    int spanFrom = from;
+    int spanTo = to;
+    if (source == QStringLiteral("key") && !text.isEmpty()) {
+        int first = 0;
+        while (first < text.size() && text[first].isSpace())
+            ++first;
+        int last = text.size();
+        while (last > first && text[last - 1].isSpace())
+            --last;
+        if (last > first) {
+            spanFrom = first;
+            spanTo = last;
+        }
+        if (flatParts.isEmpty() && to > from) {
+            flatParts.append(from);
+            flatParts.append(to);
+        }
+    }
+    const QString heading = o[QStringLiteral("heading")].toString();
+    QString previous = o[QStringLiteral("previous")].toString();
+    if (!heading.isEmpty() && !previous.isEmpty()) {
+        QString stripped = previous.trimmed();
+        while (stripped.startsWith('#'))
+            stripped.remove(0, 1);
+        if (stripped.trimmed() == heading.trimmed())
+            previous.clear();
     }
     const QString authorLabel = (author.kind == Editor::LineAuthor::Agent
         || author.kind == Editor::LineAuthor::Through
@@ -221,15 +259,15 @@ QVariantMap parseSide(const QJsonObject &o, const QString &source)
         { QStringLiteral("folder"), parentOf(note) },
         { QStringLiteral("line"), o[QStringLiteral("line")].toInt() },
         { QStringLiteral("text"), text },
-        { QStringLiteral("from"), from },
-        { QStringLiteral("to"), to },
+        { QStringLiteral("from"), spanFrom },
+        { QStringLiteral("to"), spanTo },
         { QStringLiteral("parts"), flatParts },
         { QStringLiteral("value"), value },
         { QStringLiteral("shortValue"), shortVal },
         { QStringLiteral("date"), o[QStringLiteral("date")].toString() },
         { QStringLiteral("when"), formatShortDate(o[QStringLiteral("date")].toString(), author.time) },
-        { QStringLiteral("heading"), o[QStringLiteral("heading")].toString() },
-        { QStringLiteral("previous"), o[QStringLiteral("previous")].toString() },
+        { QStringLiteral("heading"), heading },
+        { QStringLiteral("previous"), previous },
         { QStringLiteral("next"), o[QStringLiteral("next")].toString() },
         { QStringLiteral("authorLabel"), authorLabel },
         { QStringLiteral("authorKind"), authorObj[QStringLiteral("kind")].toString() },
@@ -290,8 +328,13 @@ QVariantMap parseDecision(const QJsonObject &o)
     const qint64 timeMs = o[QStringLiteral("time")].toInteger();
     const auto action = o[QStringLiteral("action")].toString();
     const auto target = o[QStringLiteral("target")].toString();
-    const auto left = parseSide(o[QStringLiteral("left")].toObject(), QStringLiteral("report"));
-    const auto right = parseSide(o[QStringLiteral("right")].toObject(), QStringLiteral("report"));
+    const auto leftObj = o[QStringLiteral("left")].toObject();
+    const auto rightObj = o[QStringLiteral("right")].toObject();
+    const bool looksKey = leftObj[QStringLiteral("text")].toString().contains(QStringLiteral(":: "))
+        && rightObj[QStringLiteral("text")].toString().contains(QStringLiteral(":: "));
+    const QString srcKind = looksKey ? QStringLiteral("key") : QStringLiteral("report");
+    const auto left = parseSide(leftObj, srcKind);
+    const auto right = parseSide(rightObj, srcKind);
     const bool remote = o[QStringLiteral("remote")].toBool();
     const bool available = o[QStringLiteral("available")].toBool();
     const bool revoked = o[QStringLiteral("revoked")].toBool();

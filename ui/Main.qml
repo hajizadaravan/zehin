@@ -479,10 +479,10 @@ WindowFrame {
         z: 1
         readonly property int desiredWidth: showingOutdated ? Math.min(392, Math.max(Style.linksPanel, Math.round(parent.width * 0.34))) : Style.linksPanel
         // In a narrow window there is room for one of them.
-        alone: parent.width < 2 * desiredWidth
+        alone: showingOutdated ? parent.width < 780 : parent.width < 2 * desiredWidth
         anchors.right: parent.right
         y: view.y
-        width: Math.min(desiredWidth, parent.width)
+        width: Math.min(alone && showingOutdated ? Math.max(desiredWidth, 380) : desiredWidth, parent.width)
         height: view.height
         visible: window.linked && view.visible
         onOpened: {

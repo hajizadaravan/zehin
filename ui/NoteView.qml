@@ -272,11 +272,12 @@ Item {
                 Tooltip {
                     id: authorTip
                     objectName: "authorTooltip"
+                    readonly property bool placeAbove: authorAnchor.y > height + 10
                     visible: authorAnchor.info !== ""
                     delay: authorAnchor.byFocus ? 0 : 180
                     text: authorAnchor.info
-                    x: Math.max(-authorAnchor.x + Style.inset, Math.min(body.width - authorAnchor.x - width - Style.inset, authorAnchor.width + 8))
-                    y: Math.max(-authorAnchor.y + Style.inset, Math.min(body.height - authorAnchor.y - height - Style.inset, (authorAnchor.height - height) / 2))
+                    x: Math.max(-authorAnchor.x + Style.inset, Math.min(body.width - authorAnchor.x - width - Style.inset, 0))
+                    y: placeAbove ? -height - 6 : authorAnchor.height + 6
                 }
             }
             Label {
