@@ -65,6 +65,20 @@ pub fn instead_of(line: &str) -> String {
     format!(" (← {short}{gap})")
 }
 
+// The line without the words that it replaced itself.
+fn now(line: &str) -> &str {
+    line.rsplit_once(" (← ").map_or(line, |(s, _)| s)
+}
+
+/// The line that holds now in place of one with these words.
+pub fn after<'a>(text: &'a str, phrase: &str) -> Option<&'a str> {
+    let phrase = fold(phrase.trim());
+    rows(text)
+        .filter(|l| crossed_out(l).is_none())
+        .filter(|l| fold(&l[now(l).len()..]).contains(&phrase))
+        .last()
+}
+
 /// The line that took the place of a crossed out one.
 pub fn successor<'a>(text: &'a str, old: &str) -> Option<(usize, &'a str)> {
     let behind = instead_of(old);
@@ -92,7 +106,7 @@ pub fn lines_with<'a>(text: &'a str, phrase: &str) -> Vec<(usize, &'a str)> {
             code ^= fence;
             !code && !fence && depth(l) == 0 && crossed_out(l).is_none() && !starter::explains(l)
         })
-        .map(|(i, l)| (i, l, fold(l)))
+        .map(|(i, l)| (i, l, fold(now(l))))
         .collect::<Vec<_>>();
     let phrase = fold(phrase.trim());
     let all = |found: &dyn Fn(&str) -> bool| {
@@ -164,5 +178,10 @@ mod tests {
         assert_eq!(at("Postgres night"), [9]);
         assert_eq!(at("postgres"), [4, 9]);
         assert!(at("oracle").is_empty() && at("  ").len() == 2);
+        // What a line replaced is not what it says.
+        let note = "- ~~Postgres~~ → 2027-01-01\n- SQLite (← Postgres)\n";
+        assert!(lines_with(note, "postgres").is_empty());
+        assert_eq!(after(note, "postgres"), Some("- SQLite (← Postgres)"));
+        assert_eq!(after(note, "sqlite"), None);
     }
 }

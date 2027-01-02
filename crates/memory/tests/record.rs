@@ -172,6 +172,10 @@ fn damaged_files_of_our_own_do_not_stop_the_memory() {
         m.scan(&Observation::outside()).unwrap();
         assert_eq!(names(&mut m, "A.md"), ["old"], "{bad}");
     }
+    // The list is whole again, and the damaged one is kept.
+    drop(Memory::open(state.path(), root.path()).unwrap());
+    load::<std::collections::HashMap<String, u64>>(&dir.join("notes.json")).unwrap();
+    assert!(dir.join("damaged").read_dir().unwrap().count() > 0);
     fs::remove_file(dir.join("notes.json")).unwrap();
     let mut m = Memory::open(state.path(), root.path()).unwrap();
     assert_eq!(names(&mut m, "B.md"), ["old"]);

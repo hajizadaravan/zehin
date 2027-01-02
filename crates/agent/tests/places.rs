@@ -162,9 +162,13 @@ fn a_replaced_decision_is_crossed_out_and_leads_to_the_new_one() {
     let found = h.output(&["find", "which database"]);
     let best = found.lines().find(|l| l.starts_with("> ")).unwrap();
     assert!(best.contains("DuckDB"), "{found}");
-    // No such line, or more than one: nothing is written.
+    // No such line, one that was replaced, or more than one: nothing is written.
     let before = text(&h, note);
-    for (words, says) in [("Oracle", "No line"), (day.as_str(), "2 lines")] {
+    for (words, says) in [
+        ("Oracle", "No line"),
+        ("SQLite", "replaced before"),
+        (day.as_str(), "2 lines"),
+    ] {
         let out = h.cmd();
         let out = { out }
             .current_dir(&site)
@@ -476,4 +480,30 @@ fn a_folder_with_notes_keeps_its_own_names() {
     }
     h.output(&["note", "Cards", "--project", "shop"]);
     assert!(text(&h, "🏰 300-Projects/Shop/Shop.md").contains("Cards"));
+}
+
+#[test]
+fn a_folder_that_moved_is_asked_for_and_found_again() {
+    let h = Home::new();
+    // Without the variable, the folder is the one from the setup.
+    let run = |args: &[&str]| {
+        let out = h.cmd().env_remove("ZEHIN_FOLDER").args(args).output();
+        let out = out.unwrap();
+        String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
+    };
+    let new = h.home.path().join("Moved");
+    // No agent is on this computer, and the folder is of use all the same.
+    let said = run(&["setup", "--folder", h.root.to_str().unwrap(), "--apply"]);
+    assert!(said.contains("No agent") && said.contains("Agents can read"));
+    run(&["note", "Postgres", "--said"]);
+    fs::rename(&h.root, &new).unwrap();
+    for args in [&["find", "postgres"][..], &["page"], &["status"]] {
+        assert!(run(args).contains("If it has moved"), "{args:?}")
+    }
+    run(&["setup", "--folder", new.to_str().unwrap(), "--apply"]);
+    let found = run(&["find", "postgres"]);
+    assert!(
+        found.contains("Postgres") && found.contains("you"),
+        "{found}"
+    );
 }

@@ -768,14 +768,15 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
             _ => return Err(invalid("Unknown setup option")),
         }
     }
-    if names.is_empty() {
+    // The folder is of use without one, and another agent can be told.
+    if names.is_empty() && delete {
         return Err(invalid("No agent found. Name one with --agents"));
     }
     let mut out = String::new();
     let base = state.join("memory");
     let mut ready = vec![];
     let mut faults = vec![];
-    for name in names.split(',') {
+    for name in names.split(',').filter(|_| !names.is_empty()) {
         let agent = agents::find(name.trim())?;
         let mut folders = agent.homes().folders;
         if folders.is_empty() {
@@ -833,6 +834,9 @@ pub fn setup(state: &Path, args: &[String]) -> io::Result<String> {
     }
     if !faults.is_empty() {
         return Err(invalid(&faults.join("\n")));
+    }
+    if names.is_empty() {
+        out += "No agent that Zehin knows was found on this computer.\n"
     }
     let named = |id| !delete && names.split(',').any(|a| a.trim() == id);
     if named("codex") {

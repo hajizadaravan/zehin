@@ -199,7 +199,7 @@ impl Memory {
     }
 
     pub fn open_within(state: &Path, folder: &Path, patience: Duration) -> io::Result<Self> {
-        let root = folder.canonicalize()?;
+        let root = whereis(folder)?;
         if !root.is_dir() {
             return Err(invalid("Notes folder is missing"));
         }
@@ -247,11 +247,11 @@ impl Memory {
         let first = !manifest.try_exists()?
             && !dir.join("journal.jsonl").try_exists()?
             && !dir.join("ready").try_exists()?;
+        let mut damage = None;
         let known = match load(&manifest) {
             Ok(known) if first || manifest.exists() => known,
             result => {
-                let e = result.err().unwrap_or_else(|| invalid("Missing note list"));
-                report(&dir, &e);
+                damage = Some(result.err().unwrap_or_else(|| invalid("Missing note list")));
                 inventory(&dir)?
             }
         };
@@ -267,6 +267,13 @@ impl Memory {
             credited: vec![],
         };
         m.gone = load(&m.dir.join("gone.json")).unwrap_or_default();
+        if let Some(e) = damage {
+            match manifest.exists() {
+                true => m.aside(&manifest, &e)?,
+                false => report(&m.dir, &e),
+            }
+            m.flush()?
+        }
         if first {
             m.scan(&Observation {
                 author: Author::named("old"),

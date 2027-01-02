@@ -84,7 +84,12 @@ impl Session {
                 format!("finished with a note · {}", self.summary)
             }
         } else if self.worked {
-            format!("worked and wrote nothing · {}", self.transcript)
+            let gap = if self.transcript.is_empty() {
+                ""
+            } else {
+                " · "
+            };
+            format!("worked and wrote nothing{gap}{}", self.transcript)
         } else {
             "started and did nothing".into()
         };

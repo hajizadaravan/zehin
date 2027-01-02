@@ -191,6 +191,16 @@ pub fn active(state: &Path) -> io::Result<PathBuf> {
     }
     Ok(path)
 }
+/// The real path of the notes folder.
+pub fn whereis(folder: &Path) -> io::Result<PathBuf> {
+    folder.canonicalize().map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => invalid(&format!(
+            "The notes folder {} is not there. If it has moved, say where it is with zehin setup --folder PATH --apply",
+            shown(folder)
+        )),
+        _ => e,
+    })
+}
 pub fn directory(state: &Path, root: &Path) -> PathBuf {
     state.join("memory").join(format!(
         "{:016x}",

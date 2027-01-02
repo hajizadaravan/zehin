@@ -168,6 +168,12 @@ fn replaced_line(
     let (at, line) = match lines[..] {
         [one] => one,
         [] => {
+            if let Some(line) = replaced::after(old, words) {
+                return Err(invalid(&format!(
+                    "“{words}” was replaced before. This holds now: “{}”. Nothing is saved. To replace that too, use its words",
+                    show(line.trim())
+                )));
+            }
             return Err(invalid(&format!(
                 "No line in {note} has “{words}”. Nothing is saved. Name the place with --project, --knowledge or --person, or leave --replaces out"
             )));
@@ -439,7 +445,7 @@ fn hook(state: &Path, agent: &str, input: &mut impl BufRead) -> io::Result<Strin
     let name = event.name.clone();
     let folder = active(state)?;
     let result = (|| {
-        let ready = session::Ready::new(state, &folder.canonicalize()?, event);
+        let ready = session::Ready::new(state, &whereis(&folder)?, event);
         session::hook(&mut Memory::open(state, &folder)?, agent, ready)
     })();
     let reply = match result {
@@ -488,7 +494,7 @@ fn execute(args: &[String], input: &mut impl BufRead, out: &mut impl Write) -> i
         return approve(&state, &folder, &cwd, input, out);
     }
     let answer = if cmd == "find" && !rest.is_empty() {
-        Some(find::ask(&folder.canonicalize()?, &state, rest)?)
+        Some(find::ask(&whereis(&folder)?, &state, rest)?)
     } else {
         None
     };
