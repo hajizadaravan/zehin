@@ -5,8 +5,6 @@
 #include "updatepackage.h"
 #include "updates.h"
 #include "settings.h"
-#include <QJsonArray>
-#include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QtTest>
@@ -36,6 +34,13 @@ class Reply : public QNetworkReply
                 emit finished();
             }
         });
+    }
+
+    void respond(int code, const QByteArray &header, const QByteArray &value)
+    {
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, code);
+        if (!header.isEmpty())
+            setRawHeader(header, value);
     }
 
     void abort() override
@@ -70,21 +75,26 @@ class Network : public QNetworkAccessManager
   public:
     QList<QByteArray> responses;
     QList<QUrl> requests;
+    int status = 0;
+    QByteArray header, value;
 
     QNetworkReply *createRequest(Operation, const QNetworkRequest &req, QIODevice *) override
     {
         requests.append(req.url());
-        return new Reply(req, responses.isEmpty() ? QByteArray() : responses.takeFirst(), this);
+        auto *reply = new Reply(req, responses.isEmpty() ? QByteArray() : responses.takeFirst(), this);
+        if (status)
+            reply->respond(status, header, value);
+        return reply;
     }
 };
 
-QJsonObject release(QString version)
+QByteArray feed(const QList<QByteArray> &versions)
 {
-    return {{"tag_name", "v" + version},
-            {"draft", false},
-            {"prerelease", version.contains('-')},
-            {"assets", QJsonArray{QJsonObject{{"name", UpdatePackage::asset}},
-                                  QJsonObject{{"name", QString(UpdatePackage::asset) + ".sig"}}}}};
+    QByteArray xml = "<feed xmlns='http://www.w3.org/2005/Atom'>";
+    for (const auto &tag : versions)
+        xml += "<entry><link rel='alternate' type='text/html' "
+               "href='https://github.com/hajizadaravan/zehin/releases/tag/v" + tag + "'/></entry>";
+    return xml + "</feed>";
 }
 
 QByteArray read(const QString &path)
@@ -125,26 +135,56 @@ class UpdatesTest : public QObject
     void releaseSelection()
     {
         using namespace UpdatePackage;
-        const auto feed = [](QJsonArray rows) { return QJsonDocument(rows).toJson(); };
-        auto draft = release("0.1.2701.200-alpha");
-        draft["draft"] = true;
-        auto rows = feed({release("0.1.2701.99-alpha"), draft, release("0.1.2701.100-alpha"),
-                          release("0.1.2701.99-beta"), release("0.1.2701.98"),
-                          release("0.1.2701.999-alpha/other"), release("0.1.2701.100-rc")});
+        auto rows = feed({"0.1.2701.99-alpha", "0.1.2701.100-alpha", "0.1.2701.99-beta",
+                          "0.1.2701.98", "0.1.2701.999-alpha/other", "0.1.2701.100-rc"});
         QCOMPARE(latest(rows, "0.1.2701.70-alpha")->version, "0.1.2701.100-alpha");
         QCOMPARE(latest(rows, "0.1.2701.70-beta")->version, "0.1.2701.99-beta");
         QCOMPARE(latest(rows, "0.1.2701.70")->version, "0.1.2701.98");
         QVERIFY(latest(rows, "0.1.2701.100-alpha")->version.isEmpty());
         QVERIFY(latest(rows, "0.1.2702.101-alpha")->version.isEmpty());
-        QVERIFY(latest("[]", "0.1.2701.70-alpha")->version.isEmpty());
-        QVERIFY(!latest("not json", "0.1.2701.70-alpha"));
-        QVERIFY(!latest("{}", "0.1.2701.70-alpha"));
-        auto stable = release("0.1.2701.70");
-        QVERIFY(latest(feed({stable}), "0.1.2701.70-beta")->installable);
-        stable["assets"] = QJsonArray{QJsonObject{{"name", UpdatePackage::asset}}};
-        QVERIFY(!latest(feed({stable}), "0.1.2701.70-beta")->installable);
-        stable["prerelease"] = true;
-        QVERIFY(latest(feed({stable}), "0.1.2701.69")->version.isEmpty());
+        QVERIFY(latest(feed({}), "0.1.2701.70-alpha")->version.isEmpty());
+        QVERIFY(!latest("not xml", "0.1.2701.70-alpha"));
+        QVERIFY(!latest(rows.chopped(1), "0.1.2701.70-alpha"));
+        QVERIFY(!latest("<html/>", "0.1.2701.70-alpha"));
+        const auto stable = feed({"0.1.2701.70"});
+        QCOMPARE(latest(stable, "0.1.2701.70-beta")->version, "0.1.2701.70");
+        QVERIFY(latest(rows.replace("github.com", "example.org"), "0.1.2701.70")->version.isEmpty());
+    }
+
+    void limited()
+    {
+        Network network;
+        Updates updates(&network, {});
+        network.status = 429;
+        network.header = "Retry-After";
+        network.value = "120";
+        const auto now = QDateTime::currentDateTime();
+        updates.run();
+        QTRY_COMPARE(updates.state(), Updates::Limited);
+        QVERIFY(qAbs(now.secsTo(updates.retryAt()) - 120) < 3);
+        network.status = 403;
+        network.header = "X-RateLimit-Reset";
+        network.value = QByteArray::number(now.toSecsSinceEpoch() + 700);
+        updates.run();
+        QTRY_COMPARE(updates.state(), Updates::Limited);
+        QCOMPARE(updates.retryAt().toSecsSinceEpoch(), now.toSecsSinceEpoch() + 700);
+        network.header.clear();
+        updates.run();
+        QTRY_COMPARE(updates.state(), Updates::NetworkError);
+    }
+
+    void missingSignatureRequiresManualUpdate()
+    {
+        QTemporaryDir home;
+        Network network;
+        Updates updates(&network, targetIn(home));
+        network.responses = {feed({"99.1.2701.71-alpha"})};
+        updates.run();
+        QTRY_COMPARE(updates.state(), Updates::Available);
+        network.status = 404;
+        updates.run();
+        QTRY_COMPARE(updates.state(), Updates::Manual);
+        QCOMPARE(network.requests.size(), 2);
     }
 
     void manualAndOversizedResponses()
@@ -154,7 +194,7 @@ class UpdatesTest : public QObject
         updates.setAutomatic(true);
         QVERIFY(!updates.automatic());
         network.responses = {QByteArray(2 * 1024 * 1024 + 1, 'x'),
-                             QJsonDocument(QJsonArray{release("99.1.2701.71")}).toJson()};
+                             feed({"99.1.2701.71-alpha"})};
         updates.run();
         QTRY_COMPARE(updates.state(), Updates::NetworkError);
         updates.run();
@@ -168,8 +208,8 @@ class UpdatesTest : public QObject
         QVERIFY(home.isValid());
         Network network;
         Updates updates(&network, targetIn(home));
-        const auto available = QJsonDocument(QJsonArray{release("99.1.2701.71")}).toJson();
-        network.responses = {"[]", {}, available, QByteArray(64, 's'), "not signed"};
+        const auto available = feed({"99.1.2701.71-alpha"});
+        network.responses = {feed({}), {}, available, QByteArray(64, 's'), "not signed"};
         QCOMPARE(updates.state(), Updates::Idle);
         QVERIFY(network.requests.isEmpty());
         updates.run();
@@ -182,14 +222,14 @@ class UpdatesTest : public QObject
         updates.run();
         QTRY_COMPARE(updates.state(), Updates::Available);
         QCOMPARE(network.requests.size(), 3);
-        QCOMPARE(updates.version(), "99.1.2701.71");
+        QCOMPARE(updates.version(), "99.1.2701.71-alpha");
         updates.run();
         QCOMPARE(updates.state(), Updates::Downloading);
         QTRY_COMPARE(updates.state(), Updates::Untrusted);
         QCOMPARE(network.requests.size(), 5);
-        QCOMPARE(network.requests[0].host(), "api.github.com");
+        QCOMPARE(network.requests[0], QUrl("https://github.com/hajizadaravan/zehin/releases.atom"));
         QCOMPARE(network.requests[3].path(),
-                 QString("/hajizadaravan/zehin/releases/download/v99.1.2701.71/") + UpdatePackage::asset + ".sig");
+                 QString("/hajizadaravan/zehin/releases/download/v99.1.2701.71-alpha/") + UpdatePackage::asset + ".sig");
         QCOMPARE(network.requests[4].host(), "github.com");
         QVERIFY(network.requests[4].path().endsWith(QString("/") + UpdatePackage::asset));
     }
@@ -207,7 +247,7 @@ class UpdatesTest : public QObject
         const auto record = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) +
                             "/zehin/updates.ini";
         QSettings(record, QSettings::IniFormat).clear();
-        network.responses = {QJsonDocument(QJsonArray{release("99.1.2701.71")}).toJson(),
+        network.responses = {feed({"99.1.2701.71-alpha"}),
                              QByteArray(64, 's'), "not signed"};
         updates.setAutomatic(true);
         QVERIFY(network.requests.isEmpty());

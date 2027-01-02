@@ -12,7 +12,6 @@ namespace UpdatePackage
 struct Release
 {
     QString version;
-    bool installable = false;
     bool published = false;
 };
 

@@ -40,6 +40,10 @@
         <translation>Bu pəncərə açıq ikən Zehin yeniləndi. Yeni versiyaya keçmək üçün yenidən başlat.</translation>
     </message>
     <message>
+        <source>GitHub has limited requests. Try again after %1.</source>
+        <translation>GitHub sorğu sayını məhdudlaşdırıb. %1 vaxtından sonra yenidən cəhd edin.</translation>
+    </message>
+    <message>
         <source>Could not get the update from GitHub. Try again later.</source>
         <translation>Yeniləməni GitHub-dan almaq olmadı. Bir az sonra yenidən cəhd et.</translation>
     </message>

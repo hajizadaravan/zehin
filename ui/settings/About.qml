@@ -17,6 +17,7 @@ QtObject {
         case Updates.Installing: return qsTr("Verifying and installing version %1…").arg(Updates.version)
         case Updates.Installed: return qsTr("Version %1 is installed. Restart Zehin when you’re ready.").arg(Updates.version)
         case Updates.Changed: return qsTr("Zehin was updated while this window was open. Restart it to use the new version.")
+        case Updates.Limited: return qsTr("GitHub has limited requests. Try again after %1.").arg(Updates.retryAt.toLocaleString(Qt.locale(), Locale.ShortFormat))
         case Updates.NetworkError: return qsTr("Could not get the update from GitHub. Try again later.")
         case Updates.Untrusted: return qsTr("The signature did not match. Zehin kept your current version.")
         case Updates.Incompatible: return qsTr("The new version could not run on this computer. Zehin kept your current version.")

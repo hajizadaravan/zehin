@@ -5,6 +5,7 @@
 #pragma once
 
 #include "updatepackage.h"
+#include <QDateTime>
 #include <QObject>
 #include <QTimer>
 #include <memory>
@@ -20,6 +21,7 @@ class Updates : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(State state READ state NOTIFY changed)
+    Q_PROPERTY(QDateTime retryAt READ retryAt NOTIFY changed)
     Q_PROPERTY(QString version READ version NOTIFY changed)
     Q_PROPERTY(bool automatic READ automatic WRITE setAutomatic NOTIFY automaticChanged)
     Q_PROPERTY(bool supported READ supported CONSTANT)
@@ -30,7 +32,7 @@ class Updates : public QObject
     enum State
     {
         Idle, Checking, Empty, Current, Available, Manual, Downloading, Installing,
-        Installed, NetworkError, Untrusted, Incompatible, Changed, Failed
+        Installed, NetworkError, Limited, Untrusted, Incompatible, Changed, Failed
     };
     Q_ENUM(State)
 
@@ -38,6 +40,7 @@ class Updates : public QObject
     Updates(QNetworkAccessManager *network, UpdatePackage::Target target);
 
     State state() const { return status; }
+    QDateTime retryAt() const { return retry; }
     QString version() const { return candidate.version; }
     bool automatic() const { return enabled; }
     bool supported() const { return !destination.path.isEmpty(); }
@@ -69,6 +72,7 @@ class Updates : public QObject
     QNetworkAccessManager *manager = nullptr;
     QNetworkReply *pending = nullptr;
     QTimer timer;
+    QDateTime retry;
     QByteArray signature;
     bool enabled = false;
     bool unattended = false;

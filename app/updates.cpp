@@ -22,12 +22,25 @@
 namespace
 {
 constexpr int day = 24 * 60 * 60;
-const auto indexUrl = QStringLiteral("https://api.github.com/repos/hajizadaravan/zehin/releases?per_page=30");
+const auto indexUrl = QStringLiteral(ZEHIN_SOURCE "/releases.atom");
+
+QDateTime retryTime(QNetworkReply *reply)
+{
+    const auto now = QDateTime::currentDateTime();
+    const auto after = reply->rawHeader("Retry-After");
+    bool seconds;
+    const auto delay = after.toLongLong(&seconds);
+    auto retry = seconds ? now.addSecs(delay) :
+        QDateTime::fromString(QString::fromLatin1(after), Qt::RFC2822Date);
+    if (retry <= now)
+        retry = QDateTime::fromSecsSinceEpoch(reply->rawHeader("X-RateLimit-Reset").toLongLong());
+    return retry > now ? retry.toLocalTime() : now.addSecs(3600);
+}
 
 bool trustedRedirect(const QUrl &url)
 {
     return url.scheme() == "https" && url.port(443) == 443 && url.userInfo().isEmpty() &&
-           (url.host() == "github.com" || url.host() == "api.github.com" ||
+           (url.host() == "github.com" ||
             url.host() == "release-assets.githubusercontent.com" || url.host() == "objects.githubusercontent.com");
 }
 } // namespace
@@ -193,10 +206,20 @@ void Updates::fetch(Part part)
         if (reply != pending)
             return;
         pending = nullptr;
-        if (reply->error() != QNetworkReply::NoError ||
-            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200 || !drain())
+        const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (code == 429 || (code == 403 && (reply->hasRawHeader("Retry-After") ||
+                                            reply->rawHeader("X-RateLimit-Remaining") == "0" ||
+                                            reply->hasRawHeader("X-RateLimit-Reset"))))
         {
-            setState(NetworkError);
+            retry = retryTime(reply);
+            setState(Limited);
+            return;
+        }
+        if (reply->error() != QNetworkReply::NoError || code != 200 || !drain())
+        {
+            // The Atom feed has no asset list. A missing package or signature
+            // leaves only the release page, never an unsigned installation.
+            setState(code == 404 && part != Part::Index ? Manual : NetworkError);
             return;
         }
         if (staging && !static_cast<QFile *>(sink)->flush())
@@ -229,7 +252,7 @@ void Updates::accept(Part part, QByteArray data, std::shared_ptr<QTemporaryDir> 
         candidate = *release;
         if (version().isEmpty())
             setState(candidate.published ? Current : Empty);
-        else if (!candidate.installable || !supported())
+        else if (!supported())
             setState(Manual);
         else if (unattended && enabled)
             fetch(Part::Signature);

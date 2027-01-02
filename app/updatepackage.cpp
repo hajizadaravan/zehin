@@ -5,9 +5,7 @@
 #include "updatepackage.h"
 #include <QDir>
 #include <QFile>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QXmlStreamReader>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QVersionNumber>
@@ -49,38 +47,49 @@ std::optional<Version> parse(const QString &text)
 
 std::optional<Release> latest(const QByteArray &data, const QString &current)
 {
-    const auto list = QJsonDocument::fromJson(data);
     const auto installed = parse(current);
-    if (!list.isArray() || !installed)
+    QXmlStreamReader xml(data);
+    constexpr auto atom = u"http://www.w3.org/2005/Atom";
+    if (!installed || !xml.readNextStartElement() || xml.name() != u"feed" ||
+        xml.namespaceUri() != atom)
         return {};
     Release result;
     auto newest = *installed;
-    for (const auto &item : list.array())
+    const auto prefix = QStringLiteral(ZEHIN_SOURCE "/releases/tag/v");
+    // GitHub publishes only public releases here. Take the stage from the
+    // tag, never from the title or links in the release notes.
+    while (xml.readNextStartElement())
     {
-        const auto entry = item.toObject();
-        const auto tag = entry["tag_name"].toString();
-        if (entry["draft"].toBool(true) || !tag.startsWith('v'))
-            continue;
-        const auto version = parse(tag.mid(1));
-        // A stable installation never follows preview releases. A beta
-        // installation can move to stable, but never back to alpha.
-        if (!version || version->second < installed->second ||
-            (version->second == Stable && entry["prerelease"].toBool(true)))
-            continue;
-        result.published = true;
-        if (*version <= newest)
-            continue;
-        newest = *version;
-        result.version = tag.mid(1);
-        bool program = false, signature = false;
-        for (const auto &file : entry["assets"].toArray())
+        if (xml.name() != u"entry" || xml.namespaceUri() != atom)
         {
-            const auto name = file.toObject()["name"].toString();
-            program |= name == asset;
-            signature |= name == QString(asset) + ".sig";
+            xml.skipCurrentElement();
+            continue;
         }
-        result.installable = program && signature;
+        while (xml.readNextStartElement())
+        {
+            const auto attrs = xml.attributes();
+            const bool link = xml.name() == u"link" && xml.namespaceUri() == atom &&
+                              attrs.value("rel") == u"alternate";
+            xml.skipCurrentElement();
+            const auto url = attrs.value("href");
+            if (!link || !url.startsWith(prefix))
+                continue;
+            const auto tag = url.sliced(prefix.size()).toString();
+            const auto version = parse(tag);
+            if (!version || version->second < installed->second)
+                continue;
+            result.published = true;
+            if (*version > newest)
+            {
+                newest = *version;
+                result.version = tag;
+            }
+        }
     }
+    while (!xml.atEnd())
+        xml.readNext();
+    if (xml.hasError())
+        return {};
     return result;
 }
 
