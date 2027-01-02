@@ -25,6 +25,22 @@ class Outside : public QObject
         win.pictures("welcome");
     }
 
+    void outsideEditWithoutTypingIsQuiet()
+    {
+        Folder f;
+        fillFolder(f);
+        Window win;
+        openSample(win, f);
+        auto *note = win.editor->note();
+        QSignalSpy messages(win.workspace, &Workspace::toast);
+        f.write(path, "Əlavə\n" + f.read(path));
+        win.workspace->refresh();
+        QTRY_COMPARE(note->line(0), "Əlavə");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QVERIFY(messages.isEmpty());
+        QVERIFY(!note->dirty());
+    }
+
     void merged()
     {
         Folder f;
@@ -105,6 +121,7 @@ class Outside : public QObject
         fillFolder(f);
         Window win;
         openSample(win, f);
+        win.type("Mine. ");
         f.write(path, f.read(path) + "From outside.\n");
         win.workspace->refresh();
         auto *toast = win.item("notice");

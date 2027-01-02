@@ -328,6 +328,7 @@ void Note::start(bool write)
 // Applies what a save or check has found, one operation at a time.
 void Note::collect(bool wait)
 {
+    const bool localEdits = dirty();
     const auto event = z_note_collect(handle, wait);
     if (event.kind == ZPending) {
         checkJournal();
@@ -361,7 +362,10 @@ void Note::collect(bool wait)
         }
         emit wordsChanged();
         emit displayWordsChanged();
-        emit merged();
+        // A plain reload also moves cursors. Only a merge leaves local
+        // edits to save on top of the new disk version.
+        if (localEdits && dirty())
+            emit merged();
     }
     notifyDirty();
     checkJournal();
