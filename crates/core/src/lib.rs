@@ -29,7 +29,7 @@ fn test_dir() -> tempfile::TempDir {
 pub mod vault;
 pub mod watch;
 pub use text::fold;
-pub use vault::{Entry, NameError, Trashed, Vault};
+pub use vault::{Entry, HIDDEN, NameError, Trashed, Vault, hidden};
 pub use watch::{Watch, watch};
 
 pub use journal::Draft;

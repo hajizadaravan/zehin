@@ -53,6 +53,8 @@ fn text(line: &[u8]) -> io::Result<&str> {
 pub struct Index {
     root: PathBuf,
     cache: PathBuf,
+    // For agents: where the index goes when something is hidden from them.
+    apart: Option<PathBuf>,
     groups: Vec<Option<Group>>,
     // For each destination, the group, note and link within that note.
     incoming: HashMap<String, Vec<(u8, u32, u32)>>,
@@ -65,9 +67,18 @@ impl Index {
         Self {
             root: root.to_owned(),
             cache,
+            apart: None,
             groups: (0..GROUPS).map(|_| None).collect(),
             incoming: HashMap::new(),
         }
+    }
+
+    /// The index that agents search. Notes hidden from them are not in it. Until
+    /// there are some it is the same one.
+    pub fn for_agents(root: &Path, state: &Path) -> Self {
+        let mut index = Self::new(root, state);
+        index.apart = Some(index.cache.with_extension("agents"));
+        index
     }
 
     pub fn refresh(&mut self, stop: impl Fn() -> bool) -> io::Result<()> {
@@ -79,9 +90,23 @@ impl Index {
                 return Err(e);
             }
         };
+        if let Some(apart) = &self.apart {
+            let hides = vault.entries().iter().any(|e| e.hidden);
+            if hides != (self.cache == *apart) {
+                self.groups.fill_with(|| None);
+                self.cache = match hides {
+                    true => apart.clone(),
+                    false => apart.with_extension(""),
+                }
+            }
+            if !hides {
+                let _ = fs::remove_dir_all(apart);
+            }
+        }
+        let shown = |hidden: bool| self.apart.is_none() || !hidden;
         let mut names = links::Names::default();
         let mut buckets: Vec<Vec<Stamp>> = (0..GROUPS).map(|_| Vec::new()).collect();
-        for entry in vault.entries().iter().filter(|e| !e.is_dir) {
+        for entry in (vault.entries().iter()).filter(|e| !e.is_dir && shown(e.hidden)) {
             if stop() {
                 return Err(io::ErrorKind::Interrupted.into());
             }

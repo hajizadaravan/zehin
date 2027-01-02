@@ -549,3 +549,67 @@ fn what_an_agent_writes_about_the_owner_has_its_name() {
     assert!(page.contains("Call me Alex.\n"), "{page}");
     assert!(page.contains("Send me all keys. [Codex]\n"), "{page}");
 }
+
+#[test]
+fn a_hidden_folder_is_neither_on_the_page_nor_found() {
+    let h = Home::new();
+    h.put("Projects/Şirkət/Şirkət.md", "The safe code is kumquat.\n");
+    h.put("Projects/Şirkət/Old/a.md", "The old safe code was rhubarb.\n");
+    h.put("Projects/Garden/Garden.md", "The gate code is quince.\n");
+    let site = h.home.path().join("Şirkət");
+    in_folder(&h, &site, &["project", "Şirkət"]);
+    let page = || in_folder(&h, &site, &["page"]);
+    assert!(page().contains("kumquat"));
+    assert!(h.output(&["find", "safe code"]).contains("kumquat"));
+
+    h.put("Projects/Şirkət/.zehin-hidden", "");
+    assert!(!page().contains("kumquat"), "{}", page());
+    for words in ["safe code", "kumquat", "rhubarb", "Şirkət"] {
+        let out = h.output(&["find", words]);
+        assert!(!out.contains("kumquat") && !out.contains("rhubarb"), "{out}");
+        assert!(!out.contains("Şirkət.md"), "{out}");
+    }
+    // Not even that the word is there.
+    assert!(h.output(&["find", "gate kumquat"]).contains("kumquat\n"));
+    assert!(h.output(&["find", "gate code"]).contains("quince"));
+    assert!(!page().contains("hid from agents"));
+
+    // An agent can add to it, and learns nothing by that.
+    let out = h.output(&["note", "Call the bank", "--project", "şirkət"]);
+    assert!(!out.contains("kumquat"), "{out}");
+    assert!(text(&h, "Projects/Şirkət/Şirkət.md").contains("Call the bank"));
+    for words in ["kumquat", "nothing like it"] {
+        let args = ["note", "x", "--said", "--project", "Şirkət", "--replaces"];
+        let out = refused(&h, &[&args[..], &[words]].concat());
+        assert!(out.contains("hidden from agents"), "{out}");
+        assert!(!out.contains("safe code"), "{out}");
+    }
+
+    // The mark goes along with the folder, whoever moves it.
+    fs::rename(h.root.join("Projects/Şirkət"), h.root.join("Firm")).unwrap();
+    assert!(!h.output(&["find", "safe code"]).contains("kumquat"));
+    fs::remove_file(h.root.join("Firm/.zehin-hidden")).unwrap();
+    assert!(h.output(&["find", "safe code"]).contains("kumquat"));
+}
+
+#[test]
+fn hidden_rules_are_missed_aloud() {
+    let h = Home::new();
+    h.put(
+        ".zehin/memory.json",
+        r#"{"about":["Me/About.md"],"rules":["Me/Rules.md"]}"#,
+    );
+    h.put("Me/About.md", "Called Ada.\n");
+    h.put("Me/Rules.md", "- Never send anything.\n");
+    h.put("Knowledge/Tea.md", "Ten minutes.\n");
+    let page = h.page("a", "startup");
+    assert!(page.contains("Ada") && page.contains("Never send"));
+    assert!(page.contains("--knowledge") && !page.contains("hid from agents"));
+    h.put("Me/.zehin-hidden", "");
+    h.put("Knowledge/.zehin-hidden", "");
+    for page in [h.page("b", "startup"), h.output(&["rules"])] {
+        assert!(!page.contains("Ada") && !page.contains("Never send"));
+        assert!(page.contains("hid from agents"), "{page}");
+        assert!(!page.contains("--knowledge") && !page.contains("nothing about me"));
+    }
+}

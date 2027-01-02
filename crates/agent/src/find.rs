@@ -19,7 +19,7 @@ pub const UNCLEAR: &str = "Nothing in the notes clearly answers this. The closes
 
 /// Reading the notes takes the most time and needs no lock.
 pub fn ask(root: &Path, state: &Path, phrases: &[String]) -> io::Result<Answer> {
-    let mut index = Index::new(root, state);
+    let mut index = Index::for_agents(root, state);
     index.refresh(|| false)?;
     index.ask(phrases)
 }

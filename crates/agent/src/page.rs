@@ -16,6 +16,8 @@ struct Page {
     rules: Vec<Rule>,
     changed: Vec<Changed>,
     trouble: Vec<String>,
+    /// Rules or a note about the owner are in a hidden folder.
+    hidden: bool,
 }
 
 /// Rules that are not the accepted ones, or were never accepted.
@@ -247,6 +249,10 @@ impl Page {
     }
 
     fn rules_of(&mut self, m: &Memory, name: &str, local: bool) {
+        if m.hides(name) {
+            self.hidden |= m.root.join(name).exists();
+            return;
+        }
         let read = || {
             let text = optional(fs::read_to_string(m.path(name)?))?.unwrap_or_default();
             Ok((m.accepted(name)?, text))
@@ -272,6 +278,10 @@ impl Page {
     // The lines of a note that may be shown. In the days only single tasks
     // are, so there nothing depends on what stands above a line.
     fn read(&mut self, m: &Memory, name: &str, day: bool) -> Vec<String> {
+        if m.hides(name) {
+            self.hidden |= m.roles.about.iter().any(|n| n == name);
+            return vec![];
+        }
         let text = m
             .path(name)
             .and_then(|path| optional(fs::read_to_string(path)));
@@ -358,6 +368,9 @@ impl Page {
                     c.note
                 )
             }
+        }
+        if self.hidden {
+            out += "Some of my rules or the note about me are in a folder that I hid from agents, so they are not here. Tell me if that looks like a mistake.\n"
         }
         if !self.trouble.is_empty() {
             let names = self.trouble.join(", ");
@@ -645,6 +658,7 @@ pub fn opening(m: &Memory, s: &Session, compact: bool) -> String {
         how += "After compaction, record decisions you have not written down yet.\n"
     } else if let Some(name) = m.roles.about.first()
         && about.is_empty()
+        && !p.hidden
         && !p.held.contains_key(name)
     {
         how += &format!(

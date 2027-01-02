@@ -263,7 +263,7 @@ pub fn archive(m: &mut Memory, name: &str) -> io::Result<String> {
 /// nobody starts a second folder beside the one somebody uses.
 pub fn guide(m: &Memory, cwd: &Path) -> io::Result<String> {
     let r = &m.roles;
-    let folder = |name: &str| !name.is_empty() && there(m, name);
+    let folder = |name: &str| !name.is_empty() && there(m, name) && !m.hides(name);
     let mut parts = vec![format!(
         "anything that has an end `--project \"Name\"` (`{}/`)",
         r.projects

@@ -18,6 +18,27 @@ pub struct Entry {
     pub name: String,
     pub depth: u32,
     pub is_dir: bool,
+    /// Agents do not hear of this folder, or of what is in it.
+    pub hidden: bool,
+}
+
+/// An empty file in a folder that is hidden from agents. It goes wherever the
+/// folder goes, whatever program renames or moves it. A list of names would
+/// quietly stop hiding.
+pub const HIDDEN: &str = ".zehin-hidden";
+
+/// Whether a path in this folder is hidden from agents.
+pub fn hidden(root: &Path, path: &Path) -> bool {
+    path.ancestors()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .any(|dir| match root.join(dir).join(HIDDEN).symlink_metadata() {
+            Ok(_) => true,
+            // When in doubt it is.
+            Err(e) => !matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ),
+        })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +182,8 @@ fn is_note(path: &Path) -> bool {
 
 fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Entry>) -> io::Result<()> {
     let mut children = Vec::new();
+    // The folder itself was listed last.
+    let mut hidden = depth > 0 && out.last().is_some_and(|e| e.hidden);
     let path = root.join(dir);
     let listing = match fs::read_dir(&path) {
         Ok(files) => files,
@@ -172,6 +195,13 @@ fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Entry>) -> io::Result
     for file in listing.flatten() {
         let filename = file.file_name();
         if filename.as_encoded_bytes().starts_with(b".") {
+            if depth > 0
+                && filename == HIDDEN
+                && let Some(folder) = out.last_mut()
+            {
+                folder.hidden = true;
+                hidden = true
+            }
             continue;
         }
         let path = dir.join(&filename);
@@ -207,6 +237,7 @@ fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Entry>) -> io::Result
                 name,
                 depth,
                 is_dir,
+                hidden: false,
             },
         ));
     }
@@ -216,7 +247,8 @@ fn scan(root: &Path, dir: &Path, depth: u32, out: &mut Vec<Entry>) -> io::Result
             .then_with(|| natural(ka.as_bytes(), kb.as_bytes()))
             .then_with(|| a.path.cmp(&b.path))
     });
-    for (_, child) in children {
+    for (_, mut child) in children {
+        child.hidden = hidden;
         if child.is_dir {
             let path = child.path.clone();
             out.push(child);
@@ -476,6 +508,27 @@ impl Vault {
     }
     pub fn new_folder(&mut self, dir: &Path, name: &str) -> io::Result<PathBuf> {
         self.create(dir, name, true)
+    }
+
+    /// Hide a folder from agents, or show it again. What is hidden because of
+    /// a folder above it stays so.
+    pub fn hide(&mut self, path: &Path, yes: bool) -> io::Result<()> {
+        if !self.source(path)?.is_dir {
+            return Err(invalid());
+        }
+        let mark = self.root.join(path).join(HIDDEN);
+        let result = match yes {
+            true => fs::File::create_new(&mark).map(drop),
+            false => fs::remove_file(&mark),
+        };
+        match result {
+            Err(e) if yes && e.kind() == io::ErrorKind::AlreadyExists => (),
+            Err(e) if !yes && e.kind() == io::ErrorKind::NotFound => (),
+            result => result?,
+        }
+        disk::sync_parent(&mark)?;
+        let _ = self.refresh();
+        Ok(())
     }
 
     pub fn rename(&mut self, path: &Path, name: &str) -> io::Result<PathBuf> {

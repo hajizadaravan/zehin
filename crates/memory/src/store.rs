@@ -302,6 +302,11 @@ impl Memory {
         Ok(m)
     }
 
+    /// Whether agents get nothing of this note.
+    pub fn hides(&self, note: &str) -> bool {
+        zehin_core::hidden(&self.root, Path::new(note))
+    }
+
     /// Put a damaged file of our own away. It may hold somebody's words.
     pub fn aside(&self, file: &Path, error: &dyn std::fmt::Display) -> io::Result<()> {
         let dir = self.dir.join("damaged");

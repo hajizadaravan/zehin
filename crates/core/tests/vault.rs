@@ -525,3 +525,39 @@ fn windows_trash_paths_restore_in_their_folder() {
     let mut v = Vault::open(root).unwrap();
     assert_eq!(v.restore("ab").unwrap(), Path::new("Work/a.md"));
 }
+
+#[test]
+fn a_hidden_folder_hides_what_is_in_it() {
+    let root = temp();
+    fs::create_dir_all(root.path().join("Gizli/İç")).unwrap();
+    fs::create_dir(root.path().join("Gizlin")).unwrap();
+    for path in ["Gizli/a.md", "Gizli/İç/b.md", "Gizlin/c.md", "d.md"] {
+        fs::write(root.path().join(path), "x").unwrap();
+    }
+    let mut vault = Vault::open(root.path()).unwrap();
+    let hidden = |vault: &Vault| {
+        for e in vault.entries() {
+            assert_eq!(e.hidden, zehin_core::hidden(root.path(), &e.path));
+        }
+        let names = vault.entries().iter().filter(|e| e.hidden);
+        names.map(|e| e.name.clone()).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(hidden(&vault), "");
+    assert!(vault.hide(Path::new("d.md"), true).is_err());
+    assert!(vault.hide(Path::new(""), true).is_err());
+    for _ in 0..2 {
+        vault.hide(Path::new("Gizli"), true).unwrap();
+        assert_eq!(hidden(&vault), "Gizli İç b a");
+    }
+    // It keeps its mark on the way, also through the trash.
+    vault.rename(Path::new("Gizli"), "Şəxsi").unwrap();
+    assert_eq!(hidden(&vault), "Şəxsi İç b a");
+    let item = vault.trash(Path::new("Şəxsi")).unwrap();
+    assert_eq!(hidden(&vault), "");
+    vault.restore(&item.id).unwrap();
+    assert_eq!(hidden(&vault), "Şəxsi İç b a");
+    for _ in 0..2 {
+        vault.hide(Path::new("Şəxsi"), false).unwrap();
+        assert_eq!(hidden(&vault), "");
+    }
+}

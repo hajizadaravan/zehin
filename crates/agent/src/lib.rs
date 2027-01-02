@@ -274,6 +274,12 @@ fn note(
     }
     let mut crossed = vec![];
     if let Some(words) = o.replaces {
+        // The answer would show lines of it.
+        if m.hides(&note) && !author.owner() {
+            return Err(invalid(&format!(
+                "{note} is hidden from agents, so they cannot replace a line there. Nothing is saved. Leave --replaces out to add yours"
+            )));
+        }
         let owner = o.said || author.owner();
         let line = replaced_line(m, &note, &old, words, owner)?;
         text += &replaced::instead_of(&line);
