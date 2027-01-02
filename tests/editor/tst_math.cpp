@@ -118,6 +118,11 @@ private slots:
             QVERIFY(f.image.deviceIndependentSize().height() > f.baseline);
             QCOMPARE(f.image.devicePixelRatio(), scale);
         }
+        QVERIFY(FormulaCache::hasZehinFace());
+        const auto own = cache.get("x^2=\\alpha", false, font, Qt::white, 2., false);
+        const auto classic = cache.get("x^2=\\alpha", false, font, Qt::white, 2., true);
+        QVERIFY(!own.image.isNull() && own.image != classic.image);
+        QCOMPARE(own.baseline * 2, std::round(own.baseline * 2));
         QVERIFY(cache.get("\\frac{", true, font, Qt::white, 1., true).image.isNull());
         QVERIFY(cache.get(QString(5000, 'x'), false, font, Qt::white, 1., true).image.isNull());
     }

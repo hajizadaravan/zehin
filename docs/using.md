@@ -40,6 +40,8 @@ $$
 
 Click a formula to edit it. Move the cursor away to see it typeset again. Copying keeps the LaTeX and the dollar signs. Use Shift and the mouse wheel to pan a wide formula. For a literal dollar sign, type `\$`. A formula Zehin cannot draw stays visible as source with a dotted underline.
 
+Formulas use the letters of your note. To see them in the letters of LaTeX, go to **Settings**, **Text**, **Formulas** and choose **Classic**.
+
 A line such as `![[Lesson]]` shows a short preview of that note, including its formulas. Click the preview to open the note. Use `![[Lesson#Example]]` to start at a heading.
 
 ### Links

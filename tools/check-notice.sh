@@ -13,5 +13,5 @@ while IFS= read -r -d '' file; do
         printf 'Missing MPL notice in %s\n' "$file" >&2
         failed=1
     fi
-done < <(git ls-files -z -- '*.rs' '*.cpp' '*.h' '*.qml' '*.sh')
+done < <(git ls-files -z -- '*.rs' '*.cpp' '*.h' '*.qml' '*.sh' ':!vendor')
 exit "$failed"

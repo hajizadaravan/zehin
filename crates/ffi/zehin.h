@@ -23,7 +23,7 @@ typedef struct {
     double values[6];
     float rgba[4];
 } ZMathOp;
-bool z_formula(const uint8_t *, size_t, bool, void *, bool (*)(void *, uint32_t, ZMathSize *),
+bool z_formula(const uint8_t *, size_t, bool, double weight, void *, bool (*)(void *, uint32_t, ZMathSize *),
     bool (*)(void *, const ZMathOp *), ZMathSize *);
 
 // Each handle has one owner. Copy borrowed results before the next call on it.

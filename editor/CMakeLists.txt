@@ -6,7 +6,8 @@ find_program(CARGO cargo REQUIRED)
 set(ffi "${PROJECT_SOURCE_DIR}/crates/ffi")
 set(archive "${CMAKE_BINARY_DIR}/cargo/release/${CMAKE_STATIC_LIBRARY_PREFIX}zehin_ffi${CMAKE_STATIC_LIBRARY_SUFFIX}")
 configure_file("${ffi}/zehin.h" "${CMAKE_BINARY_DIR}/zehin.h" COPYONLY)
-file(GLOB_RECURSE core_sources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/crates/*/src/*.rs")
+file(GLOB_RECURSE core_sources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/crates/*/src/*.rs"
+    "${PROJECT_SOURCE_DIR}/vendor/*/src/*.rs")
 add_custom_command(OUTPUT "${archive}"
     COMMAND "${CARGO}" build --release --target-dir "${CMAKE_BINARY_DIR}/cargo" -p zehin-ffi -j 6
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"

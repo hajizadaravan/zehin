@@ -119,7 +119,8 @@ Shown::Shown(const QString &source, const QList<ZSpan> &spans, int from, int to,
             const auto tex = display.isNull()
                 ? source.mid(first + delimiter, end - first - 2 * delimiter)
                 : display;
-            auto image = s.formulas.get(tex, delimiter == 2, font, s.ink, s.ratio, s.classicMath);
+            auto image = s.formulas.get(tex, delimiter == 2, font, s.ink, s.ratio, s.classicMath,
+                s.font(font.pixelSize(), 400, 100, true));
             if (image.image.isNull()) {
                 f.setUnderlineStyle(QTextCharFormat::DotLine);
                 f.setUnderlineColor(s.ink3);

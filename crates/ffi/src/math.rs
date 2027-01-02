@@ -70,6 +70,7 @@ pub unsafe extern "C" fn z_formula(
     text: *const u8,
     len: usize,
     display: bool,
+    weight: f64,
     ctx: *mut c_void,
     measure: Measure,
     paint: Paint,
@@ -81,7 +82,9 @@ pub unsafe extern "C" fn z_formula(
     let Ok(source) = str::from_utf8(unsafe { slice::from_raw_parts(text, len) }) else {
         return false;
     };
-    let Ok(list) = formula(source, display, |c| {
+    // Zero chooses the KaTeX fonts.
+    let weight = (weight > 0.0).then_some(weight);
+    let Ok(list) = formula(source, display, weight, |c| {
         let mut m = Size::default();
         measure(ctx, c as u32, &mut m).then_some(FallbackGlyphMetrics {
             width: m.width,
@@ -114,13 +117,18 @@ pub unsafe extern "C" fn z_formula(
                 let code = id.map_or(char_code, |f| {
                     zehin_math::katex_ttf_glyph_char(f, char_code) as u32
                 });
-                let [w, h, d] = id
-                    .and_then(|f| zehin_math::get_char_metrics(f, code))
-                    .map_or([0.; 3], |m| [m.width, m.height, m.depth]);
+                let own = id
+                    .filter(|_| weight.is_some())
+                    .and_then(|f| zehin_math::zehin::glyph(f, code));
+                let (font, code) = match own {
+                    Some((code, false)) => ("Zehin", code),
+                    Some((code, true)) => ("Zehin-Bold", code),
+                    None => (font.as_str(), code),
+                };
                 Op {
                     font: font.as_ptr(),
                     length: font.len(),
-                    ..Op::new(0, code, color, [x, y, scale, w, h, d])
+                    ..Op::new(0, code, color, [x, y, scale, 0., 0., 0.])
                 }
             }
             Line {

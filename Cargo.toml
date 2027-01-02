@@ -1,6 +1,11 @@
 [workspace]
 members = ["crates/core", "crates/math", "crates/ffi", "crates/memory", "crates/agent"]
 resolver = "3"
+exclude = ["vendor"]
+
+[patch.crates-io]
+ratex-font = { path = "vendor/ratex-font" }
+ratex-layout = { path = "vendor/ratex-layout" }
 
 [profile.release]
 panic = "abort"
